@@ -20,7 +20,7 @@ left out of every moment of a score, so the moments are of the same cells.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 import xarray as xr
@@ -200,6 +200,11 @@ class _PixelMetricOp(Operator):
     variable from each input Dataset and forwards the resulting
     DataArrays to the Layer-0 primitive.
     """
+
+    #: What it scores and what failure it can see, in pipekit-evaluate's
+    #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
+    unit: ClassVar[str] = "field"
+    lens: ClassVar[str] = "pointwise"
 
     _fn: Any = None
 

@@ -18,7 +18,7 @@ Member dimension convention follows V2.2: ``ensemble_dim="member"``
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 import xarray as xr
@@ -237,6 +237,10 @@ def wasserstein_1(
 
 
 class _DistributionalOp(Operator):
+    #: What it scores and what failure it can see, in pipekit-evaluate's
+    #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
+    unit: ClassVar[str] = "field"
+    lens: ClassVar[str] = "probabilistic"
     _fn: Any = None
 
     def __init__(
@@ -277,6 +281,10 @@ class CRPS(_DistributionalOp):
 
 
 class _TwoSampleOp(Operator):
+    #: What it scores and what failure it can see, in pipekit-evaluate's
+    #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
+    unit: ClassVar[str] = "statistic"
+    lens: ClassVar[str] = "probabilistic"
     _fn: Any = None
 
     def __init__(

@@ -19,7 +19,7 @@ Operators:
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 import xarray as xr
@@ -314,6 +314,11 @@ def centroid_displacement(
 class SSIM(Operator):
     """Structural-similarity-index operator (scikit-image)."""
 
+    #: What it scores and what failure it can see, in pipekit-evaluate's
+    #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
+    unit: ClassVar[str] = "field"
+    lens: ClassVar[str] = "structural"
+
     def __init__(
         self,
         variable: str,
@@ -344,6 +349,11 @@ class SSIM(Operator):
 class GradientDifference(Operator):
     """RMS gradient-difference operator."""
 
+    #: What it scores and what failure it can see, in pipekit-evaluate's
+    #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
+    unit: ClassVar[str] = "field"
+    lens: ClassVar[str] = "structural"
+
     def __init__(self, variable: str, dims: str | Sequence[str]) -> None:
         self.variable = variable
         self.dims = list(_normalize_dims(dims))
@@ -359,6 +369,11 @@ class GradientDifference(Operator):
 
 class PhaseShiftError(Operator):
     """FFT cross-correlation phase-shift operator."""
+
+    #: What it scores and what failure it can see, in pipekit-evaluate's
+    #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
+    unit: ClassVar[str] = "field"
+    lens: ClassVar[str] = "structural"
 
     def __init__(
         self,
@@ -389,6 +404,11 @@ class PhaseShiftError(Operator):
 
 class CentroidDisplacement(Operator):
     """Centroid-displacement operator on labelled-object datasets."""
+
+    #: What it scores and what failure it can see, in pipekit-evaluate's
+    #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
+    unit: ClassVar[str] = "field"
+    lens: ClassVar[str] = "structural"
 
     def __init__(self, dims: tuple[str, str] = ("lat", "lon")) -> None:
         self.dims = tuple(dims)

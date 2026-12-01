@@ -48,6 +48,19 @@ def masked_metric(
 # ---------- Layer-1 -------------------------------------------------------
 
 
+def _inner_tag(metric: Operator, name: str) -> str:
+    """A tag of the wrapped metric, so a wrapper is filed as what it wraps.
+
+    Raises AttributeError when the metric has no such tag, so that
+    ``getattr(wrapper, name, default)`` (``pipekit_evaluate.tags_of``) falls
+    back to its default as it would for the metric itself.
+    """
+    tag = getattr(metric, name, None)
+    if tag is None:
+        raise AttributeError(f"{type(metric).__name__} has no {name!r} tag")
+    return tag
+
+
 class MaskedMetric(Operator):
     """Wrap any inner metric so it operates only on masked-valid pixels.
 
@@ -74,6 +87,16 @@ class MaskedMetric(Operator):
             )
         self.metric = metric
         self.mask = mask
+
+    @property
+    def unit(self) -> str:
+        """The wrapped metric's ``unit``; an AttributeError when it has none."""
+        return _inner_tag(self.metric, "unit")
+
+    @property
+    def lens(self) -> str:
+        """The wrapped metric's ``lens``; an AttributeError when it has none."""
+        return _inner_tag(self.metric, "lens")
 
     def _apply(
         self,

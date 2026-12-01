@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 import xarray as xr
@@ -346,6 +346,11 @@ def psd_score_by_region(
 
 class SegmentedPSDScore(Operator):
     """Single-input operator for along-track segmented PSD score."""
+
+    #: What it scores and what failure it can see, in pipekit-evaluate's
+    #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
+    unit: ClassVar[str] = "field"
+    lens: ClassVar[str] = "spectral"
 
     def __init__(
         self,
