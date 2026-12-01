@@ -21,9 +21,11 @@ from xrops.metrics._src.composite import psd_score_spacetime, rmse_skill_scores
 from xrops.metrics._src.distributional import (
     CRPS,
     EnergyDistance,
+    ThresholdWeightedCRPS,
     Wasserstein1,
     crps_ensemble,
     energy_distance,
+    threshold_weighted_crps_ensemble,
     wasserstein_1,
 )
 from xrops.metrics._src.dm import DieboldMariano, dm_test
@@ -140,6 +142,7 @@ __all__ = [
     "DieboldMariano",
     "DivergenceError",
     "EnergyDistance",
+    "ThresholdWeightedCRPS",
     "EnsembleCoverage",
     "EvaluateByRegion",
     "FrequencyBandSkill",
@@ -175,6 +178,7 @@ __all__ = [
     "divergence_error",
     "dm_test",
     "energy_distance",
+    "threshold_weighted_crps_ensemble",
     "ensemble_coverage",
     "evaluate_by_frequency_band",
     "evaluate_by_region",

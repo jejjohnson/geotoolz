@@ -115,6 +115,80 @@ def crps_ensemble(
     return crps.mean(dim=list(dims))
 
 
+# ---------- Threshold-weighted CRPS ---------------------------------------
+
+
+def threshold_weighted_crps_ensemble(
+    ensemble: xr.DataArray,
+    ref: xr.DataArray,
+    threshold: float | xr.DataArray,
+    *,
+    ensemble_dim: str = "member",
+    dims: Sequence[str] | None = None,
+    fair: bool = True,
+) -> xr.DataArray:
+    """Threshold-weighted CRPS: the CRPS of the values above a threshold.
+
+    With the weight ``w(z) = 1`` for ``z ≥ t`` and 0 below, the score is
+    ``∫ (F(z) − 1[y ≤ z])² w(z) dz``, which equals the CRPS of
+    ``max(x, t)`` against ``max(y, t)`` (Gneiting and Ranjan 2011,
+    doi:10.1198/jbes.2010.08110). The formula is
+    ``diagnostix.skill.threshold_weighted_crps``; this function moves
+    ``ensemble_dim`` to the member axis, broadcasts the threshold and
+    averages over ``dims``. A threshold below every value gives
+    :func:`crps_ensemble`; a case where every member and the reference
+    are at or below the threshold scores 0.
+
+    Args:
+        ensemble: Ensemble forecast DataArray with an ``ensemble_dim`` axis.
+        ref: Deterministic reference DataArray.
+        threshold: The threshold ``t``, a number or a DataArray that
+            broadcasts against ``ref`` (e.g. one per grid cell).
+        ensemble_dim: Name of the ensemble member dimension. Default
+            ``"member"``.
+        dims: Optional dims to average over after the per-pixel score;
+            ``None`` keeps full shape.
+        fair: Whether to divide by ``M (M − 1)`` in place of ``M²`` (two
+            members at least). Unlike :func:`crps_ensemble`, the default is
+            ``True``, as in diagnostix.
+
+    Returns:
+        The per-pixel score (float64, attrs dropped), averaged over
+        ``dims`` when given.
+
+    Raises:
+        ValueError: If ``ensemble`` has no ``ensemble_dim`` or it is too small.
+
+    Example:
+        >>> import xarray as xr
+        >>> ens = xr.DataArray([[1.0, 4.0], [3.0, 2.0]], dims=("member", "x"))
+        >>> ref = xr.DataArray([2.0, 5.0], dims=("x",))
+        >>> threshold_weighted_crps_ensemble(ens, ref, 2.5).values
+        array([0. , 2.5])
+    """
+    _check_member_dim(ensemble, ensemble_dim, min_size=2 if fair else 1)
+    if isinstance(threshold, xr.DataArray):
+        threshold = threshold.astype(np.float64)
+    else:
+        threshold = float(threshold)
+    score = xr.apply_ufunc(
+        lambda x, y, t: skill.threshold_weighted_crps(
+            x, y, t, member_axis=-1, fair=fair
+        ),
+        ensemble.astype(np.float64),
+        ref.astype(np.float64),
+        threshold,
+        input_core_dims=[[ensemble_dim], [], []],
+        dask="parallelized",
+        keep_attrs=False,
+        output_dtypes=[np.float64],
+        dask_gufunc_kwargs={"allow_rechunk": True},
+    )
+    if not dims:
+        return score
+    return score.mean(dim=list(dims))
+
+
 # ---------- Energy distance ----------------------------------------------
 
 
@@ -280,6 +354,53 @@ class CRPS(_DistributionalOp):
         )
 
 
+class ThresholdWeightedCRPS(_DistributionalOp):
+    """Two-input threshold-weighted CRPS operator.
+
+    Inputs: ``(ds_ensemble, ds_reference)`` as for :class:`CRPS`. The score
+    is that of the values above ``threshold``; see
+    :func:`threshold_weighted_crps_ensemble`.
+
+    Args:
+        variable: Variable to score.
+        threshold: A number, or a DataArray that broadcasts against the
+            reference (e.g. one threshold per grid cell).
+        ensemble_dim: Name of the ensemble member dimension.
+        dims: Optional dims to average over.
+        fair: Whether to use the fair (``M (M − 1)``) estimator.
+    """
+
+    def __init__(
+        self,
+        variable: str,
+        threshold: float | xr.DataArray,
+        *,
+        ensemble_dim: str = "member",
+        dims: Sequence[str] | None = None,
+        fair: bool = True,
+    ) -> None:
+        super().__init__(variable, ensemble_dim=ensemble_dim, dims=dims)
+        self.threshold = threshold
+        self.fair = fair
+
+    def get_config(self) -> dict[str, Any]:
+        return {
+            **super().get_config(),
+            "threshold": self.threshold,
+            "fair": self.fair,
+        }
+
+    def _apply(self, ds_ensemble: xr.Dataset, ds_ref: xr.Dataset) -> xr.DataArray:
+        return threshold_weighted_crps_ensemble(
+            ds_ensemble[self.variable],
+            ds_ref[self.variable],
+            self.threshold,
+            ensemble_dim=self.ensemble_dim,
+            dims=self.dims,
+            fair=self.fair,
+        )
+
+
 class _TwoSampleOp(Operator):
     #: What it scores and what failure it can see, in pipekit-evaluate's
     #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
@@ -338,8 +459,10 @@ class Wasserstein1(_TwoSampleOp):
 __all__ = [
     "CRPS",
     "EnergyDistance",
+    "ThresholdWeightedCRPS",
     "Wasserstein1",
     "crps_ensemble",
     "energy_distance",
+    "threshold_weighted_crps_ensemble",
     "wasserstein_1",
 ]
