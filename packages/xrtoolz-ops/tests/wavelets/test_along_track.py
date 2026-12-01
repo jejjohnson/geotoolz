@@ -28,11 +28,30 @@ def _track_dataset(n: int = 256) -> xr.Dataset:
     )
 
 
-def test_median_dx_km_matches_pyproj_segment():
+def test_median_dx_km_is_the_great_circle_on_the_mean_sphere():
     lon = np.array([0.0, 1.0, 2.0])
     lat = np.array([0.0, 0.0, 0.0])
-    expected = np.median(Geod(ellps="WGS84").line_lengths(lon, lat)) / 1000.0
-    assert median_dx_km(lon, lat) == pytest.approx(expected, rel=1e-3)
+    radius_km = 6371.00877
+    assert median_dx_km(lon, lat) == pytest.approx(
+        radius_km * np.deg2rad(1.0), rel=1e-9
+    )
+
+
+@pytest.mark.parametrize(
+    ("lat0", "dlon", "dlat"),
+    [(0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (45.0, 1.0, 0.0), (80.0, 1.0, 0.0)],
+)
+def test_median_dx_km_differs_from_the_wgs84_geodesic_by_under_0p6_percent(
+    lat0, dlon, dlat
+):
+    # The spacing used to be the pyproj WGS-84 geodesic (#836). The sphere is
+    # within 0.56 % of it on 1 degree steps: the worst case is a meridional
+    # step at the equator (111.195 km against 110.575 km), a zonal step at
+    # the equator is 0.11 % short, and one at 80 degrees north 0.44 % short.
+    lon = np.array([0.0, dlon, 2 * dlon])
+    lat = lat0 + np.array([0.0, dlat, 2 * dlat])
+    geodesic = np.median(Geod(ellps="WGS84").line_lengths(lon, lat)) / 1000.0
+    assert median_dx_km(lon, lat) == pytest.approx(geodesic, rel=6e-3)
 
 
 def test_bandpass_wavelength_translates_cutoffs(monkeypatch):

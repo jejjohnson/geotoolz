@@ -223,3 +223,6 @@ type = "forbidden"
 source_modules = ["geocatalog", "geocloud", "geoproducts"]
 forbidden_modules = ["jax", "jaxlib", "coordax"]
 allow_indirect_imports = true
+
+[tool.uv]
+override-dependencies = ["geophysix @ git+https://github.com/jejjohnson/geophysix@v0.0.12"]
