@@ -12,7 +12,7 @@
 - :mod:`xrops.metrics.lagrangian` — reserved namespace (no content yet)
 
 Families without a facade module (Diebold–Mariano, instance matching,
-residual binning, leaderboard, composite skill scores) are exported flat
+residual binning, composite skill scores) are exported flat
 from this package. Layer-1 ``Operator`` wrappers are re-exported flat
 from this package and from :mod:`xrops.metrics.operators`.
 """
@@ -40,7 +40,6 @@ from xrops.metrics._src.instance import (
     mask_iou_matrix,
     match_instances,
 )
-from xrops.metrics._src.leaderboard import rank_methods
 from xrops.metrics._src.masked import MaskedMetric, masked_metric
 from xrops.metrics._src.multiscale import (
     EvaluateByRegion,
@@ -202,7 +201,6 @@ __all__ = [
     "pv_conservation_error",
     "r2_score",
     "rank_histogram",
-    "rank_methods",
     "reliability_curve",
     "resolved_scale",
     "resolved_scale_2d",

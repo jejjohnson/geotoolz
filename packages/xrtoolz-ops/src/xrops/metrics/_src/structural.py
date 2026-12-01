@@ -14,6 +14,10 @@ Operators:
   and reference via cross-correlation; supports periodic wrap.
 - :class:`CentroidDisplacement` — distance between matched object
   centroids in two labelled object datasets.
+
+The gradient difference and the phase shift are ``diagnostix.skill``'s
+(``gradient_difference``, ``phase_shift_error``); this module keeps the dims,
+the coordinates and the NaN-skipping of xrops.
 """
 
 from __future__ import annotations
@@ -23,7 +27,9 @@ from typing import Any, ClassVar
 
 import numpy as np
 import xarray as xr
+from diagnostix import skill
 from jaxtyping import Float, Int
+from numpy.typing import NDArray
 
 from xrops._src.operator import Operator
 from xrops.utils._src.optional_imports import _require_optional
@@ -109,6 +115,17 @@ def ssim(
 # ---------- Gradient difference ------------------------------------------
 
 
+def _positions(da: xr.DataArray, dim: str) -> NDArray[np.floating] | float:
+    """The positions along ``dim`` that ``DataArray.differentiate`` uses."""
+    if dim not in da.coords:
+        return 1.0
+    values = np.asarray(da[dim].values)
+    if values.dtype.kind in "mM":
+        # As xarray: the offset from the earliest value, in the dtype's unit.
+        return (values - values.min()).astype(np.float64)
+    return values.astype(np.float64)
+
+
 def gradient_difference(
     pred: xr.DataArray,
     ref: xr.DataArray,
@@ -120,15 +137,30 @@ def gradient_difference(
     Computed as ``sqrt(<sum_d (∂_d pred - ∂_d ref)^2>)`` averaged
     over ``dims``. Constant offsets cancel; pure shifts contribute
     only at the boundary of the field of view.
+
+    The score is ``diagnostix.skill.gradient_difference`` on the coordinates
+    of ``dims``. A NaN is skipped in the mean, so a field with a NaN takes
+    the xarray path that skips it (diagnostix gives NaN).
     """
     core = _normalize_dims(dims)
-
-    sq = xr.zeros_like(pred, dtype=np.float64)
-    for d in core:
-        gp = pred.differentiate(d)
-        gr = ref.differentiate(d)
-        sq = sq + (gp - gr) ** 2
-    return sq.mean(dim=core) ** 0.5
+    pred, ref = xr.align(pred, ref, join="inner")
+    if bool(pred.isnull().any()) or bool(ref.isnull().any()):
+        sq = xr.zeros_like(pred, dtype=np.float64)
+        for d in core:
+            sq = sq + (pred.differentiate(d) - ref.differentiate(d)) ** 2
+        return sq.mean(dim=core) ** 0.5
+    spacing = [_positions(pred, d) for d in core]
+    axes = tuple(range(-len(core), 0))
+    score = xr.apply_ufunc(
+        lambda p, r: skill.gradient_difference(p, r, axes=axes, spacing=spacing),
+        pred.astype(np.float64),
+        ref.astype(np.float64),
+        input_core_dims=[core, core],
+        join="inner",
+        dask="allowed",
+    )
+    # As xarray's arithmetic: the name survives only if both share it.
+    return score.rename(pred.name if pred.name == ref.name else None)
 
 
 # ---------- Phase shift error --------------------------------------------
@@ -143,8 +175,10 @@ def phase_shift_error(
 ) -> xr.Dataset:
     """Estimate the integer-pixel shift that best aligns pred with ref.
 
-    Uses the FFT-based cross-correlation peak. Returns one shift per
-    image dim plus the residual RMSE after applying that shift.
+    Uses the FFT-based cross-correlation peak
+    (``diagnostix.skill.phase_shift_error``). Returns one shift per
+    image dim plus the residual RMSE after applying that shift; a NaN is
+    skipped in the residual.
 
     Args:
         pred: Prediction DataArray.
@@ -163,42 +197,16 @@ def phase_shift_error(
     if len(core) not in (1, 2):
         raise ValueError("phase_shift_error supports 1-D or 2-D image dims only.")
     rest = [d for d in pred.dims if d not in core]
-    p = pred.transpose(*rest, *core).values
-    r = ref.transpose(*rest, *core).values
-    rest_shape = p.shape[: len(rest)]
-    img_shape = p.shape[len(rest) :]
-    p_flat = p.reshape(-1, *img_shape)
-    r_flat = r.reshape(-1, *img_shape)
+    p = np.asarray(pred.transpose(*rest, *core).values, dtype=np.float64)
+    r = np.asarray(ref.transpose(*rest, *core).values, dtype=np.float64)
+    axes = tuple(range(-len(core), 0))
+    result = skill.phase_shift_error(p, r, axes=axes, periodic=periodic)
+    shifts = np.asarray(result.shift)
+    residual = np.asarray(result.residual_rmse)
+    if np.isnan(p).any() or np.isnan(r).any():
+        # diagnostix gives NaN; xrops skips the NaN in the residual.
+        residual = _nan_skipping_residual(p, r, shifts, len(core))
 
-    fft = np.fft.fftn
-    ifft = np.fft.ifftn
-    cross = ifft(
-        fft(p_flat, axes=tuple(range(1, 1 + len(core))))
-        * np.conj(fft(r_flat, axes=tuple(range(1, 1 + len(core))))),
-        axes=tuple(range(1, 1 + len(core))),
-    ).real
-
-    shifts: list[np.ndarray] = []
-    residuals = []
-    for i in range(cross.shape[0]):
-        peak = np.unravel_index(np.argmax(cross[i]), img_shape)
-        # Wrap to signed shift if not periodic.
-        signed = []
-        for ax, n in enumerate(img_shape):
-            s = peak[ax]
-            if not periodic and s > n // 2:
-                s = s - n
-            signed.append(s)
-        shifts.append(np.array(signed))
-        # residual RMSE after applying the shift to pred.
-        aligned = np.roll(
-            p_flat[i],
-            shift=tuple(-int(s) for s in signed),
-            axis=tuple(range(len(core))),
-        )
-        residuals.append(float(np.sqrt(np.nanmean((aligned - r_flat[i]) ** 2))))
-
-    shifts_arr = np.stack(shifts)  # (rest, n_dims)
     rest_dims = tuple(rest)
     coords = {
         name: coord
@@ -207,17 +215,29 @@ def phase_shift_error(
     }
     out = xr.Dataset(coords=coords)
     for ax, d in enumerate(core):
-        arr = (
-            shifts_arr[:, ax].reshape(rest_shape)
-            if rest_shape
-            else int(shifts_arr[0, ax])
-        )
-        out[f"shift_{d}"] = xr.DataArray(np.asarray(arr), dims=rest_dims)
-    res_arr = (
-        np.array(residuals).reshape(rest_shape) if rest_shape else float(residuals[0])
-    )
-    out["residual_rmse"] = xr.DataArray(np.asarray(res_arr), dims=rest_dims)
+        out[f"shift_{d}"] = xr.DataArray(shifts[..., ax], dims=rest_dims)
+    out["residual_rmse"] = xr.DataArray(residual, dims=rest_dims)
     return out
+
+
+def _nan_skipping_residual(
+    p: Float[np.ndarray, "*rest *image"],
+    r: Float[np.ndarray, "*rest *image"],
+    shifts: Int[np.ndarray, "*rest axis"],
+    k: int,
+) -> Float[np.ndarray, "*rest"]:
+    """The RMSE of pred moved back by its shift, NaN skipped, per slice."""
+    rest_shape = p.shape[: p.ndim - k]
+    p_flat = p.reshape(-1, *p.shape[p.ndim - k :])
+    r_flat = r.reshape(p_flat.shape)
+    s_flat = shifts.reshape(-1, k)
+    residual = np.empty(p_flat.shape[0])
+    for i in range(p_flat.shape[0]):
+        aligned = np.roll(
+            p_flat[i], shift=tuple(-int(s) for s in s_flat[i]), axis=tuple(range(k))
+        )
+        residual[i] = np.sqrt(np.nanmean((aligned - r_flat[i]) ** 2))
+    return residual.reshape(rest_shape)
 
 
 # ---------- Centroid displacement ----------------------------------------

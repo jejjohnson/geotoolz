@@ -1,18 +1,23 @@
-"""Gap-tolerant along-track segmented PSD score drivers."""
+"""Gap-tolerant along-track segmented PSD score drivers.
+
+The windows and their spectra are ``diagnostix.spectra``'s
+(``segment_signal``, ``segmented_psd``, ``segmented_coherence``); this module
+keeps the track geometry, the gap detection and the dims and coordinates.
+"""
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal, cast
 
 import numpy as np
 import xarray as xr
+from diagnostix import spectra
 from geophysix.earth import great_circle_distance
 from numpy.typing import ArrayLike, NDArray
 from scipy import signal
 from scipy.stats import circmean
 
 from xrops._src.operator import Operator
-from xrops.metrics._src._segmented_psd_kernels import _segment_bounds
 
 
 _DEFAULT_MAX_GAP = np.timedelta64(2, "s")
@@ -49,17 +54,30 @@ def _median_dx_km(lon: NDArray[np.floating], lat: NDArray[np.floating]) -> float
     return float(np.median(dx))
 
 
+def _segment_bounds(
+    n: int,
+    *,
+    npt: int,
+    overlap: float,
+    gap_indices: NDArray[np.integer],
+) -> list[tuple[int, int]]:
+    # The windows of the sample indices are the windows' bounds: an index is
+    # never NaN, so diagnostix drops none of them.
+    index = spectra.segment_signal(
+        np.arange(n, dtype=float), npt=npt, overlap=overlap, gap_indices=gap_indices
+    )
+    return [(int(start), int(start) + npt) for start in index[:, 0]]
+
+
 def _segment_stack(
     values: NDArray[np.floating],
     bounds: list[tuple[int, int]],
 ) -> NDArray[np.floating]:
     if not bounds:
         return np.empty((0, 0), dtype=float)
+    starts = np.asarray([start for start, _ in bounds])
     npt = bounds[0][1] - bounds[0][0]
-    out = np.empty((len(bounds), npt), dtype=float)
-    for i, (start, stop) in enumerate(bounds):
-        out[i] = values[start:stop]
-    return out
+    return values[starts[:, None] + np.arange(npt)]
 
 
 def _segment_lons(
@@ -72,12 +90,22 @@ def _segment_lons(
     return out
 
 
+def _taper(
+    window: str | tuple[str, float] | ArrayLike, npt: int
+) -> str | NDArray[np.floating]:
+    # diagnostix takes "hann" or the weights; any other SciPy window spec is
+    # turned into its weights as ``scipy.signal.welch`` does.
+    if isinstance(window, str) and window == "hann":
+        return window
+    if isinstance(window, str | tuple):
+        return signal.get_window(window, npt)
+    return np.asarray(window, dtype=float)
+
+
 def _empty_spectra(
     *,
     npt: int,
     fs: float,
-    window: str | tuple[str, float] | ArrayLike,
-    scaling: str,
 ) -> tuple[
     NDArray[np.floating],
     NDArray[np.floating],
@@ -85,14 +113,7 @@ def _empty_spectra(
     NDArray[np.floating],
     NDArray[np.floating],
 ]:
-    freqs, _ = signal.welch(
-        np.zeros(npt),
-        fs=fs,
-        window=window,
-        nperseg=npt,
-        noverlap=0,
-        scaling=scaling,
-    )
+    freqs = np.fft.rfftfreq(npt, 1.0 / fs)
     shape = (0, freqs.size)
     return (
         freqs,
@@ -173,9 +194,7 @@ def along_track_psd_score(
     lon_segments = _segment_stack(lon_values, bounds)
     lat_segments = _segment_stack(lat_values, bounds)
     if ref_segments.size == 0:
-        freqs, psd_ref, psd_pred, psd_err, coherence = _empty_spectra(
-            npt=npt, fs=fs, window=window, scaling=scaling
-        )
+        freqs, psd_ref, psd_pred, psd_err, coherence = _empty_spectra(npt=npt, fs=fs)
         segment_lons = np.empty(0, dtype=float)
         segment_lats = np.empty(0, dtype=float)
     else:
@@ -191,50 +210,31 @@ def along_track_psd_score(
         pred_segments = pred_segments[finite]
         if ref_segments.shape[0] == 0:
             freqs, psd_ref, psd_pred, psd_err, coherence = _empty_spectra(
-                npt=npt, fs=fs, window=window, scaling=scaling
+                npt=npt, fs=fs
             )
             segment_lons = np.empty(0, dtype=float)
             segment_lats = np.empty(0, dtype=float)
         else:
             err_segments = pred_segments - ref_segments
-            freqs, psd_ref = signal.welch(
-                ref_segments,
-                fs=fs,
-                window=window,
-                nperseg=npt,
-                noverlap=0,
-                scaling=scaling,
-                axis=-1,
-            )
-            _, psd_pred = signal.welch(
-                pred_segments,
-                fs=fs,
-                window=window,
-                nperseg=npt,
-                noverlap=0,
-                scaling=scaling,
-                axis=-1,
-            )
-            _, psd_err = signal.welch(
-                err_segments,
-                fs=fs,
-                window=window,
-                nperseg=npt,
-                noverlap=0,
-                scaling=scaling,
-                axis=-1,
-            )
-            _, csd = signal.csd(
-                ref_segments,
-                pred_segments,
-                fs=fs,
-                window=window,
-                nperseg=npt,
-                noverlap=0,
-                scaling=scaling,
-                axis=-1,
-            )
-            coherence = np.abs(csd) ** 2 / (psd_ref * psd_pred)
+            # One window per row: each row's Welch spectrum on its own.
+            taper = _taper(window, npt)
+
+            def psd(rows: NDArray[np.floating]) -> NDArray[np.floating]:
+                return spectra.segmented_psd(
+                    rows,
+                    fs=fs,
+                    npt=npt,
+                    window=taper,
+                    scaling=cast("Literal['density', 'spectrum']", scaling),
+                ).power
+
+            freqs = np.fft.rfftfreq(npt, 1.0 / fs)
+            psd_ref = psd(ref_segments)
+            psd_pred = psd(pred_segments)
+            psd_err = psd(err_segments)
+            coherence = spectra.segmented_coherence(
+                ref_segments, pred_segments, fs=fs, npt=npt, window=taper
+            ).coherence
             segment_lons = _segment_lons(lon_values, bounds)
             segment_lats = np.asarray(
                 [np.nanmedian(lat_values[start:stop]) for start, stop in bounds],

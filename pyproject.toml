@@ -58,7 +58,7 @@ radiomax = { git = "https://github.com/jejjohnson/radiomax", tag = "v0.0.13" }
 # diagnostics built on it) are not on PyPI either, and source pipekit at the tag
 # above: they move with it.
 gridax = { git = "https://github.com/jejjohnson/gridax", subdirectory = "packages/gridax", tag = "gridax-v0.3.4" }
-diagnostix = { git = "https://github.com/jejjohnson/diagnostix", tag = "v0.0.10" }
+diagnostix = { git = "https://github.com/jejjohnson/diagnostix", rev = "178a23767d9567957f7f791418d30071d5f6bcba" }
 
 [build-system]
 requires = ["hatchling"]

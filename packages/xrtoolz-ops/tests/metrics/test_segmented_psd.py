@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 import xarray as xr
+from scipy import signal
 
 from xrops.metrics import (
     SegmentedPSDScore,
@@ -12,61 +13,6 @@ from xrops.metrics import (
     psd_score_by_region,
     resolved_scale,
 )
-from xrops.metrics._src._segmented_psd_kernels import (
-    segment_signal,
-    segmented_coherence,
-    segmented_psd,
-)
-
-
-def test_segment_signal_counts_windows_and_respects_gaps() -> None:
-    x = np.arange(10, dtype=float)
-    segments = segment_signal(x, npt=4, overlap=0.5)
-    assert segments.shape == ((10 - 4) // 2 + 1, 4)
-
-    gap_segments = segment_signal(x, npt=4, overlap=0.5, gap_indices=[4])
-    np.testing.assert_array_equal(gap_segments, np.array([[0, 1, 2, 3], [5, 6, 7, 8]]))
-
-    dropped = segment_signal(
-        x,
-        npt=4,
-        overlap=0.5,
-        gap_indices=[4],
-        min_segment_length=6,
-    )
-    assert dropped.shape == (0, 4)
-
-
-def test_segmented_psd_detects_tone_and_preserves_variance() -> None:
-    npt = 128
-    fs = 1.0
-    x = np.arange(512, dtype=float)
-    freq = 8.0 / npt
-    tone = np.sin(2.0 * np.pi * freq * x)
-
-    wavenumber, psd = segmented_psd(tone, fs=fs, npt=npt, overlap=0.5)
-    df = wavenumber[1] - wavenumber[0]
-    assert abs(wavenumber[np.argmax(psd)] - freq) <= df
-
-    _, boxcar_psd = segmented_psd(tone, fs=fs, npt=npt, overlap=0.5, window="boxcar")
-    segmented_var = np.mean(np.var(segment_signal(tone, npt=npt, overlap=0.5), axis=1))
-    assert np.sum(boxcar_psd) * df == pytest.approx(segmented_var, rel=0.05)
-
-
-def test_segmented_coherence_identical_and_independent_noise() -> None:
-    rng = np.random.default_rng(0)
-    x = rng.standard_normal(2048)
-    y = rng.standard_normal(2048)
-    npt = 128
-
-    _, identical = segmented_coherence(x, x, fs=1.0, npt=npt, overlap=0.5)
-    assert np.nanmean(identical[1:]) == pytest.approx(1.0)
-
-    _, independent = segmented_coherence(x, y, fs=1.0, npt=npt, overlap=0.5)
-    n_segments = segment_signal(x, npt=npt, overlap=0.5).shape[0]
-    assert np.nanmean(independent[1:]) == pytest.approx(
-        1.0 / n_segments, rel=2.0, abs=0.05
-    )
 
 
 def _track_dataset(n: int = 192) -> xr.Dataset:
@@ -271,3 +217,32 @@ def test_segmented_psd_score_operator_config_round_trips() -> None:
     )
     cfg = op.get_config()
     assert SegmentedPSDScore(**cfg).get_config() == cfg
+
+
+@pytest.mark.parametrize("window", ["hann", ("tukey", 0.3)])
+@pytest.mark.parametrize("scaling", ["density", "spectrum"])
+def test_along_track_psd_score_is_scipy_welch_per_window(window, scaling) -> None:
+    """The per-window spectra on diagnostix equal SciPy's Welch of each window."""
+    ds = _track_dataset()
+    out = along_track_psd_score(
+        ds["ssh_pred"],
+        ds["ssh_ref"],
+        lon=ds["lon"],
+        lat=ds["lat"],
+        max_gap=None,
+        npt=64,
+        overlap=0.5,
+        spacing_km=7.0,
+        window=window,
+        scaling=scaling,
+    )
+    starts = np.arange(0, ds.sizes["num_lines"] - 64 + 1, 32)
+    rows = starts[:, None] + np.arange(64)
+    ref = ds["ssh_ref"].values[rows]
+    err = ds["ssh_pred"].values[rows] - ref
+    kw = {"fs": 1.0 / 7.0, "window": window, "nperseg": 64, "noverlap": 0}
+    freqs, psd_ref = signal.welch(ref, scaling=scaling, axis=-1, **kw)
+    _, psd_err = signal.welch(err, scaling=scaling, axis=-1, **kw)
+    np.testing.assert_allclose(out["wavenumber"].values, freqs, rtol=1e-12)
+    np.testing.assert_allclose(out["psd_ref"].values, psd_ref, rtol=1e-10)
+    np.testing.assert_allclose(out["psd_err"].values, psd_err, rtol=1e-10)
