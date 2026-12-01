@@ -7,6 +7,6 @@
   "packages/geotoolz-cloud": "0.7.1",
   "packages/geotoolz-array": "0.6.1",
   "packages/xrtoolz": "0.4.1",
-  "packages/xrtoolz-ops": "0.7.2",
+  "packages/xrtoolz-ops": "0.7.3",
   "packages/xrtoolz-products": "0.5.1"
 }
