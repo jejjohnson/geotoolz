@@ -210,6 +210,9 @@ def energy_distance(
     The implementation uses pairwise absolute differences along the
     sample dimensions and is **not** vectorised over additional dims.
 
+    This is xrops's NumPy copy, so that xrops runs without JAX; the stack's
+    home for the energy distance is ``kernellib.energy_distance``.
+
     Args:
         a: Sample DataArray with samples along ``sample_dim_a``.
         b: Sample DataArray with samples along ``sample_dim_b``.
