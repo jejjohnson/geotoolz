@@ -42,7 +42,9 @@ def test_a_threshold_below_every_value_is_the_crps(fields) -> None:
     out = threshold_weighted_crps_ensemble(ens, ref, -1e9, fair=False)
     np.testing.assert_array_equal(out.values, crps_ensemble(ens, ref).values)
     fair = threshold_weighted_crps_ensemble(ens, ref, -1e9)
-    np.testing.assert_array_equal(fair.values, crps_ensemble(ens, ref, fair=True).values)
+    np.testing.assert_array_equal(
+        fair.values, crps_ensemble(ens, ref, fair=True).values
+    )
 
 
 def test_a_threshold_field_broadcasts(fields) -> None:

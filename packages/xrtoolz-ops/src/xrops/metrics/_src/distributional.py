@@ -164,7 +164,7 @@ def threshold_weighted_crps_ensemble(
         >>> ens = xr.DataArray([[1.0, 4.0], [3.0, 2.0]], dims=("member", "x"))
         >>> ref = xr.DataArray([2.0, 5.0], dims=("x",))
         >>> threshold_weighted_crps_ensemble(ens, ref, 2.5).values
-        array([0. , 2.5])
+        array([0., 1.])
     """
     _check_member_dim(ensemble, ensemble_dim, min_size=2 if fair else 1)
     if isinstance(threshold, xr.DataArray):

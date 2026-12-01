@@ -77,7 +77,6 @@ __all__ = [
     "DieboldMariano",
     "DivergenceError",
     "EnergyDistance",
-    "ThresholdWeightedCRPS",
     "EnsembleCoverage",
     "EvaluateByRegion",
     "FrequencyBandSkill",
@@ -99,6 +98,7 @@ __all__ = [
     "SegmentedPSDScore",
     "SkillByLeadTime",
     "SpreadSkillRatio",
+    "ThresholdWeightedCRPS",
     "Wasserstein1",
     "WaveletPSDScore",
 ]
