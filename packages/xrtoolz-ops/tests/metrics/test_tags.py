@@ -62,6 +62,13 @@ def test_every_operator_is_tagged_or_chooses_not_to_be(cls: type) -> None:
 def test_the_families() -> None:
     assert (operators.RMSE.unit, operators.RMSE.lens) == ("field", "pointwise")
     assert operators.CRPS.lens == "probabilistic"
+    assert (
+        operators.ThresholdWeightedCRPS.unit,
+        operators.ThresholdWeightedCRPS.lens,
+    ) == (
+        "field",
+        "probabilistic",
+    )
     assert operators.EnergyDistance.unit == "statistic"
     assert operators.BandLimitedRMSE.lens == "spectral"
     assert operators.SSIM.lens == "structural"

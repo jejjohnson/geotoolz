@@ -8,6 +8,7 @@ This module re-exports the operator classes from
 from xrops.metrics._src.distributional import (
     CRPS,
     EnergyDistance,
+    ThresholdWeightedCRPS,
     Wasserstein1,
 )
 from xrops.metrics._src.dm import DieboldMariano
@@ -97,6 +98,7 @@ __all__ = [
     "SegmentedPSDScore",
     "SkillByLeadTime",
     "SpreadSkillRatio",
+    "ThresholdWeightedCRPS",
     "Wasserstein1",
     "WaveletPSDScore",
 ]

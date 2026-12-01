@@ -139,6 +139,8 @@ Distance between predicted and reference distributions.
 
 ::: xrops.metrics.operators.CRPS
 
+::: xrops.metrics.operators.ThresholdWeightedCRPS
+
 ::: xrops.metrics.operators.Wasserstein1
 
 ::: xrops.metrics.operators.EnergyDistance
