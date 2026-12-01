@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.8.0](https://github.com/jejjohnson/geotoolz/compare/xrtoolz-ops-v0.7.3...xrtoolz-ops-v0.8.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **xrops:** xrops.metrics.rank_methods is removed; ranking methods is pipekit-evaluate's EvaluationReport.rank (pipekit-evaluate 0.4.1).
+
+### Features
+
+* **xrops:** a ThresholdWeightedCRPS operator over diagnostix's twCRPS ([#828](https://github.com/jejjohnson/geotoolz/issues/828)) ([473ea91](https://github.com/jejjohnson/geotoolz/commit/473ea91409e8eb364eb78d2b63990430e62d6161))
+
+
+### Bug Fixes
+
+* **deps:** pipekit at pipekit-evaluate-v0.4.1, with diagnostix v0.0.11 and the releases on it ([#831](https://github.com/jejjohnson/geotoolz/issues/831)) ([3412c86](https://github.com/jejjohnson/geotoolz/commit/3412c86df93ec91e00a4569d8a9bf18d691a7d4f))
+
+
+### Code Refactoring
+
+* **xrops:** metrics call diagnostix for the moved formulas; rank_methods leaves ([#830](https://github.com/jejjohnson/geotoolz/issues/830)) ([7af7299](https://github.com/jejjohnson/geotoolz/commit/7af7299b96a7d0b2a9b8fc93f2561af95309b496))
+
 ## [0.7.3](https://github.com/jejjohnson/geotoolz/compare/xrtoolz-ops-v0.7.2...xrtoolz-ops-v0.7.3) (2026-12-01)
 
 
