@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.3](https://github.com/jejjohnson/geotoolz/compare/xrtoolz-ops-v0.7.2...xrtoolz-ops-v0.7.3) (2026-12-01)
+
+
+### Features
+
+* **xrops:** metric operators declare their unit and lens for pipekit-evaluate ([#822](https://github.com/jejjohnson/geotoolz/issues/822)) ([c557b8e](https://github.com/jejjohnson/geotoolz/commit/c557b8e34c568241d85a8f879bd7e6ee66bec750)), closes [#821](https://github.com/jejjohnson/geotoolz/issues/821)
+
 ## [0.7.2](https://github.com/jejjohnson/geotoolz/compare/xrtoolz-ops-v0.7.1...xrtoolz-ops-v0.7.2) (2026-11-26)
 
 
