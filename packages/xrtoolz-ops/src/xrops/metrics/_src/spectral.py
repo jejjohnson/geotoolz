@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 import xarray as xr
@@ -438,6 +438,11 @@ def find_intercept_2D(
 class PSDScore(Operator):
     """Two-input PSD score operator."""
 
+    #: What it scores and what failure it can see, in pipekit-evaluate's
+    #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
+    unit: ClassVar[str] = "field"
+    lens: ClassVar[str] = "spectral"
+
     def __init__(
         self,
         variable: str,
@@ -474,6 +479,11 @@ class PSDScore(Operator):
 
 class WaveletPSDScore(Operator):
     """Two-input localized wavelet PSD score operator."""
+
+    #: What it scores and what failure it can see, in pipekit-evaluate's
+    #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
+    unit: ClassVar[str] = "field"
+    lens: ClassVar[str] = "spectral"
 
     def __init__(
         self,
@@ -791,6 +801,11 @@ class FrequencyBandSkill(Operator):
         coord_spacing: Optional per-dim spacing override (in the same
             physical units as ``bands``).
     """
+
+    #: What it scores and what failure it can see, in pipekit-evaluate's
+    #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
+    unit: ClassVar[str] = "field"
+    lens: ClassVar[str] = "spectral"
 
     def __init__(
         self,

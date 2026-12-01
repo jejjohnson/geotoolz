@@ -36,7 +36,7 @@ Notes:
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 import gridax
 import numpy as np
@@ -334,6 +334,11 @@ def pv_conservation_error(
 class GeostrophicBalanceError(Operator):
     """Operator wrapper for :func:`geostrophic_balance_error`."""
 
+    #: What it scores and what failure it can see, in pipekit-evaluate's
+    #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
+    unit: ClassVar[str] = "field"
+    lens: ClassVar[str] = "physical"
+
     def __init__(
         self,
         *,
@@ -377,6 +382,11 @@ class GeostrophicBalanceError(Operator):
 class GeostrophicImbalance(Operator):
     """Operator wrapper for :func:`geostrophic_imbalance`."""
 
+    #: What it scores and what failure it can see, in pipekit-evaluate's
+    #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
+    unit: ClassVar[str] = "field"
+    lens: ClassVar[str] = "physical"
+
     def __init__(
         self,
         *,
@@ -413,6 +423,11 @@ class GeostrophicImbalance(Operator):
 
 class DivergenceError(Operator):
     """Operator wrapper for :func:`divergence_error`."""
+
+    #: What it scores and what failure it can see, in pipekit-evaluate's
+    #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
+    unit: ClassVar[str] = "field"
+    lens: ClassVar[str] = "physical"
 
     def __init__(
         self,
@@ -451,6 +466,11 @@ class DivergenceError(Operator):
 class DensityInversionFraction(Operator):
     """Operator wrapper for :func:`density_inversion_fraction`."""
 
+    #: What it scores and what failure it can see, in pipekit-evaluate's
+    #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
+    unit: ClassVar[str] = "field"
+    lens: ClassVar[str] = "physical"
+
     def __init__(self, *, density_var: str = "rho", depth_dim: str = "depth") -> None:
         self.density_var = density_var
         self.depth_dim = depth_dim
@@ -466,6 +486,11 @@ class DensityInversionFraction(Operator):
 
 class PVConservationError(Operator):
     """Operator wrapper for :func:`pv_conservation_error`."""
+
+    #: What it scores and what failure it can see, in pipekit-evaluate's
+    #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
+    unit: ClassVar[str] = "field"
+    lens: ClassVar[str] = "physical"
 
     def __init__(
         self,

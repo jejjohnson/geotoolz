@@ -24,6 +24,10 @@ map](../design/api/validation.md).
 | `metrics.forecast` | Lead-time skill | stub |
 | `metrics.lagrangian` | Trajectory / transport metrics | stub |
 
+## Tags for evaluation
+
+Each metric operator says what it scores and what failure it can see, as the class attributes `unit` and `lens`. The values are plain strings in the `Unit x Lens` vocabulary of pipekit-evaluate, whose `tags_of` reads them, so `MetricScorer(CRPS("t"))` is filed as a probabilistic score without being told. A pixel metric is `("field", "pointwise")`, a spectral or structural one `("field", "spectral")` or `("field", "structural")`, an ensemble score `("field", "probabilistic")`, a distance between two samples `("statistic", "probabilistic")`, a balance residual `("field", "physical")`, and an instance or object metric `("event", "detection")`. `MaskedMetric` and `EvaluateByRegion` take the tags of the metric they wrap. `DieboldMariano`, `SkillByLeadTime`, `BinnedResiduals2D` and `RegionScores` have none, because each returns a test or a table rather than one score. xrops does not import pipekit-evaluate.
+
 !!! tip "Ergonomic re-exports"
     The Layer-1 operators are re-exported flat from the package root, and a
     dedicated `xrops.metrics.operators` module mirrors them:

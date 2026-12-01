@@ -14,13 +14,18 @@ ships.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
 from xrops._src.operator import Operator
 
 
 class _ObjectMetricStub(Operator):
     """Common ``NotImplementedError`` shell for V5 stubs."""
+
+    #: What it scores and what failure it can see, in pipekit-evaluate's
+    #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
+    unit: ClassVar[str] = "event"
+    lens: ClassVar[str] = "detection"
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         raise NotImplementedError(

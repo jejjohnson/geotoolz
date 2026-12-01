@@ -22,7 +22,7 @@ matcher framework.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 import xarray as xr
@@ -228,6 +228,11 @@ def average_precision_matched(
 class MaskIoU(Operator):
     """Pairwise mask-IoU matrix between two ``(N, H, W)`` stacks."""
 
+    #: What it scores and what failure it can see, in pipekit-evaluate's
+    #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
+    unit: ClassVar[str] = "event"
+    lens: ClassVar[str] = "detection"
+
     def _apply(
         self,
         pred_masks: xr.DataArray | np.ndarray,
@@ -249,6 +254,11 @@ class InstanceMatcher(Operator):
         scores: Optional length-``N_pred`` array of per-prediction
             scores. When ``None``, predictions are ranked by area.
     """
+
+    #: What it scores and what failure it can see, in pipekit-evaluate's
+    #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
+    unit: ClassVar[str] = "event"
+    lens: ClassVar[str] = "detection"
 
     def __init__(
         self,
@@ -283,6 +293,11 @@ class InstanceMatcher(Operator):
 class InstanceF1AtIoU(Operator):
     """Instance precision / recall / F1 at a single IoU threshold."""
 
+    #: What it scores and what failure it can see, in pipekit-evaluate's
+    #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
+    unit: ClassVar[str] = "event"
+    lens: ClassVar[str] = "detection"
+
     def __init__(
         self,
         *,
@@ -315,6 +330,11 @@ class InstanceF1AtIoU(Operator):
 
 class AveragePrecisionMatched(Operator):
     """VOC-style Average Precision at a single IoU threshold."""
+
+    #: What it scores and what failure it can see, in pipekit-evaluate's
+    #: ``Unit x Lens`` vocabulary; ``pipekit_evaluate.tags_of`` reads them.
+    unit: ClassVar[str] = "event"
+    lens: ClassVar[str] = "detection"
 
     def __init__(
         self,
