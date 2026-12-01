@@ -12,12 +12,12 @@ from typing import Any, ClassVar, Literal, cast
 import numpy as np
 import xarray as xr
 from diagnostix import spectra
-from geophysix.earth import great_circle_distance
 from numpy.typing import ArrayLike, NDArray
 from scipy import signal
 from scipy.stats import circmean
 
 from xrops._src.operator import Operator
+from xrops._src.spacing import median_spacing_km
 
 
 _DEFAULT_MAX_GAP = np.timedelta64(2, "s")
@@ -41,17 +41,6 @@ def _gap_indices_from_da(
         return np.empty(0, dtype=int)
     values = np.asarray(time_da.transpose(dim).values)
     return np.flatnonzero(np.diff(values) > max_gap)
-
-
-def _median_dx_km(lon: NDArray[np.floating], lat: NDArray[np.floating]) -> float:
-    # Great-circle spacing of consecutive points on the IUGG mean sphere; the
-    # trigonometry is 2π-periodic in longitude, so a dateline crossing (179° →
-    # -179°) reports the shortest arc.
-    dx = great_circle_distance(lon[:-1], lat[:-1], lon[1:], lat[1:]) / 1000.0
-    dx = dx[np.isfinite(dx) & (dx > 0.0)]
-    if dx.size == 0:
-        raise ValueError("could not infer positive along-track spacing.")
-    return float(np.median(dx))
 
 
 def _segment_bounds(
@@ -174,7 +163,7 @@ def along_track_psd_score(
     lon_values = _coord_values_from_da(lon, name="lon", dim=dim)
     lat_values = _coord_values_from_da(lat, name="lat", dim=dim)
     spacing = (
-        _median_dx_km(lon_values, lat_values)
+        median_spacing_km(lon_values, lat_values)
         if spacing_km is None
         else float(spacing_km)
     )

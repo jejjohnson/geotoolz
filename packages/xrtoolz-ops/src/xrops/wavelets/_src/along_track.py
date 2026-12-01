@@ -5,16 +5,13 @@ from __future__ import annotations
 import numpy as np
 import xarray as xr
 from numpy.typing import ArrayLike
-from pyproj import Geod
 
+from xrops._src.spacing import median_spacing_km
 from xrops.interpolate import fir_filter
 
 
-_GEOD = Geod(ellps="WGS84")
-
-
 def median_dx_km(lon: ArrayLike, lat: ArrayLike) -> float:
-    """Median geodesic spacing between consecutive points in kilometres.
+    """Median great-circle spacing between consecutive points in kilometres.
 
     The inputs must be 1-D — a flattened multi-track array would mix
     endpoints from unrelated tracks into the spacing estimate, biasing
@@ -27,7 +24,8 @@ def median_dx_km(lon: ArrayLike, lat: ArrayLike) -> float:
         lat: 1-D latitude samples in degrees, same shape as ``lon``.
 
     Returns:
-        Median WGS-84 geodesic segment length in kilometres.
+        Median great-circle segment length in kilometres, on the IUGG mean
+        sphere (up to about 0.5 % from the WGS-84 geodesic).
     """
     lon_arr = np.asarray(lon, dtype=float)
     lat_arr = np.asarray(lat, dtype=float)
@@ -44,11 +42,7 @@ def median_dx_km(lon: ArrayLike, lat: ArrayLike) -> float:
     if lon_arr.size < 2:
         raise ValueError("at least two lon/lat points are required")
 
-    distances_m = np.asarray(_GEOD.line_lengths(lon_arr, lat_arr), dtype=float)
-    finite = distances_m[np.isfinite(distances_m)]
-    if finite.size == 0:
-        raise ValueError("no finite geodesic segment lengths found")
-    return float(np.median(finite) / 1000.0)
+    return median_spacing_km(lon_arr, lat_arr)
 
 
 def _cutoff_from_wavelength(lambda_km: float, spacing_km: float) -> float:

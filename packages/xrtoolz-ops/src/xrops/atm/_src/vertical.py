@@ -8,18 +8,14 @@ data are materialised.
 
 from __future__ import annotations
 
-import numpy as np
 import xarray as xr
 from diagnostix import columns
-from geophysix.constants import STANDARD
+from geophysix.thermo import hypsometric_height as geophysix_hypsometric_height
 from geophysix.thermo import virtual_temperature
 from xrproducts.types import Variable, apply_cf_attrs
 
-from xrops._src.columns import on_columns, positional
+from xrops._src.columns import on_columns
 
-
-#: ``R_d / g₀`` [m K⁻¹], the hypsometric scale per kelvin.
-_R_D_OVER_G = STANDARD.dry_air_gas_constant / STANDARD.standard_gravity
 
 _GEOPOTENTIAL_HEIGHT = Variable(
     name="geopotential_height",
@@ -27,11 +23,6 @@ _GEOPOTENTIAL_HEIGHT = Variable(
     long_name="Geopotential height",
     units="m",
 )
-
-
-def _lo_hi(da: xr.DataArray, dim: str) -> tuple[xr.DataArray, xr.DataArray]:
-    """``(da[k], da[k+1])`` pairs along ``dim`` (each of length ``n − 1``)."""
-    return da.isel({dim: slice(None, -1)}), da.isel({dim: slice(1, None)})
 
 
 def column_integral(
@@ -145,7 +136,6 @@ def hypsometric_height(
         if level not in da.dims:
             raise ValueError(f"{label!r} does not carry the level dim {level!r}")
     tv = virtual_temperature(t, ds[specific_humidity]) if specific_humidity else t
-    ps = ds[surface_pressure]
     # 1-D pressure axes may run top-down (CDS/ERA5 style); integrate
     # surface-first and flip the result back into the dataset's order.
     flip = p.ndim == 1 and bool(p.values[0] < p.values[-1])
@@ -153,16 +143,13 @@ def hypsometric_height(
         p = p.isel({level: slice(None, None, -1)})
         tv = tv.isel({level: slice(None, None, -1)})
 
-    p_pos = positional(p, level)
-    tv_pos = positional(tv, level)
-    p_lo, p_hi = _lo_hi(p_pos, level)
-    tv_lo, tv_hi = _lo_hi(tv_pos, level)
-    dz_layers = _R_D_OVER_G * 0.5 * (tv_lo + tv_hi) * np.log(p_lo / p_hi)
-    first = {level: slice(0, 1)}
-    dz_first = _R_D_OVER_G * tv_pos.isel(first) * np.log(ps / p_pos.isel(first))
-    z = xr.concat([dz_first, dz_layers], dim=level).cumsum(level, skipna=False)
-    if surface_height is not None:
-        z = z + ds[surface_height]
+    z = geophysix_hypsometric_height(
+        p,
+        tv,
+        surface_pressure=ds[surface_pressure],
+        surface_height=0.0 if surface_height is None else ds[surface_height],
+        dim=level,
+    )
     if flip:
         z = z.isel({level: slice(None, None, -1)})
     z = z.transpose(*[d for d in t.dims if d in z.dims], ...)

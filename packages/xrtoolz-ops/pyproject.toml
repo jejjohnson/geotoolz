@@ -24,7 +24,7 @@ classifiers = [
 dependencies = [
     "numpy>=1.26",
     # Constants, Coriolis, the dry-air column, great-circle spacing, and the formulas that take DataArrays (JAX stays optional in geophysix).
-    "geophysix>=0.0.7",
+    "geophysix>=0.0.12",
     # The diagnostics under xrops.ocn: gridax has the collocated grids and the
     # calculus on them, diagnostix what is built on it. Neither brings JAX.
     "gridax>=0.3.1",
