@@ -167,6 +167,8 @@ project:
               title: "Query → matchup → patch"
             - file: catalog/design/exact-grid-alignment.md
               title: "Exact grid alignment"
+            - file: catalog/design/window-datatree.md
+              title: "Training windows over a DataTree"
     - title: "Cloud — geocloud"
       children:
         - file: cloud/index.md
