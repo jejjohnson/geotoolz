@@ -272,11 +272,14 @@ def test_metrics_physical_submodule_imports():
     )
 
 
-_RESERVED_OBJECT_CLASSES = (
+# the contingency scores are implemented on diagnostix (#832)
+_CONTINGENCY_OBJECT_CLASSES = (
     "ProbabilityOfDetection",
     "FalseAlarmRatio",
     "CriticalSuccessIndex",
     "IntersectionOverUnion",
+)
+_RESERVED_OBJECT_CLASSES = (
     "DurationError",
     "IntensityBias",
     "CentroidDistance",
@@ -284,10 +287,11 @@ _RESERVED_OBJECT_CLASSES = (
 
 
 def test_metrics_object_exposes_all_reserved_names():
-    """``metrics.object`` reserves the V5 long-form names per D14."""
+    """``metrics.object`` keeps the V5 long-form names per D14."""
     import xrops.metrics.object as obj
 
-    assert set(_RESERVED_OBJECT_CLASSES) <= set(dir(obj))
+    names = set(_CONTINGENCY_OBJECT_CLASSES) | set(_RESERVED_OBJECT_CLASSES)
+    assert names <= set(dir(obj))
 
 
 @pytest.mark.parametrize("name", _RESERVED_OBJECT_CLASSES)
