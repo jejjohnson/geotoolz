@@ -7071,7 +7071,7 @@ source = { editable = "packages/xrtoolz-ops" }
 dependencies = [
     { name = "dask", extra = ["array"] },
     { name = "diagnostix" },
-    { name = "functax" },
+    { name = "functax", extra = ["scipy"] },
     { name = "geophysix" },
     { name = "geotoolz-array" },
     { name = "geotoolz-ops" },
@@ -7155,8 +7155,8 @@ requires-dist = [
     { name = "cartopy", marker = "extra == 'maps'", specifier = ">=0.22" },
     { name = "dask", extras = ["array"], specifier = ">=2024.10" },
     { name = "diagnostix", git = "https://github.com/jejjohnson/diagnostix?tag=v0.0.12" },
-    { name = "functax", git = "https://github.com/jejjohnson/functax?tag=v0.0.16" },
     { name = "functax", extras = ["jax", "scipy"], marker = "extra == 'functax'", git = "https://github.com/jejjohnson/functax?tag=v0.0.16" },
+    { name = "functax", extras = ["scipy"], git = "https://github.com/jejjohnson/functax?tag=v0.0.16" },
     { name = "geopandas", marker = "extra == 'vector'", specifier = ">=1.1.3" },
     { name = "geophysix", git = "https://github.com/jejjohnson/geophysix?tag=v0.0.12" },
     { name = "geotoolz-array", editable = "packages/geotoolz-array" },

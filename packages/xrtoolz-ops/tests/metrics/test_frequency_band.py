@@ -312,3 +312,37 @@ def test_evaluate_by_frequency_band_passes_through_extra_metric(two_tone) -> Non
         metric=RMSE("phi", dims=("x",)),
     )
     assert "band" in out.dims
+
+
+def test_band_limited_rmse_over_two_dims_is_diagnostix_band_rmse(latlon_pair) -> None:
+    """Over two dims the score is ``diagnostix.skill.band_rmse`` (#834), and
+    it agrees with the band-passed fields scored by xrops's ``RMSE``."""
+    from diagnostix import skill
+
+    ds_pred, ds_ref = latlon_pair
+    bands = {"large": (0.0, 0.003), "small": (0.003, np.inf)}
+    spacing = (
+        10.0 / 31 * 111.19492664455873,
+        20.0 / 63 * 111.19492664455873 * np.cos(np.deg2rad(40.0)),
+    )
+    out = band_limited_rmse(
+        ds_pred,
+        ds_ref,
+        variable="ssh",
+        bands=bands,
+        dims=("lat", "lon"),
+        coord_spacing={"lat": spacing[0], "lon": spacing[1]},
+    )
+    expected = skill.band_rmse(
+        ds_pred["ssh"].values, ds_ref["ssh"].values, spacing, list(bands.values())
+    )
+    np.testing.assert_allclose(out["ssh"].values, expected, rtol=1e-12)
+    via_rmse = evaluate_by_frequency_band(
+        ds_pred,
+        ds_ref,
+        variable="ssh",
+        bands=bands,
+        dims=("lat", "lon"),
+        coord_spacing={"lat": spacing[0], "lon": spacing[1]},
+    )
+    np.testing.assert_allclose(out["ssh"].values, via_rmse["ssh"].values, rtol=1e-10)
