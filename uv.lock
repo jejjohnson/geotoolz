@@ -2056,6 +2056,7 @@ source = { editable = "packages/geotoolz-ops" }
 dependencies = [
     { name = "affine" },
     { name = "einx" },
+    { name = "functax" },
     { name = "geophysix" },
     { name = "geotoolz-array" },
     { name = "jaxtyping" },
@@ -2165,6 +2166,7 @@ typecheck = [
 requires-dist = [
     { name = "affine", specifier = ">=2.4" },
     { name = "einx", specifier = ">=0.4" },
+    { name = "functax", git = "https://github.com/jejjohnson/functax?tag=v0.0.16" },
     { name = "functax", extras = ["jax", "scipy"], marker = "extra == 'interp'", git = "https://github.com/jejjohnson/functax?tag=v0.0.16" },
     { name = "geopandas", marker = "extra == 'vector'", specifier = ">=0.14" },
     { name = "geophysix", git = "https://github.com/jejjohnson/geophysix?tag=v0.0.12" },

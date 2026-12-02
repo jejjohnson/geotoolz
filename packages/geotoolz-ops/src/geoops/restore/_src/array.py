@@ -25,6 +25,7 @@ from typing import Literal, cast
 
 import einx
 import numpy as np
+from functax.basis.eigen import eof_basis
 from jaxtyping import Bool, Float, Num, Shaped
 from scipy import ndimage
 
@@ -520,7 +521,9 @@ def fit_pca(
     With ``X`` the ``(n, c)`` matrix of mean-centred pixels that are
     finite in every band and ``X = U·S·Vᵀ`` its SVD, the components are
     the columns of ``V`` and the explained variance of component ``i`` is
-    ``sᵢ² / (n − 1)`` (the eigenvalues of the sample covariance). Every
+    ``sᵢ² / (n − 1)`` (the eigenvalues of the sample covariance), from
+    ``functax.basis.eigen.eof_basis``. Each component's largest loading is
+    positive, scikit-learn's sign convention. Every
     pixel is projected; NaN entries are imputed with the band mean for
     the projection and their positions are recorded so
     :func:`inverse_pca` can re-stamp them.
@@ -550,8 +553,13 @@ def fit_pca(
     )
     fit = flat[:, complete]
     mean = fit.mean(axis=1)
-    u, s, _ = np.linalg.svd(fit - mean[:, None], full_matrices=False)
-    components = u[:, :keep]
+    # the EOFs of the (n, c) pixels over the bands: Φ = V and S of X = U S Vᵀ
+    pixels = fit.T if np.issubdtype(fit.dtype, np.floating) else fit.T.astype(float)
+    components, s = eof_basis(pixels, keep)
+    # the SVD leaves each sign free: make the largest loading of each
+    # component positive, as scikit-learn's PCA does
+    largest = np.argmax(np.abs(components), axis=0)
+    components = components * np.sign(components[largest, np.arange(keep)])
     scores = _project(flat, nan_mask, mean, components)
     return {
         "scores": scores.reshape((keep, *layout.sample_shape)),

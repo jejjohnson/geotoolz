@@ -220,11 +220,16 @@ def test_heavy_optional_backends_are_extras_not_base() -> None:
         ("shapely", "vector"),
         ("scikit-image", "morph"),
         ("georeader-spaceml", "sensors"),
-        # the functax plans (#645)
-        ("functax", "interp"),
     ]:
         assert dist not in base, dist
         assert dist in extras.get(extra, set()), (dist, extra)
+    # functax's NumPy base is a base dependency (fit_pca's EOFs, #838); its
+    # JAX plans stay behind [interp] (#645)
+    assert "functax" in extras["interp"]
+    (functax,) = [
+        r for r in _pyproject()["project"]["dependencies"] if r.startswith("functax")
+    ]
+    assert "jax" not in functax, functax
 
 
 def test_missing_extra_error_names_the_extra(
