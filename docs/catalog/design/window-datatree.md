@@ -3,9 +3,9 @@
 **Status:** Proposed, 2 Dec 2026
 **Author:** jejjohnson, with Claude
 **Affects:** `geocatalog`, `geopatcher`
-**Builds on:** the pipekit-train data contracts, [pipekit#364](https://github.com/jejjohnson/pipekit/pull/364)
+**Builds on:** pipekit-train's design for what the loop reads, [pipekit#364](https://github.com/jejjohnson/pipekit/pull/364)
 
-geopatcher's training dataset, `XarrayWindowDataset`, reads windows from exactly two sources, an input and a target, and each source is one `xarray.Dataset` on one grid. Training data in the stack rarely looks like that. A Sentinel-2 scene has bands at 10 m, 20 m and 60 m, a meteorological field comes on a 0.25° grid, and a forecast archive holds one producer per grid. This page proposes a window dataset over an `xarray.DataTree` with one node per grid, a loader in geocatalog that builds that tree from a catalog by grouping its rows by CRS and resolution, and a union and an intersection for combining several trees. The dataset implements the `IndexableDataset` and `loader(spec)` contracts proposed in pipekit#364, so it trains through `TrainingLoop` like any other dataset.
+geopatcher's training dataset, `XarrayWindowDataset`, reads windows from exactly two sources, an input and a target, and each source is one `xarray.Dataset` on one grid. Training data in the stack rarely looks like that. A Sentinel-2 scene has bands at 10 m, 20 m and 60 m, a meteorological field comes on a 0.25° grid, and a forecast archive holds one producer per grid. This page proposes a window dataset over an `xarray.DataTree` with one node per grid, a loader in geocatalog that builds that tree from a catalog by grouping its rows by CRS and resolution, and a union and an intersection for combining several trees. The dataset is a `TrainingDataset` that pipekit-train batches itself, and its block reader is an iterable of batches that `TrainingLoop` reads as given (pipekit#364), so it trains like any other dataset.
 
 ## 1. Motivation
 
@@ -95,13 +95,13 @@ Five findings come from reading the code on `main`:
 - **F2. The two-source limit is only at the edges.** `_LEAVES = {"input", "target"}` is checked in `XarrayWindowDataset.__init__`, and `_collate_pair` reads those two keys. Everything between them is keyed by an arbitrary dict (M3).
 - **F3. `load_states` is the pattern to generalise.** It sorts the rows, groups them by a column, stacks each group and returns `DataTree.from_dict({f"/{name}": …})`; a group name may not contain `/`.
 - **F4. Catalog `intersect` is one-sided.** It returns rows of `self`, clipped to where `other` overlaps; the rows of `other` are not in the result. An intersection of two sources therefore needs both `a.intersect(b)` and `b.intersect(a)`.
-- **F5. The block reader takes its shard from JAX.** As pipekit#364 found (its F3), `build_batch_iter` shards by `jax.process_index()` even without a `ShardingSpec`. The tree dataset takes its shard from the loader spec instead.
+- **F5. The block reader takes its shard from JAX.** `build_batch_iter` shards by `jax.process_index()` even without a `ShardingSpec`, and batches B windows per host ([geotoolz#848](https://github.com/jejjohnson/geotoolz/issues/848)). The tree dataset takes its shard as an argument instead.
 
 ## 6. What it builds on
 
 | Need | Upstream name | State on `main` |
 |---|---|---|
-| A dataset contract with a loader | `IndexableDataset`, `LoaderSpec`, `loader(spec)` (pipekit-train) | proposed, pipekit#364 steps 1 and 2 |
+| Training data the loop accepts | a `TrainingDataset`, or any iterable of batches (pipekit-train) | proposed, pipekit#364 (D22) |
 | Windows along time | `TimeStencil`, `valid_origin_points`, `build_sampling_slices` (`geopatcher.temporal.stencils`) | today |
 | Readers over a dict of sources | `_PytreeSource`, `training_iterator` (`geopatcher._src.xreader`) | today, private |
 | A training dataset over two sources | `XarrayWindowDataset` (`geopatcher.integrations.train`) | today |
@@ -176,12 +176,13 @@ class XarrayWindowDataTree(TrainingDataset):          # proposed (D1)
     # ({path: (T_w, C_k, H_k, W_k)}, {path: …}); under join="outer" each path also has
     # a presence flag m_k(o) in the sample's "mask" entry
     def __getitem__(self, index: int) -> Sample: ...
-    def loader(self, spec: LoaderSpec) -> DataLoader | None: ...   # pipekit#364 (D23)
+    # global batch; batch_size // count windows per host, as geotoolz#848 proposes
+    def block_batches(self, batch_size: int, seed: int, shard: tuple[int, int] = (0, 1)) -> Iterator[Sample]: ...
     def with_split(self, split: Split) -> XarrayWindowDataTree: ...
     def content_hash(self) -> str: ...
 ```
 
-A stencil given for a subtree path applies to every node under it, and a node with no stencil is an error. `loader(spec)` returns the block reader when `block_reader=True`, with the shard, the batch size and the transforms taken from the spec (F5), and `None` otherwise, so `make_loader` uses the per-example path. The hash covers the store version, each node's view and stencil, the roles, the join and the origins.
+A stencil given for a subtree path applies to every node under it, and a node with no stencil is an error. `block_batches` returns the block reader's batches, with the shard given explicitly (F5). Without it, the dataset is indexable and pipekit-train's own batcher reads it. The block reader is built on Grain, so geopatcher's `[train]` extra lists Grain itself. The hash covers the store version, each node's view and stencil, the roles, the join and the origins.
 
 ## 9. Plan
 
@@ -189,7 +190,7 @@ Each step is one PR. Steps 1 and 2 are in geocatalog and can start now; steps 3 
 
 1. **feat(catalog): record each file's native grid.** `native_crs` and `native_transform` on every row of the raster and xarray builders, schema v2 and its migration. Test: the three files of M1 get three distinct grids whatever `crs=` is, and a v1 catalog migrates.
 2. **feat(catalog): `load_tree` and `combine_trees`.** Grouping by grid and by any row columns, one node per group on its own grid. Test: the files of M1 give three nodes named by CRS and pixel size, each with the shape of a direct `load_raster_timeseries` call, and `combine_trees` refuses a repeated path.
-3. **feat(patcher): `XarrayWindowDataTree` with the inner join.** Roles, stencils by path, both read paths and `loader(spec)`. Test: the tree of M3 gives 68 samples (M4) on both read paths, with every node at its own size, and a tree of two nodes named `input` and `target` gives the same windows and origins as `XarrayWindowDataset`.
+3. **feat(patcher): `XarrayWindowDataTree` with the inner join.** Roles, stencils by path, both read paths and `block_batches`. Test: the tree of M3 gives 68 samples (M4) on both read paths, with every node at its own size, and a tree of two nodes named `input` and `target` gives the same windows and origins as `XarrayWindowDataset`.
 4. **feat(patcher): the outer join.** Presence masks and filled windows. Test: the tree of M4 gives 118 samples, and the masks match the per-node origin sets.
 5. **feat(patcher): spatial chips over nested grids.** A reference node, a chip size and a stride; the mapping of `MatchedField`; the nesting check. Test: a chip on the 10 m node of M2 reads 32 × 32 on the 20 m node at every anchor, and the 60 m node is refused with an error that names coregistration.
 
@@ -207,4 +208,4 @@ Later, once the five land: `XarrayWindowDataset` reimplemented on the tree class
 - [Query → matchup → patch](query-matchup.md): `MatchedField`, its footprint mapping, and the catalog's union and intersection.
 - [Exact grid alignment](exact-grid-alignment.md): `GeoSlice.align` and `is_grid_aligned`, which the nesting check of D6 reuses.
 - [patcher decisions](../../patcher/decisions.md), ADR-003 (`MatchedField` is a composite `Field`) and ADR-013 (a batch of patches is one `GeoArray`).
-- pipekit-train's data contracts: [pipekit#364](https://github.com/jejjohnson/pipekit/pull/364).
+- pipekit-train's design for what the loop reads: [pipekit#364](https://github.com/jejjohnson/pipekit/pull/364).
