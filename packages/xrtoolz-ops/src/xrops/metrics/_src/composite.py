@@ -5,9 +5,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+import numpy as np
 import xarray as xr
+from diagnostix import skill
 
-from xrops.metrics._src.pixel import nrmse, rmse
 from xrops.metrics._src.spectral import psd_score, resolved_scale_2d
 
 
@@ -36,8 +37,9 @@ def rmse_skill_scores(
         >>> rmse_skill_scores(pred_da, ref_da)
         ```
 
-    ``error_stability`` uses xarray's default ``std(..., ddof=0)`` to
-    match the upstream OSSE report.
+    The four are ``diagnostix.skill.rmse_skill``'s; ``error_stability`` is
+    the standard deviation over time with ddof 0, as in the upstream OSSE
+    report.
     """
     space_dims_t = tuple(space_dims)
     if time_dim in space_dims_t:
@@ -45,22 +47,45 @@ def rmse_skill_scores(
             f"time_dim={time_dim!r} must not appear in space_dims={space_dims_t!r};"
             " duplicate core dims are rejected by xr.apply_ufunc."
         )
-    rmse_t = nrmse(pred, ref, dim=space_dims_t).rename("rmse_t")
-    rmse_xy = rmse(pred, ref, dim=time_dim).rename("rmse_xy")
-    leaderboard_rmse = nrmse(
+    dtype = np.result_type(pred.dtype, ref.dtype, np.float32)
+
+    def kernel(p: Any, r: Any) -> tuple[Any, ...]:
+        # ``p`` and ``r`` end in (time, *space); a cell either lacks is left out
+        n_space = len(space_dims_t)
+        out = skill.rmse_skill(
+            p,
+            r,
+            space_axes=tuple(range(-n_space, 0)),
+            time_axis=-n_space - 1,
+            valid=(p == p) & (r == r),
+        )
+        return tuple(
+            np.asarray(value).astype(dtype)
+            for value in (
+                out.score_per_time,
+                out.rmse_per_cell,
+                out.score,
+                out.stability,
+            )
+        )
+
+    core = [time_dim, *space_dims_t]
+    rmse_t, rmse_xy, leaderboard_rmse, error_stability = xr.apply_ufunc(
+        kernel,
         pred,
         ref,
-        dim=(time_dim, *space_dims_t),
-    ).rename("leaderboard_rmse")
-    # Pin ddof=0 explicitly to match the OSSE-report convention; relying
-    # on xarray's default could shift quietly if it ever changes.
-    error_stability = rmse_t.std(dim=time_dim, ddof=0).rename("error_stability")
+        input_core_dims=[core, core],
+        output_core_dims=[[time_dim], list(space_dims_t), [], []],
+        dask="parallelized",
+        output_dtypes=[dtype] * 4,
+        dask_gufunc_kwargs={"allow_rechunk": True},
+    )
     return xr.Dataset(
         {
-            "rmse_t": rmse_t,
-            "rmse_xy": rmse_xy,
-            "leaderboard_rmse": leaderboard_rmse,
-            "error_stability": error_stability,
+            "rmse_t": rmse_t.rename("rmse_t"),
+            "rmse_xy": rmse_xy.rename("rmse_xy"),
+            "leaderboard_rmse": leaderboard_rmse.rename("leaderboard_rmse"),
+            "error_stability": error_stability.rename("error_stability"),
         }
     )
 

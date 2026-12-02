@@ -307,9 +307,11 @@ def pv_conservation_error(
     """Relative drift of potential vorticity along Lagrangian trajectories.
 
     For each trajectory, computes ``std(PV) / mean(|PV|)`` along the
-    time axis, then averages across trajectories. PV is materially
-    conserved in the absence of friction / diabatic forcing, so a
-    well-resolved Lagrangian model should return ≈ 0.
+    time axis, then averages across trajectories
+    (``diagnostix.skill.pv_drift``). PV is materially conserved in the
+    absence of friction / diabatic forcing, so a well-resolved Lagrangian
+    model should return ≈ 0. A trajectory whose PV is 0 throughout is left
+    out of the mean, and a NaN in any trajectory makes the result NaN.
 
     Args:
         trajectories: V3.1-conformant trajectory Dataset with dims
@@ -322,10 +324,15 @@ def pv_conservation_error(
             f"Trajectories must have dims ({traj_dim!r}, {time_dim!r}); "
             f"got {tuple(pv.dims)}."
         )
-    std_per_traj = pv.std(dim=time_dim)
-    mean_abs_per_traj = np.abs(pv).mean(dim=time_dim)
-    rel = std_per_traj / mean_abs_per_traj.where(mean_abs_per_traj != 0)
-    return rel.mean(dim=traj_dim).rename("pv_conservation_error")
+    out = xr.apply_ufunc(
+        lambda q: skill.pv_drift(q, trajectory_axis=-2, time_axis=-1),
+        pv,
+        input_core_dims=[[traj_dim, time_dim]],
+        dask="parallelized",
+        output_dtypes=[np.result_type(pv.dtype, np.float32)],
+        dask_gufunc_kwargs={"allow_rechunk": True},
+    )
+    return out.rename("pv_conservation_error")
 
 
 # ---------- Layer-1: Operators -------------------------------------------

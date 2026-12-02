@@ -193,6 +193,20 @@ def test_pv_conservation_error_positive_on_drifting_pv():
     assert float(err) > 0.0
 
 
+def test_pv_conservation_error_is_diagnostix_pv_drift():
+    # (0 + (2/3)^½ / 2) / 2, the zero trajectory left out
+    pv = np.array([[2.0, 2.0, 2.0], [1.0, 2.0, 3.0], [0.0, 0.0, 0.0]])
+    ds = xr.Dataset({"pv": (("trajectory", "time"), pv)})
+    assert float(pv_conservation_error(ds)) == pytest.approx(np.sqrt(2 / 3) / 4)
+
+
+def test_pv_conservation_error_is_nan_with_a_nan():
+    # diagnostix's rule (#835): before, xarray skipped the NaN
+    pv = np.array([[2.0, 2.0, np.nan], [1.0, 2.0, 3.0]])
+    ds = xr.Dataset({"pv": (("trajectory", "time"), pv)})
+    assert np.isnan(float(pv_conservation_error(ds)))
+
+
 def test_pv_conservation_error_raises_on_missing_dims():
     da = xr.DataArray(np.zeros(4), dims=("trajectory",))
     with pytest.raises(ValueError, match="dims"):
