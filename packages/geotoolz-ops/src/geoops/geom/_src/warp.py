@@ -68,14 +68,16 @@ def warp(
         The values ``(..., H′, W′)`` on JAX, and the output fill value.
     """
     import jax.numpy as jnp
-    from functax.geometry import AffineGrid, Points
-    from functax.interp import Nearest, Policies
+    from functax.interp import Linear, Nearest, Policies
 
     policies = Policies(
         outside="nan", missing="propagate", boundary=boundary, extent="cells"
     )
-    source = AffineGrid(jnp.asarray(gt.transform), (gt.height, gt.width))
-    plan = scheme.plan(source, Points(jnp.asarray(coordinates)), policies=policies)
+    if isinstance(scheme, Nearest | Linear):
+        source, points = _affine_source(gt, coordinates)
+    else:
+        source, points = _index_source(gt, coordinates)
+    plan = scheme.plan(source, points, policies=policies)
     data = jnp.asarray(gt.data)
     # y: every frame and band flattened once, (..., H, W) -> (..., N)
     flat = data.reshape(*data.shape[:-2], gt.height * gt.width)
@@ -107,3 +109,43 @@ def warp(
     written = 0 if fill is None else fill
     out = jnp.where(valid, values, jnp.asarray(written, dtype=values.dtype))
     return out.reshape(*data.shape[:-2], *target.shape), fill
+
+
+def _affine_source(gt: GeoArray, coordinates: np.ndarray) -> tuple[Any, Any]:
+    """The source as its ``AffineGrid`` and X_* as points in its CRS."""
+    import jax.numpy as jnp
+    from functax.geometry import AffineGrid, Points
+
+    source = AffineGrid(jnp.asarray(gt.transform), (gt.height, gt.width))
+    return source, Points(jnp.asarray(coordinates))
+
+
+def _index_source(gt: GeoArray, coordinates: np.ndarray) -> tuple[Any, Any]:
+    """The source in pixel-index space and X_* as fractional (row, col).
+
+    The same read-out as on the ``AffineGrid``: pixel (i, j) has its centre at
+    (i + ½, j + ½) and its cell from i to i + 1, and a target x maps to
+    (row, col) through T⁻¹. functax's cubic and spline plans refuse an
+    ``AffineGrid`` source (an ``IndexError`` while checking its axes), so the
+    wider schemes read the equivalent ``RectilinearGrid`` instead.
+    """
+    import jax.numpy as jnp
+    from functax.geometry import Axis, Points, RectilinearGrid
+
+    a, b, c, d, e, f = (
+        jnp.asarray(gt.transform, dtype=jnp.float64)[k] for k in range(6)
+    )
+    x = jnp.asarray(coordinates[:, 0])
+    y = jnp.asarray(coordinates[:, 1])
+    # (col, row) = A⁻¹ (x − c, y − f), with A = [[a, b], [d, e]]
+    determinant = a * e - b * d
+    dx, dy = x - c, y - f
+    col = (e * dx - b * dy) / determinant
+    row = (a * dy - d * dx) / determinant
+
+    def axis(n: int) -> Any:
+        edges = jnp.arange(n + 1, dtype=jnp.float64)
+        return Axis(edges[:-1] + 0.5, edges=edges)
+
+    source = RectilinearGrid((axis(gt.height), axis(gt.width)))
+    return source, Points(jnp.stack([row, col], axis=-1))
