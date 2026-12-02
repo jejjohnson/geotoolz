@@ -1,30 +1,25 @@
-"""Private numpy/scipy kernels for value-preserving smoothers.
+"""Private kernels for value-preserving smoothers, on ``functax.filter``.
 
 Implementation detail — no stability guarantees. These kernels operate
 on raw :class:`numpy.ndarray` inputs with an explicit ``axis``, returning
 an array of the same shape (no reduction). Used internally by the
 Layer 0 xarray wrappers in :mod:`xrops.interpolate._src.smooth`.
 
-Backend: numpy + scipy. JAX / CuPy variants are out of scope for the
-F3.3 pilot.
+The filters are functax's (``correlate1d``, ``gaussian_filter``,
+``fir_taps`` / ``fir_filtfilt``, ``butterworth_sos`` / ``sos_filtfilt``);
+this module keeps xrops's argument checks, its NaN rules (a window that
+holds a NaN gives NaN, except in the normalised Gaussian) and complex
+inputs, which functax filters as their real and imaginary parts.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Literal
 
 import numpy as np
+from functax import filter as ffilter
 from jaxtyping import Bool, Float, Inexact
-from scipy.ndimage import gaussian_filter, gaussian_filter1d
-from scipy.signal import (
-    butter,
-    filtfilt,
-    kaiser_beta,
-    kaiserord,
-    sosfiltfilt,
-    windows as signal_windows,
-)
 
 
 _BUTTER_BTYPES: frozenset[str] = frozenset(
@@ -46,6 +41,30 @@ def _as_floating(
     if np.issubdtype(a.dtype, np.floating):
         return a
     return a.astype(np.float64)
+
+
+def _by_parts(
+    function: Callable[[np.ndarray], np.ndarray], a: np.ndarray
+) -> np.ndarray:
+    """``function`` of a real array, or of the real and imaginary parts."""
+    if np.iscomplexobj(a):
+        return function(a.real) + 1j * function(a.imag)
+    return function(a)
+
+
+def _propagate_nan(
+    out: np.ndarray, a: np.ndarray, spread: Callable[[np.ndarray], np.ndarray]
+) -> np.ndarray:
+    """NaN wherever the window of a cell holds a NaN of ``a``.
+
+    ``spread`` is the filter with positive weights: it is above 0 exactly
+    where a NaN is inside the window.
+    """
+    missing = np.isnan(a)
+    if not missing.any():
+        return out
+    reached = spread(missing.astype(float)) > 0.0
+    return np.where(reached, np.nan, out)
 
 
 def _validate_num_taps(num_taps: int) -> int:
@@ -93,45 +112,6 @@ def _normalize_fir_cutoff(
     return c
 
 
-def _default_lanczos_taps(cutoff: float | tuple[float, float]) -> int:
-    smallest_cutoff = min(cutoff) if isinstance(cutoff, tuple) else cutoff
-    return int(2 * np.ceil(2.0 / smallest_cutoff) + 1)
-
-
-def _default_kaiser_taps(
-    cutoff: float | tuple[float, float],
-    attenuation_db: float,
-) -> int:
-    smallest_cutoff = min(cutoff) if isinstance(cutoff, tuple) else cutoff
-    transition_width = max(smallest_cutoff / 2.0, np.finfo(float).eps)
-    num_taps, _ = kaiserord(attenuation_db, transition_width)
-    if num_taps % 2 == 0:
-        num_taps += 1
-    return _validate_num_taps(num_taps)
-
-
-def _lowpass_fir_taps(
-    cutoff: float,
-    *,
-    method: str,
-    num_taps: int,
-    attenuation_db: float | None,
-) -> Float[np.ndarray, "taps"]:
-    m = (num_taps - 1) // 2
-    n = np.arange(-m, m + 1, dtype=float)
-    taps = cutoff * np.sinc(cutoff * n)
-    if method == "lanczos":
-        window = np.sinc(n / m)
-    else:
-        if attenuation_db is None:
-            raise ValueError("attenuation_db is required for Kaiser FIR taps")
-        beta = kaiser_beta(attenuation_db)
-        window = signal_windows.kaiser(num_taps, beta, sym=True)
-    taps *= window
-    taps /= taps.sum()
-    return taps
-
-
 def _fir_taps(
     *,
     cutoff: float | Sequence[float],
@@ -155,36 +135,15 @@ def _fir_taps(
             attenuation_db = 60.0
         if attenuation_db <= 0:
             raise ValueError(f"attenuation_db must be > 0, got {attenuation_db}")
-    if num_taps is None:
-        if method == "lanczos":
-            num_taps = _default_lanczos_taps(normalized_cutoff)
-        else:
-            num_taps = _default_kaiser_taps(normalized_cutoff, attenuation_db)
-    else:
+    if num_taps is not None:
         num_taps = _validate_num_taps(num_taps)
-
-    if isinstance(normalized_cutoff, tuple):
-        low, high = normalized_cutoff
-        taps = _lowpass_fir_taps(
-            high, method=method, num_taps=num_taps, attenuation_db=attenuation_db
-        ) - _lowpass_fir_taps(
-            low, method=method, num_taps=num_taps, attenuation_db=attenuation_db
-        )
-        if btype == "bandstop":
-            taps = -taps
-            taps[(num_taps - 1) // 2] += 1.0
-        return taps
-
-    taps = _lowpass_fir_taps(
+    return ffilter.fir_taps(
         normalized_cutoff,
-        method=method,
-        num_taps=num_taps,
-        attenuation_db=attenuation_db,
+        num_taps,
+        window=method,
+        btype=btype,
+        attenuation_db=60.0 if attenuation_db is None else float(attenuation_db),
     )
-    if btype == "high":
-        taps = -taps
-        taps[(num_taps - 1) // 2] += 1.0
-    return taps
 
 
 def moving_average(
@@ -227,23 +186,35 @@ def moving_average(
         min_periods = window
 
     a = _as_floating(arr)
-    moved = np.moveaxis(a, axis, -1)
     if center:
         pad_left = (window - 1) // 2
         pad_right = window - 1 - pad_left
     else:
         pad_left = window - 1
         pad_right = 0
-
+    # a box over [−pad_left, pad_right], centred in 2r + 1 weights
+    reach = max(pad_left, pad_right)
+    weights = np.zeros(2 * reach + 1)
+    weights[reach - pad_left : reach + pad_right + 1] = 1.0 / window
+    # NaN beyond the series, so a window there counts only its samples
+    moved = np.moveaxis(a, axis, -1)
     pad_widths = [(0, 0)] * moved.ndim
-    pad_widths[-1] = (pad_left, pad_right)
+    pad_widths[-1] = (reach, reach)
     padded = np.pad(moved, pad_widths, mode="constant", constant_values=np.nan)
-    windows = np.lib.stride_tricks.sliding_window_view(padded, window, axis=-1)
+    valid = ~np.isnan(padded)
+    inner = slice(reach, reach + moved.shape[-1])
 
-    valid = (~np.isnan(windows)).sum(axis=-1)
-    with np.errstate(invalid="ignore"):
-        means = np.nanmean(windows, axis=-1)
-    out = np.where(valid >= min_periods, means, np.nan)
+    def mean(part: np.ndarray) -> np.ndarray:
+        # the mean of the valid samples of each window, NaN where it has none
+        return ffilter.correlate1d(part, weights, mask=valid, min_weight=0.5 / window)[
+            ..., inner
+        ]
+
+    means = _by_parts(mean, padded)
+    count = np.rint(
+        ffilter.correlate1d(valid.astype(float), weights)[..., inner] * window
+    )
+    out = np.where(count >= max(min_periods, 1), means, np.nan)
     return np.moveaxis(out, -1, axis)
 
 
@@ -256,7 +227,8 @@ def gaussian_smooth(
 ) -> Inexact[np.ndarray, "*shape"]:
     """Gaussian convolution along ``axis`` with standard deviation ``sigma``.
 
-    Delegates to :func:`scipy.ndimage.gaussian_filter1d`. NaN inputs
+    ``functax.filter.gaussian_filter`` along ``axis``, which equals
+    :func:`scipy.ndimage.gaussian_filter1d` tap for tap. NaN inputs
     propagate. Complex inputs are filtered component-wise.
     """
     if sigma <= 0:
@@ -264,9 +236,11 @@ def gaussian_smooth(
     if truncate <= 0:
         raise ValueError(f"truncate must be > 0, got {truncate}")
     a = _as_floating(arr)
-    return gaussian_filter1d(
-        a, sigma=sigma, axis=axis, truncate=truncate, mode="reflect"
-    )
+
+    def smooth(part: np.ndarray) -> np.ndarray:
+        return ffilter.gaussian_filter(part, sigma, truncate=truncate, axes=axis)
+
+    return _propagate_nan(_by_parts(smooth, a), a, smooth)
 
 
 def gaussian_smooth_nd(
@@ -306,8 +280,15 @@ def gaussian_smooth_nd(
         raise ValueError(f"all sigma entries must be > 0, got {sigma_arr.tolist()}")
 
     a = _as_floating(arr)
+    boundary: str = mode
     if not nan_aware:
-        return gaussian_filter(a, sigma=sigma, truncate=truncate, mode=mode, cval=cval)
+
+        def plain(part: np.ndarray) -> np.ndarray:
+            return ffilter.gaussian_filter(
+                part, sigma, truncate=truncate, boundary=boundary, cval=cval
+            )
+
+        return _propagate_nan(_by_parts(plain, a), a, plain)
 
     if mask is None:
         valid_mask = np.isfinite(a)
@@ -318,16 +299,32 @@ def gaussian_smooth_nd(
         valid_mask &= np.isfinite(a)
 
     filled = np.where(valid_mask, a, 0.0)
-    numerator = gaussian_filter(
-        filled, sigma=sigma, truncate=truncate, mode=mode, cval=cval
-    )
-    denominator = gaussian_filter(
-        valid_mask.astype(float), sigma=sigma, truncate=truncate, mode=mode, cval=cval
-    )
+    radius = np.ceil(truncate * np.broadcast_to(sigma_arr, (a.ndim,))).astype(int)
+    if mode == "constant":
+        # beyond the grid is left out of the mean, as invalid cells
+        widths = [(int(r), int(r)) for r in radius]
+        filled = np.pad(filled, widths)
+        valid_mask = np.pad(valid_mask, widths)
+        boundary = "nearest"
 
-    out = np.full_like(numerator, np.nan)
-    supported = denominator > min_weight
-    np.divide(numerator, denominator, out=out, where=supported)
+    def normalised(part: np.ndarray) -> np.ndarray:
+        # y = k ⋆ (m x) / (k ⋆ m), NaN where k ⋆ m is below min_weight
+        return ffilter.gaussian_filter(
+            part,
+            sigma,
+            truncate=truncate,
+            boundary=boundary,
+            cval=cval,
+            mask=valid_mask,
+            min_weight=min_weight,
+        )
+
+    out = _by_parts(normalised, filled)
+    if mode == "constant":
+        inside = tuple(
+            slice(int(r), int(r) + n) for r, n in zip(radius, a.shape, strict=True)
+        )
+        out, valid_mask = out[inside], valid_mask[inside]
     out[~valid_mask] = np.nan
     return out
 
@@ -358,8 +355,9 @@ def lowpass_filter(
 
     Notes
     -----
-    The filter is applied with :func:`scipy.signal.sosfiltfilt` for zero
-    phase and SOS-form numerical stability. Complex inputs are filtered
+    The sections are ``functax.filter.butterworth_sos`` (SciPy's
+    ``butter``) and are applied with ``functax.filter.sos_filtfilt`` for zero
+    phase, as :func:`scipy.signal.sosfiltfilt`. Complex inputs are filtered
     component-wise.
     """
     if btype not in _BUTTER_BTYPES:
@@ -392,7 +390,10 @@ def lowpass_filter(
             raise ValueError(
                 f"cutoff[0] must be < cutoff[1]; got {cutoff_arr.tolist()}"
             )
-        sos_cutoff: float | np.ndarray = cutoff_arr
+        sos_cutoff: float | tuple[float, float] = (
+            float(cutoff_arr[0]),
+            float(cutoff_arr[1]),
+        )
     else:
         if not np.isscalar(cutoff):
             raise ValueError(
@@ -404,8 +405,9 @@ def lowpass_filter(
         sos_cutoff = c
 
     a = _as_floating(arr)
-    sos = butter(order, sos_cutoff, btype=btype, output="sos")
-    return sosfiltfilt(sos, a, axis=axis)
+    kind = {"lowpass": "low", "highpass": "high"}.get(btype, btype)
+    sos = ffilter.butterworth_sos(sos_cutoff, int(order), btype=kind)
+    return _by_parts(lambda part: ffilter.sos_filtfilt(part, sos, axis=axis), a)
 
 
 def fir_filter(
@@ -444,7 +446,7 @@ def fir_filter(
         attenuation_db=attenuation_db,
     )
     a = _as_floating(arr)
-    return filtfilt(taps, [1.0], a, axis=axis)
+    return _by_parts(lambda part: ffilter.fir_filtfilt(part, taps, axis=axis), a)
 
 
 __all__ = [

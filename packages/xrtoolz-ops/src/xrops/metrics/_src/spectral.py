@@ -30,6 +30,7 @@ from typing import Any, ClassVar
 import numpy as np
 import xarray as xr
 from diagnostix import skill, spectra
+from functax.filter import band_pass
 from geophysix.earth import SPHERE, meridian_degree_length
 
 from xrops._src.operator import Operator
@@ -685,40 +686,47 @@ def _bandpass(
     the inverse transform; the original NaN mask is reapplied to the
     output so downstream metrics still skip masked cells.
 
+    The filter is ``functax.filter.band_pass`` over ``dims`` together.
+
     .. note::
-       This implementation eagerly materialises ``da.values`` and uses
-       ``numpy.fft``; it is **not lazy** under dask. For very large
-       gridded inputs, slice down to a manageable region before scoring.
+       This implementation eagerly materialises ``da.values``; it is **not
+       lazy** under dask. For very large gridded inputs, slice down to a
+       manageable region before scoring.
     """
     arr = np.asarray(da.values, dtype=float)
     nan_mask = np.isnan(arr)
     if nan_mask.any():
         fill = float(np.nanmean(arr)) if not np.all(nan_mask) else 0.0
         arr = np.where(nan_mask, fill, arr)
-    # Build the radial-frequency mask in *axis-position* order (not the
-    # caller-supplied `dims` order) so the broadcast against `arr` is
-    # always correct, even when `dims=("lat", "lon")` but the data is
-    # stored as `(time, lon, lat)`.
-    sorted_dims = sorted(dims, key=da.get_axis_num)
-    axes = tuple(da.get_axis_num(d) for d in sorted_dims)
-    freqs = [
-        np.fft.fftfreq(arr.shape[a], d=spacing[d])
-        for d, a in zip(sorted_dims, axes, strict=True)
-    ]
-    grid = np.meshgrid(*freqs, indexing="ij")
-    kmag = np.sqrt(sum(g**2 for g in grid))
-    mask = (kmag >= lo) & (kmag < hi)
-    shape = [1] * arr.ndim
-    for a in axes:
-        shape[a] = arr.shape[a]
-    mask_b = mask.reshape(shape)
-    fft_arr = np.fft.fftn(arr, axes=axes)
-    out = np.fft.ifftn(fft_arr * mask_b, axes=axes).real
+    axes = tuple(da.get_axis_num(d) for d in dims)
+    steps = tuple(spacing[d] for d in dims)
+    if _has_modes(arr, axes, steps, lo, hi):
+        out = band_pass(arr, steps, lo, hi, axes=axes)
+    else:
+        # no mode of the grid in the band: nothing passes
+        out = np.zeros_like(arr)
     if nan_mask.any():
         out = np.where(nan_mask, np.nan, out)
     return xr.DataArray(
         out, dims=da.dims, coords=da.coords, name=da.name, attrs=dict(da.attrs)
     )
+
+
+def _has_modes(
+    arr: np.ndarray,
+    axes: Sequence[int],
+    steps: Sequence[float],
+    lo: float,
+    hi: float,
+) -> bool:
+    """Whether a mode of the grid has lo ≤ |k| < hi over ``axes``."""
+    freqs = [
+        np.fft.fftfreq(arr.shape[a], d=step)
+        for a, step in zip(axes, steps, strict=True)
+    ]
+    grid = np.meshgrid(*freqs, indexing="ij")
+    kmag = np.sqrt(sum(g**2 for g in grid))
+    return bool(np.any((kmag >= lo) & (kmag < hi)))
 
 
 def _validate_bands(bands: Mapping[str, tuple[float, float]]) -> None:
@@ -732,6 +740,41 @@ def _validate_bands(bands: Mapping[str, tuple[float, float]]) -> None:
             raise ValueError(
                 f"band {name!r}: require 0 <= low < high; got ({lo}, {hi})"
             )
+
+
+def _check_band_inputs(
+    prediction: xr.Dataset,
+    reference: xr.Dataset,
+    *,
+    variable: str,
+    bands: Mapping[str, tuple[float, float]],
+    dims: Sequence[str],
+) -> None:
+    """Refuse a missing variable or dim, disagreeing coords or a bad band."""
+    if variable not in prediction.data_vars:
+        raise KeyError(f"prediction missing variable {variable!r}")
+    if variable not in reference.data_vars:
+        raise KeyError(f"reference missing variable {variable!r}")
+    dim_list = list(dims)
+    for d in dim_list:
+        if d not in prediction.dims:
+            raise ValueError(f"prediction is missing dim {d!r}")
+        if d not in reference.dims:
+            raise ValueError(f"reference is missing dim {d!r}")
+    # Bands are physical-frequency, so prediction and reference must
+    # share the dim coordinates — otherwise a single ``spacing`` derived
+    # from one of them would band-pass the other with the wrong cutoff.
+    for d in dim_list:
+        if d in prediction.coords and d in reference.coords:
+            p = np.asarray(prediction[d].values)
+            r = np.asarray(reference[d].values)
+            if p.shape != r.shape or not np.allclose(p, r):
+                raise ValueError(
+                    f"prediction and reference disagree on coord {d!r}; "
+                    "regrid one onto the other (e.g. with "
+                    "`xrops.interpolate.RegridLike`) before scoring."
+                )
+    _validate_bands(bands)
 
 
 def evaluate_by_frequency_band(
@@ -767,30 +810,8 @@ def evaluate_by_frequency_band(
         exceeds the Nyquist magnitude produce NaN entries plus a
         :class:`UserWarning` (no exception).
     """
-    if variable not in prediction.data_vars:
-        raise KeyError(f"prediction missing variable {variable!r}")
-    if variable not in reference.data_vars:
-        raise KeyError(f"reference missing variable {variable!r}")
     dim_list = list(dims)
-    for d in dim_list:
-        if d not in prediction.dims:
-            raise ValueError(f"prediction is missing dim {d!r}")
-        if d not in reference.dims:
-            raise ValueError(f"reference is missing dim {d!r}")
-    # Bands are physical-frequency, so prediction and reference must
-    # share the dim coordinates — otherwise a single ``spacing`` derived
-    # from one of them would band-pass the other with the wrong cutoff.
-    for d in dim_list:
-        if d in prediction.coords and d in reference.coords:
-            p = np.asarray(prediction[d].values)
-            r = np.asarray(reference[d].values)
-            if p.shape != r.shape or not np.allclose(p, r):
-                raise ValueError(
-                    f"prediction and reference disagree on coord {d!r}; "
-                    "regrid one onto the other (e.g. with "
-                    "`xrops.interpolate.RegridLike`) before scoring."
-                )
-    _validate_bands(bands)
+    _check_band_inputs(prediction, reference, variable=variable, bands=bands, dims=dims)
 
     if metric is None:
         from xrops.metrics._src.pixel import RMSE
@@ -853,20 +874,81 @@ def band_limited_rmse(
 ) -> xr.Dataset:
     """RMSE of ``prediction - reference`` filtered to each band.
 
-    Convenience wrapper around :func:`evaluate_by_frequency_band` with
-    ``metric=RMSE(variable, dims=dims)``.
+    :func:`evaluate_by_frequency_band` with ``metric=RMSE(variable,
+    dims=dims)``. Over two dims it is ``diagnostix.skill.band_rmse`` of the
+    fields, each with its gaps at its mean, and the cells either field lacks
+    left out of the mean; over one dim, or three, the band-passed fields go
+    to xrops's ``RMSE``.
     """
     from xrops.metrics._src.pixel import RMSE
 
-    return evaluate_by_frequency_band(
-        prediction,
-        reference,
-        variable=variable,
-        bands=bands,
-        dims=dims,
-        metric=RMSE(variable, dims=tuple(dims)),
-        coord_spacing=coord_spacing,
+    dim_list = list(dims)
+    if len(dim_list) != 2:
+        return evaluate_by_frequency_band(
+            prediction,
+            reference,
+            variable=variable,
+            bands=bands,
+            dims=dims,
+            metric=RMSE(variable, dims=tuple(dims)),
+            coord_spacing=coord_spacing,
+        )
+    _check_band_inputs(
+        prediction, reference, variable=variable, bands=bands, dims=dim_list
     )
+    spacing = _physical_spacing(prediction, dim_list, coord_spacing=coord_spacing)
+    steps = tuple(spacing[d] for d in dim_list)
+    nyquist_mag = float(np.sqrt(sum((0.5 / spacing[d]) ** 2 for d in dim_list)))
+    pred_da, ref_da = xr.broadcast(prediction[variable], reference[variable])
+    batch = [d for d in pred_da.dims if d not in dim_list]
+    pred_da = pred_da.transpose(*batch, *dim_list)
+    ref_da = ref_da.transpose(*batch, *dim_list)
+    p, r = (np.asarray(da.values, dtype=float) for da in (pred_da, ref_da))
+    # the cells both fields have; a gap is filled with its field's mean
+    used = ~(np.isnan(p) | np.isnan(r))
+    p, r = (_mean_filled(x) for x in (p, r))
+    shape = p.shape[: len(batch)]
+
+    names = list(bands)
+    columns = []
+    for name in names:
+        lo, hi = float(bands[name][0]), float(bands[name][1])
+        if lo > nyquist_mag:
+            warnings.warn(
+                f"band {name!r} low={lo} exceeds Nyquist magnitude "
+                f"{nyquist_mag:.4g} — emitting NaN.",
+                UserWarning,
+                stacklevel=2,
+            )
+            columns.append(np.full(shape, np.nan))
+        elif not _has_modes(p, (-2, -1), steps, lo, hi):
+            # no mode of the grid in the band: nothing passes
+            columns.append(np.where(used.any(axis=(-2, -1)), 0.0, np.nan))
+        else:
+            error = skill.band_rmse(p, r, steps, [(lo, hi)], weights=used.astype(float))
+            columns.append(error[..., 0])
+    coords = {d: pred_da[d] for d in batch if d in pred_da.coords}
+    out = xr.DataArray(
+        np.stack(columns, axis=0),
+        dims=("band", *batch),
+        coords={
+            **coords,
+            "band": names,
+            "band_low": ("band", [float(bands[k][0]) for k in names]),
+            "band_high": ("band", [float(bands[k][1]) for k in names]),
+        },
+    )
+    # named as the RMSE of the variable is
+    return out.to_dataset(name=variable)
+
+
+def _mean_filled(x: np.ndarray) -> np.ndarray:
+    """``x`` with its NaN at the mean of the rest, or 0 if all are NaN."""
+    missing = np.isnan(x)
+    if not missing.any():
+        return x
+    fill = 0.0 if missing.all() else float(np.nanmean(x))
+    return np.where(missing, fill, x)
 
 
 class FrequencyBandSkill(Operator):
@@ -961,6 +1043,16 @@ class BandLimitedRMSE(FrequencyBandSkill):
             bands,
             metric=RMSE(variable, dims=tuple(dims)),
             coord_spacing=coord_spacing,
+        )
+
+    def _apply(self, ds_pred: xr.Dataset, ds_ref: xr.Dataset) -> xr.Dataset:
+        return band_limited_rmse(
+            ds_pred,
+            ds_ref,
+            variable=self.variable,
+            bands=self.bands,
+            dims=self.dims,
+            coord_spacing=self.coord_spacing,
         )
 
 
