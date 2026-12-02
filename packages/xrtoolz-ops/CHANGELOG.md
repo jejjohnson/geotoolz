@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.9.0](https://github.com/jejjohnson/geotoolz/compare/xrtoolz-ops-v0.8.0...xrtoolz-ops-v0.9.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **xrops:** xrops.wavelets.morlet2_ft is removed; the 2-D Morlet transform is functax.transform.cwt_2d, which cwt2 calls.
+
+### Features
+
+* **xrops:** object scores call diagnostix's contingency table ([#841](https://github.com/jejjohnson/geotoolz/issues/841)) ([3981178](https://github.com/jejjohnson/geotoolz/commit/39811780798bfc7db2715df7efcc51937f8fd22a))
+
+
+### Code Refactoring
+
+* **xrops:** the wavelets call functax.transform ([#843](https://github.com/jejjohnson/geotoolz/issues/843)) ([e51288f](https://github.com/jejjohnson/geotoolz/commit/e51288fda523d4db7cfb2d5c6b68a74e47036bd6))
+
 ## [0.8.0](https://github.com/jejjohnson/geotoolz/compare/xrtoolz-ops-v0.7.3...xrtoolz-ops-v0.8.0) (2026-12-01)
 
 
