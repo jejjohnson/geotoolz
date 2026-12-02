@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import xarray as xr
-from scipy.ndimage import distance_transform_edt
+from functax import transform
 
 from xrops.utils._src.spacing import coord_spacing
 from xrops.utils._src.validation import _require_dims
@@ -34,8 +34,15 @@ def geometric_scales(
         raise ValueError("octaves must be non-negative")
     if voices_per_octave <= 0:
         raise ValueError("voices_per_octave must be positive")
-    n = int(np.floor(octaves * voices_per_octave)) + 1
-    values = s0 * 2.0 ** (np.arange(n, dtype=float) / voices_per_octave)
+    # s₀ 2^{j δj} with δj = 1 / voices; the spacing and length do not matter
+    # once the largest index is given
+    values = transform.wavelet_scales(
+        1.0,
+        1,
+        s0=s0,
+        dj=1.0 / voices_per_octave,
+        j_max=int(np.floor(octaves * voices_per_octave)),
+    )
     return xr.DataArray(values, dims=(name,), coords={name: values}, name=name)
 
 
@@ -45,12 +52,15 @@ def scale_to_wavenumber(
     x0: float,
     k0: float = 1.0,
 ) -> xr.DataArray | np.ndarray:
-    """Convert Morlet scales to central wavenumber ``k = k0 / (s x0)``."""
+    """Convert Morlet scales to central wavenumber ``k = k0 / (s x0)``.
+
+    ``functax.transform.scale_to_wavenumber`` of the length ``s x0``.
+    """
     if x0 <= 0:
         raise ValueError("x0 must be strictly positive")
     if k0 <= 0:
         raise ValueError("k0 must be strictly positive")
-    return k0 / (scales * x0)
+    return transform.scale_to_wavenumber(scales * x0, k0=k0)
 
 
 def wavenumber_to_scale(
@@ -59,12 +69,15 @@ def wavenumber_to_scale(
     x0: float,
     k0: float = 1.0,
 ) -> xr.DataArray | np.ndarray:
-    """Convert central wavenumber to Morlet scale."""
+    """Convert central wavenumber to Morlet scale.
+
+    ``functax.transform.wavenumber_to_scale``, in units of ``x0``.
+    """
     if x0 <= 0:
         raise ValueError("x0 must be strictly positive")
     if k0 <= 0:
         raise ValueError("k0 must be strictly positive")
-    return k0 / (wavenumber * x0)
+    return transform.wavenumber_to_scale(wavenumber, k0=k0) / x0
 
 
 def build_coi_mask(
@@ -77,33 +90,17 @@ def build_coi_mask(
     """Build a cone-of-influence mask for boundaries and NaN land cells.
 
     A sample is trustworthy when its distance to the nearest boundary or
-    invalid cell exceeds ``scale * x0`` in coordinate units.
+    invalid cell is at least ``scale * x0`` in coordinate units
+    (``functax.transform.cone_of_influence_2d`` with ``reach=1.0``).
     """
     ydim, xdim = dim
     _require_dims(da, *dim)
     dy = coord_spacing(da, ydim)
     dx = coord_spacing(da, xdim)
     arr = np.asarray(da.transpose(ydim, xdim).values, dtype=float)
-    valid = np.isfinite(arr)
-
-    yy, xx = np.indices(valid.shape, dtype=float)
-    boundary_distance = np.minimum.reduce(
-        [
-            yy * dy,
-            (valid.shape[0] - 1 - yy) * dy,
-            xx * dx,
-            (valid.shape[1] - 1 - xx) * dx,
-        ]
+    mask = transform.cone_of_influence_2d(
+        np.isfinite(arr), (dy, dx), _scale_values(scales) * x0, reach=1.0
     )
-
-    if valid.all():
-        invalid_distance = np.full(valid.shape, np.inf, dtype=float)
-    else:
-        invalid_distance = distance_transform_edt(valid, sampling=(dy, dx))
-    distance = np.minimum(boundary_distance, invalid_distance)
-
-    scale_values = _scale_values(scales)
-    mask = valid[None, :, :] & (distance[None, :, :] > scale_values[:, None, None] * x0)
     scale_dim = scales.dims[0]
     return xr.DataArray(
         mask,

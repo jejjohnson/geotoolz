@@ -29,8 +29,6 @@ These pure functions back the operators above; each takes `xr.DataArray`/`xr.Dat
 
 ::: xrops.wavelets.cwt2
 
-::: xrops.wavelets.morlet2_ft
-
 ::: xrops.wavelets.build_coi_mask
 
 ::: xrops.wavelets.dominant_period_map

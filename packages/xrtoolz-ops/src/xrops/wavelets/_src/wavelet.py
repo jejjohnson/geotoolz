@@ -5,8 +5,7 @@ from __future__ import annotations
 import numpy as np
 import xarray as xr
 from diagnostix import spectra
-from jaxtyping import Complex, Float
-from scipy.fft import fft2, fftfreq, ifft2
+from functax import transform
 
 from xrops.utils._src.spacing import coord_spacing
 from xrops.utils._src.validation import _require_dims
@@ -15,44 +14,6 @@ from xrops.wavelets._src.wavelet_utils import (
     build_coi_mask,
     scale_to_wavenumber,
 )
-
-
-def morlet2_ft(
-    kx: Float[np.ndarray, "y x"],
-    ky: Float[np.ndarray, "y x"],
-    s: float,
-    theta: float,
-    *,
-    x0: float,
-    k0: float = 1.0,
-    a: float = 1.0,
-) -> Complex[np.ndarray, "y x"]:
-    """Analytic Fourier transform of a rotated 2-D Morlet wavelet.
-
-    Args:
-        kx: Zonal wavenumber grid in cycles per coordinate unit.
-        ky: Meridional wavenumber grid in cycles per coordinate unit.
-        s: Positive dimensionless scale.
-        theta: Wavelet orientation in radians.
-        x0: Reference length scale in coordinate units.
-        k0: Dimensionless central wavenumber.
-        a: Amplitude multiplier.
-
-    Returns:
-        Complex Fourier-domain wavelet sampled on ``kx``/``ky``.
-    """
-    if s <= 0:
-        raise ValueError("s must be strictly positive")
-    if x0 <= 0:
-        raise ValueError("x0 must be strictly positive")
-    if k0 <= 0:
-        raise ValueError("k0 must be strictly positive")
-    sigma = s * x0
-    kc = k0 / sigma
-    kcx = kc * np.cos(theta)
-    kcy = kc * np.sin(theta)
-    envelope = np.exp(-2.0 * np.pi**2 * sigma**2 * ((kx - kcx) ** 2 + (ky - kcy) ** 2))
-    return (a * 2.0 * np.pi * sigma**2 * envelope).astype(np.complex128)
 
 
 def cwt2(
@@ -85,31 +46,22 @@ def cwt2(
     ydim, xdim = dim
     s = _as_scale_dataarray(s)
     _validate_cwt_input(da, s, dim=dim, ntheta=ntheta)
+    if x0 <= 0:
+        raise ValueError("x0 must be strictly positive")
+    if k0 <= 0:
+        raise ValueError("k0 must be strictly positive")
     dy = coord_spacing(da, ydim)
     dx = coord_spacing(da, xdim)
-    arr = np.asarray(da.transpose(ydim, xdim).values)
+    arr = np.asarray(da.transpose(ydim, xdim).values, dtype=float)
     arr = _filled(arr)
 
-    ky = fftfreq(arr.shape[0], d=dy)
-    kx = fftfreq(arr.shape[1], d=dx)
-    kx_grid, ky_grid = np.meshgrid(kx, ky)
-    field_ft = fft2(arr)
-
-    scale_values = _scale_values(s)
+    # functax's wavelet at the length σ = s x₀, with unit peak in Fourier space
+    sigma = _scale_values(s) * x0
+    # θ = π j / n, j = 0 … n − 1
     angles = np.linspace(0.0, np.pi, int(ntheta), endpoint=False)
-    coeffs = np.empty((scale_values.size, angles.size, *arr.shape), dtype=np.complex128)
-    for i, scale in enumerate(scale_values):
-        for j, angle in enumerate(angles):
-            kernel = morlet2_ft(
-                kx_grid,
-                ky_grid,
-                float(scale),
-                float(angle),
-                x0=x0,
-                k0=k0,
-                a=a,
-            )
-            coeffs[i, j] = ifft2(field_ft * np.conj(kernel))
+    unit = transform.cwt_2d(arr, (dy, dx), sigma, int(ntheta), k0=k0, periodic=True)
+    # xrops's amplitude a 2π σ² of each scale
+    coeffs = (a * 2.0 * np.pi * sigma**2)[:, None, None, None] * unit
 
     scale_dim = s.dims[0]
     out = xr.DataArray(

@@ -324,6 +324,19 @@ def test_a_missing_cell_is_filled_and_masked() -> None:
     assert not bool(power["coi_mask"].isel(scale=0, y=10, x=12))
 
 
+def test_coi_mask_trusts_a_cell_exactly_at_the_reach() -> None:
+    """functax's cone (#833) trusts d ≥ s x₀, where the old one wanted d > s x₀:
+    the only cells that change are those exactly s x₀ from an edge or gap."""
+    da = xr.DataArray(
+        np.ones((11, 11)),
+        dims=("y", "x"),
+        coords={"y": np.arange(11.0), "x": np.arange(11.0)},
+    )
+    mask = build_coi_mask(da, xr.DataArray([3.0], dims="scale"), x0=1.0)
+    # the centre row: cells 3 … 7 are at least 3 from both edges
+    np.testing.assert_array_equal(np.flatnonzero(mask.values[0, 5]), [3, 4, 5, 6, 7])
+
+
 def test_coi_mask_shrinks_with_scale_and_nan_cells() -> None:
     da = _plane_wave(nx=16, ny=16)
     da = da.where(~((da["x"] == 8) & (da["y"] == 8)))
@@ -377,27 +390,34 @@ def test_wavelet_plot_helpers_return_axes() -> None:
     )
 
 
-def test_morlet2_ft_peaks_at_expected_wavenumber() -> None:
-    """The Morlet kernel peaks at the central wavenumber kc = k0/(s*x0)
-    along its rotation axis. Catches sign/normalization regressions in
-    the analytic Fourier transform."""
-    from xrops.wavelets._src.wavelet import morlet2_ft
-
-    x0 = 1.0
-    k0 = 3.0
-    s = 2.0
-    theta = 0.0
-    sigma = s * x0
-    kc = k0 / sigma
-    kx = np.linspace(-2.0, 2.0, 41)
-    ky = np.linspace(-2.0, 2.0, 41)
-    KX, KY = np.meshgrid(kx, ky, indexing="ij")
-    psi_hat = morlet2_ft(KX, KY, s=s, theta=theta, x0=x0, k0=k0)
-    assert psi_hat.shape == KX.shape
-    assert np.iscomplexobj(psi_hat)
-    peak_idx = np.unravel_index(np.abs(psi_hat).argmax(), psi_hat.shape)
-    np.testing.assert_allclose(KX[peak_idx], kc, atol=2 * (kx[1] - kx[0]))
-    np.testing.assert_allclose(KY[peak_idx], 0.0, atol=2 * (ky[1] - ky[0]))
+def test_cwt2_matches_the_analytic_morlet_it_replaced() -> None:
+    """cwt2 on functax.transform.cwt_2d (#833) is the old periodic transform:
+    the field's FFT times a 2π σ² exp(−2π² σ² |k − k₀ e_θ / σ|²), σ = s x₀,
+    inverted, which this oracle recomputes with NumPy."""
+    rng = np.random.default_rng(0)
+    ny, nx, dy, dx = 20, 24, 2.0, 3.0
+    da = xr.DataArray(
+        rng.standard_normal((ny, nx)),
+        dims=("y", "x"),
+        coords={"y": dy * np.arange(ny), "x": dx * np.arange(nx)},
+    )
+    scales = xr.DataArray([0.5, 1.0, 2.0], dims="scale")
+    x0, k0, a, ntheta = 4.0, 1.5, 0.7, 6
+    out = cwt2(da, scales, x0=x0, ntheta=ntheta, k0=k0, a=a)
+    kx, ky = np.meshgrid(np.fft.fftfreq(nx, dx), np.fft.fftfreq(ny, dy))
+    field_ft = np.fft.fft2(da.values)
+    for i, scale in enumerate(scales.values):
+        sigma = scale * x0
+        for j, theta in enumerate(np.pi * np.arange(ntheta) / ntheta):
+            kc = k0 / sigma
+            envelope = np.exp(
+                -2.0
+                * np.pi**2
+                * sigma**2
+                * ((kx - kc * np.cos(theta)) ** 2 + (ky - kc * np.sin(theta)) ** 2)
+            )
+            expected = np.fft.ifft2(field_ft * a * 2.0 * np.pi * sigma**2 * envelope)
+            np.testing.assert_allclose(out.values[i, j], expected, atol=1e-10)
 
 
 def test_wvlt_cross_spectrum_of_a_field_with_itself_is_its_power() -> None:
