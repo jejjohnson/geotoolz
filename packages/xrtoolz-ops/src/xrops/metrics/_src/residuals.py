@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import regionmask
 import xarray as xr
+from diagnostix import skill
 from jaxtyping import Float
 from scipy.stats import binned_statistic_2d
 
@@ -272,39 +273,44 @@ def _region_labels(
 def _score_region(
     ref: Float[np.ndarray, "n"], pred: Float[np.ndarray, "n"], metric: str
 ) -> float:
+    """One score of a region's matched points, from ``diagnostix.skill``.
+
+    A score is NaN on an empty region, and so are the correlation, R² and
+    explained variance where the reference (or, for the correlation, the
+    prediction) is constant to round-off.
+    """
     if ref.size == 0:
         # ``count`` is a sample size, so an empty selection means zero
         # matched points — not a missing measurement. All other metrics
         # are undefined on an empty sample and stay NaN.
         return 0.0 if metric == "count" else np.nan
-    residual = pred - ref
-    if metric == "rmse":
-        return float(np.sqrt(np.mean(residual**2)))
-    if metric == "bias":
-        return float(np.mean(residual))
-    if metric == "mae":
-        return float(np.mean(np.abs(residual)))
-    if metric == "correlation":
-        var_ref = np.var(ref)
-        var_pred = np.var(pred)
-        if ref.size < 2 or np.isclose(var_ref, 0.0) or np.isclose(var_pred, 0.0):
-            return np.nan
-        return float(np.corrcoef(pred, ref)[0, 1])
-    if metric == "r2":
-        denom = np.sum((ref - np.mean(ref)) ** 2)
-        return (
-            np.nan
-            if np.isclose(denom, 0.0)
-            else float(1.0 - np.sum(residual**2) / denom)
-        )
-    if metric == "explained_variance":
-        denom = np.var(ref)
-        return (
-            np.nan if np.isclose(denom, 0.0) else float(1.0 - np.var(residual) / denom)
-        )
     if metric == "count":
         return float(ref.size)
-    raise ValueError(f"Unsupported region score metric {metric!r}.")
+    if metric not in _REGION_SCORES:
+        raise ValueError(f"Unsupported region score metric {metric!r}.")
+    constant_ref = np.isclose(np.var(ref), 0.0)
+    if metric == "correlation" and (
+        ref.size < 2 or constant_ref or np.isclose(np.var(pred), 0.0)
+    ):
+        return np.nan
+    if metric == "explained_variance" and constant_ref:
+        return np.nan
+    if metric == "r2" and np.isclose(np.sum((ref - np.mean(ref)) ** 2), 0.0):
+        return np.nan
+    if metric == "explained_variance":
+        # 1 − var(ŷ − y) / var(y): R² of the prediction without its bias
+        pred = pred - skill.bias(pred, ref)
+    return float(_REGION_SCORES[metric](pred, ref))
+
+
+_REGION_SCORES = {
+    "rmse": skill.rmse,
+    "bias": skill.bias,
+    "mae": skill.mae,
+    "correlation": skill.correlation,
+    "r2": skill.r2_score,
+    "explained_variance": skill.r2_score,
+}
 
 
 __all__ = [
