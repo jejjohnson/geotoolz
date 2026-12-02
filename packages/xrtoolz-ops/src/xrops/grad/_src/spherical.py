@@ -23,6 +23,13 @@ from collections.abc import Hashable
 
 import numpy as np
 import xarray as xr
+from geophysix.earth import (
+    GRS80,
+    WGS84,
+    Ellipsoid,
+    meridional_radius,
+    prime_vertical_radius,
+)
 from jaxtyping import Float
 
 from xrops.grad._src import cartesian
@@ -47,8 +54,11 @@ def _broadcast_along(
     return values.reshape(shape)
 
 
+_ELLIPSOIDS = {"WGS84": WGS84, "GRS80": GRS80}
+
+
 def _radii(
-    lat_rad: Float[np.ndarray, " n"], ellipsoid: str
+    lat_rad: Float[np.ndarray, " n"], ellipsoid: str | Ellipsoid
 ) -> tuple[Float[np.ndarray, " n"], Float[np.ndarray, " n"]]:
     r"""The meridional and prime-vertical radii of ``ellipsoid`` at ``lat_rad``.
 
@@ -56,12 +66,22 @@ def _radii(
 
         M = \frac{a (1 - e^2)}{(1 - e^2 \sin^2\varphi)^{3/2}}, \qquad
         N = \frac{a}{(1 - e^2 \sin^2\varphi)^{1/2}}
-    """
-    from pyproj import Geod
 
-    geod = Geod(ellps=ellipsoid)
-    w = 1.0 - geod.es * np.sin(lat_rad) ** 2
-    return geod.a * (1.0 - geod.es) / w**1.5, geod.a / np.sqrt(w)
+    Both come from `geophysix.earth`.
+
+    Raises:
+        ValueError: If ``ellipsoid`` is a name other than ``"WGS84"`` or
+            ``"GRS80"``.
+    """
+    if isinstance(ellipsoid, str):
+        if ellipsoid.upper() not in _ELLIPSOIDS:
+            raise ValueError(
+                f"unknown ellipsoid {ellipsoid!r}; use one of "
+                f"{sorted(_ELLIPSOIDS)} or a geophysix.earth.Ellipsoid"
+            )
+        ellipsoid = _ELLIPSOIDS[ellipsoid.upper()]
+    kw = {"earth": ellipsoid, "degrees": False}
+    return meridional_radius(lat_rad, **kw), prime_vertical_radius(lat_rad, **kw)
 
 
 def _validate_periodic_lon(
@@ -125,7 +145,8 @@ def spherical_partial(
         lon: Name of the longitude coordinate (degrees east).
         lat: Name of the latitude coordinate (degrees north).
         radius: Earth radius in metres (the sphere, the default metric).
-        ellipsoid: A pyproj ellipsoid name (``"WGS84"``); given, the metric
+        ellipsoid: An ellipsoid name (``"WGS84"`` or ``"GRS80"``) or a
+            `geophysix.earth.Ellipsoid`; given, the metric
             is that ellipsoid's, as geoops's on a geographic CRS: the
             meridional radius :math:`M(\\varphi)` for ``∂/∂y`` and the
             prime-vertical radius :math:`N(\\varphi)\\cos\\varphi` for

@@ -59,3 +59,23 @@ def test_vector_operators_refuse_an_ellipsoid(fn) -> None:
         getattr(grad, fn)(
             ds, ("u", "v"), dims=("lon", "lat"), geometry="spherical", ellipsoid="WGS84"
         )
+
+
+@pytest.mark.parametrize("name", ["WGS84", "GRS80"])
+def test_the_radii_match_pyproj_to_rounding(name) -> None:
+    from pyproj import Geod
+
+    from xrops.grad._src.spherical import _radii
+
+    lat = np.deg2rad(np.linspace(-90.0, 90.0, 37))
+    geod = Geod(ellps=name)
+    w = 1.0 - geod.es * np.sin(lat) ** 2
+    meridional, prime = _radii(lat, name)
+    np.testing.assert_allclose(meridional, geod.a * (1.0 - geod.es) / w**1.5, rtol=1e-9)
+    np.testing.assert_allclose(prime, geod.a / np.sqrt(w), rtol=1e-9)
+
+
+def test_an_unknown_ellipsoid_name_is_refused() -> None:
+    da, _ = _field()
+    with pytest.raises(ValueError, match="unknown ellipsoid"):
+        grad.partial(da, "lon", geometry="spherical", ellipsoid="clrk66")

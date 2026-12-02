@@ -54,7 +54,7 @@ class Difference(Operator):
         lon: Longitude coordinate name (spherical).
         lat: Latitude coordinate name (spherical).
         radius: Sphere radius in metres (spherical, the default metric).
-        ellipsoid: A pyproj ellipsoid name for an ellipsoidal metric
+        ellipsoid: An ellipsoid name (WGS84, GRS80) for an ellipsoidal metric
             (spherical), as geoops's on a geographic CRS.
 
     Example:
@@ -129,7 +129,7 @@ class Gradient(Operator):
         lon: Longitude coordinate name (spherical).
         lat: Latitude coordinate name (spherical).
         radius: Sphere radius in metres (spherical).
-        ellipsoid: A pyproj ellipsoid name for an ellipsoidal metric.
+        ellipsoid: An ellipsoid name (WGS84, GRS80) for an ellipsoidal metric.
 
     Example:
         >>> import numpy as np
