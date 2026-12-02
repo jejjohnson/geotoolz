@@ -28,7 +28,7 @@ dependencies = [
     # Earth radius, column unit conversion and the shared constants (NumPy-only; JAX stays optional in geophysix).
     "geophysix>=0.0.4",
     # Scan geometry, parallax, calibration arithmetic and solar geometry (NumPy-only; JAX stays optional in radiomax).
-    "radiomax>=0.0.5",
+    "radiomax>=0.0.15",
     # Shape/dtype annotations on the Tier-A numpy primitives (the
     # `Float[np.ndarray, "c h w"]` aliases). Annotation-only usage — no
     # runtime checking decorators — so the import cost is trivial.
@@ -131,7 +131,7 @@ zarr = ["zarr>=3"]
 # through a plan, which brings H and its adjoint; `geom.coregister.SwathToGrid`,
 # the IDW and nearest paths of `PointsToRaster` / `PointCloudToRaster` /
 # `RasterToPointCloud`, and the `restore.GapFill*` operators.
-interp = ["functax[jax,scipy]>=0.0.6"]
+interp = ["functax[jax,scipy]>=0.0.16"]
 # Every extra above.
 all = [
     "geotoolz-ops[raster,vector,morph,sensors,viz,learn,hydra,patch,vector-cube,cloud,hdf5,hdf4,netcdf,zarr,interp]",
