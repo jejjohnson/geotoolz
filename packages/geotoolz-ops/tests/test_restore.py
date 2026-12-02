@@ -808,6 +808,20 @@ def test_fit_pca_explained_variance_matches_sklearn() -> None:
     np.testing.assert_allclose(components * signs, reference.components_.T, atol=1e-10)
 
 
+def test_fit_pca_signs_follow_sklearn() -> None:
+    """fit_pca on functax's eof_basis (#838) fixes each sign as scikit-learn
+    does (largest loading positive), so its components match without flips."""
+    from sklearn.decomposition import PCA
+
+    rng = np.random.default_rng(3)
+    cube = np.einsum(
+        "bk,khw->bhw", rng.normal(size=(5, 5)), rng.normal(size=(5, 8, 10))
+    )
+    state = fit_pca(cube, n_components=4)
+    reference = PCA(n_components=4).fit(cube.reshape(5, -1).T)
+    np.testing.assert_allclose(state["components"], reference.components_.T, atol=1e-10)
+
+
 def test_gap_fill_laplacian_iterations_is_deprecated_and_ignored() -> None:
     arr = np.zeros((9, 9))
     arr[:, 7:] = 10.0
