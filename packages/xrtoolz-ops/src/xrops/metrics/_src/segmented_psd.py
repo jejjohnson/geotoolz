@@ -11,7 +11,7 @@ from typing import Any, ClassVar, Literal, cast
 
 import numpy as np
 import xarray as xr
-from diagnostix import spectra
+from diagnostix import skill, spectra
 from numpy.typing import ArrayLike, NDArray
 from scipy import signal
 from scipy.stats import circmean
@@ -221,6 +221,15 @@ def along_track_psd_score(
             psd_ref = psd(ref_segments)
             psd_pred = psd(pred_segments)
             psd_err = psd(err_segments)
+            # S = 1 − P(ŷ − y) / P(y) of each window, NaN where P(y) is 0
+            score = skill.segmented_psd_score(
+                pred_segments,
+                ref_segments,
+                fs=fs,
+                npt=npt,
+                window=taper,
+                scaling=cast("Literal['density', 'spectrum']", scaling),
+            ).score
             coherence = spectra.segmented_coherence(
                 ref_segments, pred_segments, fs=fs, npt=npt, window=taper
             ).coherence
@@ -230,12 +239,9 @@ def along_track_psd_score(
                 dtype=float,
             )
 
-    with np.errstate(divide="ignore", invalid="ignore"):
-        score = np.where(
-            np.isfinite(psd_ref) & (psd_ref > 0.0),
-            1.0 - psd_err / psd_ref,
-            np.nan,
-        )
+    if psd_ref.shape[0] == 0:
+        score = np.empty_like(psd_ref)
+    with np.errstate(divide="ignore"):
         wavelength = 1.0 / freqs
 
     coords = {
