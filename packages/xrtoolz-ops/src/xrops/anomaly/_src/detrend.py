@@ -13,7 +13,13 @@ from typing import Any
 
 import numpy as np
 import xarray as xr
-from diagnostix.climate import Climatology, smooth_climatology
+from diagnostix.climate import (
+    Climatology,
+    add_climatology as _add_climatology,
+    anomaly,
+    climatology,
+    smooth_climatology,
+)
 
 from xrops._src.calendar import DAYS_OF_YEAR, day_of_year
 
@@ -58,9 +64,30 @@ def calculate_climatology(
     Returns:
         Climatology, same container type as ``data``, with ``time``
         replaced by the grouping dimension
-        (``dayofyear`` / ``month`` / ``year``).
+        (``dayofyear`` / ``month`` / ``year``), on the slots that have samples.
+        A NaN sample is left out of its slot's mean
+        (``diagnostix.climate.climatology``).
     """
-    return _grouped(data, _climatology_dim(freq), time).mean(time)
+    dim = _climatology_dim(freq)
+    slot, labels = _slots(data[time], dim)
+    present = np.unique(slot)
+    n_slots = labels.size
+
+    def mean(x: Any) -> Any:
+        return climatology(x, slot, n_slots=n_slots, valid=~np.isnan(x)).mean
+
+    def one(da: xr.DataArray) -> xr.DataArray:
+        if time not in da.dims:
+            # as groupby does, a field without time is the same in every slot
+            return da.expand_dims({dim: labels[present - 1]})
+        out = _over_time(mean, da, time=time, dim=dim, size=n_slots)
+        out = out.assign_coords({dim: labels}).isel({dim: present - 1})
+        # the slots where the times were
+        return out.transpose(*[dim if d == time else d for d in da.dims])
+
+    if isinstance(data, xr.Dataset):
+        return data.drop_vars(time).map(one, keep_attrs=True)
+    return one(data)
 
 
 def calculate_climatology_smoothed(
@@ -160,10 +187,11 @@ def remove_climatology(
         time: Name of the time coordinate.
 
     Returns:
-        Anomalies ``data - climatology``.
+        Anomalies ``data - climatology`` (``diagnostix.climate.anomaly``), with
+        the slot of each sample as a coordinate along ``time``; NaN where the
+        climatology has no such slot.
     """
-    dim = _infer_climatology_dim(climatology)
-    return _grouped(data, dim, time) - climatology
+    return _apply_climatology(anomaly, data, climatology, time)
 
 
 def add_climatology(
@@ -180,10 +208,10 @@ def add_climatology(
         time: Name of the time coordinate.
 
     Returns:
-        Reconstructed field ``data + climatology``.
+        Reconstructed field ``data + climatology``
+        (``diagnostix.climate.add_climatology``).
     """
-    dim = _infer_climatology_dim(climatology)
-    return _grouped(data, dim, time) + climatology
+    return _apply_climatology(_add_climatology, data, climatology, time)
 
 
 def calculate_anomaly(
@@ -226,6 +254,103 @@ def _grouped(data: xr.DataArray | xr.Dataset, dim: str, time: str) -> Any:
     if dim == "dayofyear":
         return data.groupby(day_of_year(data[time]))
     return data.groupby(f"{time}.{dim}")
+
+
+def _slots(times: xr.DataArray, dim: str) -> tuple[np.ndarray, np.ndarray]:
+    """The slot of each time, 1 … n, and the label of each slot.
+
+    A day is a date on a leap-year calendar (``day_of_year``), and a calendar
+    whose years all have the same days keeps its own; a month is 1 … 12; a
+    year is each year that has a sample, in order.
+    """
+    if dim == "dayofyear":
+        days = DAYS_OF_YEAR.get(times.dt.calendar, 366)
+        return np.asarray(day_of_year(times)), np.arange(1, days + 1)
+    if dim == "month":
+        return np.asarray(times.dt.month), np.arange(1, 13)
+    years = np.asarray(times.dt.year)
+    labels = np.unique(years)
+    return np.searchsorted(labels, years) + 1, labels
+
+
+def _over_time(
+    kernel: Any, *fields: xr.DataArray, time: str, dim: str, size: int
+) -> xr.DataArray:
+    """``kernel`` along ``time`` of the first field, on ``size`` slots of ``dim``."""
+    out = xr.apply_ufunc(
+        kernel,
+        *fields,
+        input_core_dims=[[time]],
+        output_core_dims=[[dim]],
+        dask="parallelized",
+        output_dtypes=[np.result_type(fields[0].dtype, np.float32)],
+        dask_gufunc_kwargs={"allow_rechunk": True, "output_sizes": {dim: size}},
+        keep_attrs=True,
+    )
+    return out.rename(fields[0].name)
+
+
+def _apply_climatology(
+    function: Any,
+    data: xr.DataArray | xr.Dataset,
+    clim: xr.DataArray | xr.Dataset,
+    time: str,
+) -> xr.DataArray | xr.Dataset:
+    """``function(x, x̄, slot)`` of each sample and its slot's climatology."""
+    dim = _infer_climatology_dim(clim)
+    slot, labels = _slots(data[time], dim)
+    if dim == "year":
+        # the slots of the climatology's years, which need not be the data's
+        labels = np.asarray(clim[dim])
+        known = np.isin(np.asarray(data[time].dt.year), labels)
+        slot = np.where(known, np.searchsorted(labels, data[time].dt.year) + 1, 0)
+    # every slot, NaN where the climatology has none; a slot outside it is NaN
+    full = clim.reindex({dim: labels})
+    n_slots = labels.size
+    missing = slot < 1
+    if missing.any():
+        full = xr.concat([full, full.isel({dim: [0]}) * np.nan], dim=dim)
+        n_slots += 1
+        slot = np.where(missing, n_slots, slot)
+
+    def kernel(x: Any, mean: Any) -> Any:
+        count = np.zeros(mean.shape, dtype=np.int32)
+        return function(x, Climatology(mean, count, n_slots), slot)
+
+    def one(x: xr.DataArray, mean: xr.DataArray) -> xr.DataArray:
+        if time not in x.dims:
+            # as groupby arithmetic does, a field without time gets every time
+            x = x.expand_dims({time: data[time]})
+        out = xr.apply_ufunc(
+            kernel,
+            x,
+            mean,
+            input_core_dims=[[time], [dim]],
+            output_core_dims=[[time]],
+            dask="parallelized",
+            output_dtypes=[np.result_type(x.dtype, mean.dtype, np.float32)],
+            dask_gufunc_kwargs={"allow_rechunk": True},
+            keep_attrs=True,
+        )
+        order = [d for d in (*x.dims, *mean.dims) if d != dim]
+        out = out.transpose(*dict.fromkeys(order)).rename(x.name)
+        return out.assign_coords({dim: (time, np.asarray(_label_of(x[time], dim)))})
+
+    if isinstance(data, xr.Dataset):
+        names = [n for n in data.data_vars if n in full.data_vars]
+        out = data[names].copy()
+        for name in names:
+            out[name] = one(data[name], full[name])
+        return out
+    mean = full if isinstance(full, xr.DataArray) else full[data.name]
+    return one(data, mean)
+
+
+def _label_of(times: xr.DataArray, dim: str) -> xr.DataArray:
+    """The slot label of each time, as groupby arithmetic attaches it."""
+    if dim == "dayofyear":
+        return day_of_year(times)
+    return getattr(times.dt, dim)
 
 
 def _climatology_dim(freq: str) -> str:

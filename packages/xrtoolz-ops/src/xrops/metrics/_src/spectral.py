@@ -21,23 +21,36 @@ mid-latitude mesoscale demos but the user should provide
 
 from __future__ import annotations
 
+import functools
+import operator
 import warnings
 from collections.abc import Mapping, Sequence
 from typing import Any, ClassVar
 
 import numpy as np
 import xarray as xr
-from diagnostix import skill
+from diagnostix import skill, spectra
 from geophysix.earth import SPHERE, meridian_degree_length
 
 from xrops._src.operator import Operator
 from xrops.transforms._src.fourier import (
+    _spacing,
+    _transform,
     drop_negative_frequencies,
     power_spectrum,
 )
 from xrops.utils._src.optional_imports import _require_optional
-from xrops.wavelets._src.wavelet import wvlt_power_spectrum
-from xrops.wavelets._src.wavelet_utils import scale_to_wavenumber
+from xrops.utils._src.spacing import coord_spacing
+from xrops.wavelets._src.wavelet import (
+    _as_scale_dataarray,
+    _filled,
+    _validate_cwt_input,
+)
+from xrops.wavelets._src.wavelet_utils import (
+    _scale_values,
+    build_coi_mask,
+    scale_to_wavenumber,
+)
 
 
 # one degree on the IUGG mean sphere, km
@@ -119,23 +132,72 @@ def psd_score(
             :func:`xrops.transforms.power_spectrum`.
 
     Returns:
-        Dataset with a single ``"score"`` variable.
+        Dataset with a single ``"score"`` variable: ``diagnostix.skill``'s
+        ``psd_score`` (one dim, or ``isotropic``) or ``psd_score_2d`` (two
+        dims), with the spectra averaged over ``avg_dims`` before the ratio.
+        With ``avg_dims`` only the positive frequencies are kept.
     """
-    err = psd_error(
+    dims = list(psd_dims)
+    if isotropic and len(dims) != 2:
+        raise ValueError(
+            f"isotropic_power_spectrum requires exactly 2 spatial dims; got dim={dims}."
+        )
+    if len(dims) not in (1, 2):
+        raise ValueError(f"power_spectrum takes one dim or two; got dim={dims}.")
+    options = {"window": kwargs.pop("window", "hann")}
+    options["detrend"] = kwargs.pop("detrend", "linear")
+    if kwargs:
+        raise TypeError(f"psd_score got unexpected arguments {sorted(kwargs)}")
+    averaged = [] if avg_dims is None else list(avg_dims)
+    pred, ref = xr.broadcast(pred, ref)
+    steps = [_spacing(ref, d) for d in dims]
+    # the averaged axes come just before the transformed ones
+    average = tuple(range(-len(averaged) - len(dims), -len(dims))) or None
+    blank = np.zeros(tuple(ref.sizes[d] for d in dims))
+    if isotropic:
+
+        def kernel(p: Any, r: Any) -> tuple[Any, ...]:
+            out = skill.psd_score(p, r, steps, average=average, **options)
+            return (out.score,)
+
+        out = {"freq_r": spectra.isotropic_spectrum(blank, steps).wavenumber}
+        replace: dict[str, str] = {}
+    elif len(dims) == 1:
+
+        def kernel(p: Any, r: Any) -> tuple[Any, ...]:
+            out = skill.psd_score(
+                p, r, steps[0], isotropic=False, average=average, **options
+            )
+            return (out.score,)
+
+        out = {f"freq_{dims[0]}": spectra.power_spectrum(blank, steps[0]).wavenumber}
+        replace = {dims[0]: f"freq_{dims[0]}"}
+    else:
+
+        def kernel(p: Any, r: Any) -> tuple[Any, ...]:
+            out = skill.psd_score_2d(p, r, steps, average=average, **options)
+            return (out.score,)
+
+        plane = spectra.power_spectrum_2d(blank, steps)
+        out = {
+            f"freq_{dims[0]}": plane.wavenumber_y,
+            f"freq_{dims[1]}": plane.wavenumber_x,
+        }
+        replace = {d: f"freq_{d}" for d in dims}
+    (score,) = _transform(
+        kernel,
         pred,
         ref,
-        psd_dims=psd_dims,
-        avg_dims=avg_dims,
-        isotropic=isotropic,
-        **kwargs,
+        core=[*averaged, *dims],
+        out=out,
+        dtypes=[np.result_type(pred.dtype, ref.dtype, np.float32)],
+        replace=replace,
     )
-    ref_psd = power_spectrum(ref, dim=list(psd_dims), isotropic=isotropic, **kwargs)
-    ref_name = ref.name if ref.name is not None else "ref"
-    ref_ds = ref_psd.rename(ref_name).to_dataset()
-    if avg_dims is not None:
-        ref_ds = drop_negative_frequencies(ref_ds, dims=avg_dims, drop=True)
-    score = 1.0 - err["error"] / ref_ds[ref_name]
-    return score.to_dataset(name="score")
+    if averaged:
+        # the positive half of every frequency left, as drop_negative_frequencies
+        positive = [score[d] > 0.0 for d in score.dims]
+        score = score.where(functools.reduce(operator.and_, positive), drop=True)
+    return score.rename(None).to_dataset(name="score")
 
 
 def resolved_scale(
@@ -277,25 +339,45 @@ def wavelet_psd_score(
 
     Returns:
         Dataset containing ``score`` with untrusted COI samples masked to NaN.
+
+    The score is ``diagnostix.skill.wavelet_psd_score`` of the spectra of
+    :func:`~xrops.wavelets.wvlt_power_spectrum` (a scale is a wavelength of
+    ``s x0``). It is trusted where xrops's cone of influence trusts both the
+    error and the reference (:func:`~xrops.wavelets.build_coi_mask`, passed as
+    ``trusted=``), not on diagnostix's own cone, so the results do not change.
     """
+    ydim, xdim = dim
+    scales = _as_scale_dataarray(scales)
     err = (pred - ref).rename("error")
-    err_psd = wvlt_power_spectrum(
-        err,
-        scales,
-        dim=dim,
-        x0=x0,
-        ntheta=ntheta,
+    for field in (err, ref):
+        _validate_cwt_input(field, scales, dim=dim, ntheta=ntheta)
+    err_coi = build_coi_mask(err, scales, dim=dim, x0=x0)
+    ref_coi = build_coi_mask(ref, scales, dim=dim, x0=x0)
+    trust = err_coi & ref_coi
+    # each field with its missing cells at its mean, as wvlt_power_spectrum
+    e = _filled(np.asarray(err.transpose(ydim, xdim).values))
+    r = _filled(np.asarray(ref.transpose(ydim, xdim).values))
+    steps = (coord_spacing(ref, ydim), coord_spacing(ref, xdim))
+    out = skill.wavelet_psd_score(
+        e + r,
+        r,
+        steps,
+        _scale_values(scales) * x0,
+        n_angles=int(ntheta),
+        trusted=np.asarray(trust.values),
     )
-    ref_psd = wvlt_power_spectrum(
-        ref,
-        scales,
-        dim=dim,
-        x0=x0,
-        ntheta=ntheta,
+    scale_dim = scales.dims[0]
+    score = xr.DataArray(
+        out.score,
+        dims=(scale_dim, ydim, xdim),
+        coords={scale_dim: scales, ydim: ref[ydim], xdim: ref[xdim]},
+        name="score",
     )
-    trust = err_psd["coi_mask"] & ref_psd["coi_mask"]
-    score = (1.0 - err_psd / ref_psd).where(trust)
-    return score.rename("score").to_dataset()
+    coords = {"wavenumber": scale_to_wavenumber(scales, x0=x0)}
+    if err_coi.equals(ref_coi):
+        # xarray keeps a coordinate the two spectra share
+        coords["coi_mask"] = ref_coi
+    return score.assign_coords(coords).to_dataset()
 
 
 def wavelet_resolved_scale_map(
@@ -339,22 +421,20 @@ def wavelet_resolved_scale_map(
         x0=x0,
         ntheta=ntheta,
     )["score"]
-    scale_dim = scales.dims[0]
-    # from the largest scale to the smallest, as wavenumbers ascend
+    # k of each scale, descending, in the units of the output
     wavenumber = np.asarray(scale_to_wavenumber(scales, x0=x0).values, dtype=float)
-    score = score.drop_vars("wavenumber", errors="ignore").assign_coords(
-        wavenumber=(scale_dim, wavenumber / wavelength_scale)
+    ydim, xdim = dim
+    field = score.transpose(scales.dims[0], ydim, xdim)
+    # A scale outside the cone is not the one where the skill is lost, and a
+    # point trusted at fewer than two scales, or below the threshold at its
+    # largest trusted one, has none (diagnostix.skill.wavelet_resolved_scale).
+    crossing = skill.wavelet_resolved_scale(
+        skill.WaveletPSDScore(wavenumber / wavelength_scale, field.values),
+        level=threshold,
     )
-    score = score.swap_dims({scale_dim: "wavenumber"}).sortby("wavenumber")
-    # A scale outside the cone is not the one where the skill is lost: it reads
-    # as resolved, and a column that is below the threshold at its largest
-    # trusted scale has no crossing.
-    trusted = score.notnull()
-    largest = score.isel(wavenumber=trusted.argmax("wavenumber"), drop=True)
-    crossing = resolved_scale(score.where(trusted, np.inf), "wavenumber", threshold)
-    enough = trusted.sum("wavenumber") >= 2
-    out = crossing.where(enough & (largest >= threshold))
-    out = out.drop_vars([name for name in out.coords if name not in out.dims])
+    out = xr.DataArray(
+        crossing, dims=(ydim, xdim), coords={ydim: score[ydim], xdim: score[xdim]}
+    )
     out.name = "wavelet_resolved_scale"
     out.attrs["units"] = wavelength_units
     out.attrs["threshold"] = threshold
