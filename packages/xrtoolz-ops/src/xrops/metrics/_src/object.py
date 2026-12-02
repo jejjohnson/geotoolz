@@ -141,11 +141,11 @@ class _ContingencyScore(Operator):
 
     def _apply(
         self,
-        pred: xr.DataArray | xr.Dataset | Mapping[str, Any],
+        pred: xr.DataArray | xr.Dataset | dict[str, Any],
         ref: xr.DataArray | xr.Dataset | None = None,
     ) -> xr.DataArray | float:
         score = type(self)._score
-        if isinstance(pred, Mapping) and not isinstance(pred, xr.Dataset):
+        if isinstance(pred, dict):
             if not self._objects:
                 raise TypeError(
                     f"{type(self).__name__} scores two masks, not a matcher's result"
