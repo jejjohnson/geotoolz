@@ -7,6 +7,7 @@ from typing import Any, Literal, cast
 import numpy as np
 import xarray as xr
 from diagnostix import spectra
+from functax import transform
 from jaxtyping import Float
 
 from xrops.utils._src.spacing import coord_spacing
@@ -15,9 +16,6 @@ from xrops.utils._src.spacing import coord_spacing
 Mother = Literal["morlet", "paul", "dog"]
 NullModel = Literal["red", "white"]
 DominantReduce = Literal["argmax", "median_argmax"]
-
-#: The distance of an end that is felt at a scale of 1, as in the records' cone.
-COI_REACH = {"morlet": np.sqrt(2.0), "paul": np.sqrt(0.5), "dog": np.sqrt(2.0)}
 
 
 def cwt1d(
@@ -374,45 +372,31 @@ def _scale_grid(
     dj: float,
     j_max: int | None,
 ) -> Float[np.ndarray, "scale"]:
-    if dt <= 0:
-        raise ValueError("dt must be strictly positive")
-    if dj <= 0:
-        raise ValueError("dj must be strictly positive")
-    s0_value = 2.0 * dt if s0 is None else float(s0)
-    if s0_value <= 0:
-        raise ValueError("s0 must be strictly positive")
-    j_stop = (
-        int(np.floor(np.log2(n * dt / s0_value) / dj)) if j_max is None else int(j_max)
-    )
-    if j_stop < 0:
-        raise ValueError("j_max must be non-negative for the chosen s0 and dt")
-    return s0_value * 2.0 ** (np.arange(j_stop + 1, dtype=float) * dj)
+    """The scales s₀ 2^{j δj} of Torrence and Compo (``functax.transform``)."""
+    return transform.wavelet_scales(dt, n, s0=s0, dj=dj, j_max=j_max)
 
 
 def _coi(
     coord: xr.DataArray, record: spectra.WaveletTransform, *, fourier_factor: float
 ) -> xr.DataArray:
     """The longest period that the ends do not touch, at each sample."""
-    n = coord.size
-    distance = record.spacing * np.minimum(np.arange(n), n - 1 - np.arange(n))
-    if record.periodic:
-        distance = np.full(n, np.inf)
-    coi = np.maximum(
-        distance * fourier_factor / COI_REACH[record.mother], np.finfo(float).tiny
+    # the largest scale the ends do not reach (``functax.transform``), as a period
+    cone = transform.cone_of_influence(
+        coord.size,
+        record.spacing,
+        transform.Mother(record.mother, record.param),
+        periodic=record.periodic,
     )
+    coi = np.maximum(cone * fourier_factor, np.finfo(float).tiny)
     return xr.DataArray(coi, dims=coord.dims, coords={coord.dims[0]: coord}, name="coi")
 
 
 def _default_param(mother: str, param: float | None) -> float:
-    if param is not None:
-        return float(param)
-    if mother == "morlet":
-        return 6.0
-    if mother == "paul":
-        return 4.0
-    if mother == "dog":
-        return 2.0
-    raise ValueError("mother must be 'morlet', 'paul', or 'dog'")
+    """The mother's parameter: the one given, or functax's default."""
+    if mother not in {"morlet", "paul", "dog"}:
+        raise ValueError("mother must be 'morlet', 'paul', or 'dog'")
+    # set to the default when not given, so never None
+    return float(cast(float, transform.Mother(mother, param).param))
 
 
 def _normalize_mother(mother: str) -> Mother:

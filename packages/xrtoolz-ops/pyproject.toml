@@ -29,6 +29,10 @@ dependencies = [
     # calculus on them, diagnostix what is built on it. Neither brings JAX.
     "gridax>=0.4.3",
     "diagnostix>=0.0.12",
+    # The 2-D Morlet transform, its scales and cone, and the 1-D mothers under
+    # xrops.wavelets (functax.transform). The base install is NumPy-only; JAX
+    # stays behind the [functax] extra.
+    "functax>=0.0.16",
     # Lazy/chunked xarray backend. Operators stay lazy where their kernel is
     # naturally per-chunk; the rest accept dask input and materialise
     # internally. See the Dask page in the docs for the per-operator tiers.

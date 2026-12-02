@@ -11,7 +11,6 @@ from xrops.wavelets._src.along_track import (
 )
 from xrops.wavelets._src.wavelet import (
     cwt2,
-    morlet2_ft,
     wvlt_cross_spectrum,
     wvlt_power_spectrum,
 )
@@ -48,7 +47,6 @@ __all__ = [
     "geometric_scales",
     "icwt1d",
     "median_dx_km",
-    "morlet2_ft",
     "scale_to_wavenumber",
     "wavelet_significance",
     "wavenumber_to_scale",
