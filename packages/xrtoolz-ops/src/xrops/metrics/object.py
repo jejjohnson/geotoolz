@@ -1,8 +1,9 @@
-"""Object-verification metric class names — public re-export.
+"""Object-verification metrics — public re-export.
 
-The classes below are name reservations only (D14: spelled-out canonical
-names). Implementations land with V5 (Epic V5); calling any of them today
-raises ``NotImplementedError``.
+``ProbabilityOfDetection``, ``FalseAlarmRatio``, ``CriticalSuccessIndex`` and
+``IntersectionOverUnion`` score events through diagnostix's contingency table.
+``DurationError``, ``IntensityBias`` and ``CentroidDistance`` are name
+reservations (D14) that raise ``NotImplementedError`` until V5.
 """
 
 from xrops.metrics._src.object import (

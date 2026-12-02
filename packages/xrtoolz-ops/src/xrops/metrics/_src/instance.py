@@ -14,10 +14,9 @@ for every reference, or vice versa). The matcher accepts an optional
 ranked by mask area (largest first).
 
 These operators are **additive** — they do not overlap the
-``ProbabilityOfDetection`` / ``IntersectionOverUnion`` / etc. name
-reservations in :mod:`xrops.metrics._src.object`, which remain
-``NotImplementedError`` stubs pending the V5 epic and a future detector /
-matcher framework.
+``ProbabilityOfDetection`` / ``IntersectionOverUnion`` / etc. scores in
+:mod:`xrops.metrics._src.object`, which take the matcher's result as one of
+their inputs.
 """
 
 from __future__ import annotations
