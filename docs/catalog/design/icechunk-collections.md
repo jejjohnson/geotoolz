@@ -140,7 +140,7 @@ What reading the code found, beyond §1:
 - **F7.** pipekit's `Store` protocol ([`_store.py:51`](https://github.com/jejjohnson/pipekit/blob/70d19b1/packages/pipekit-ops/src/pipekit_ops/saving/_store.py#L51)) has `__contains__`, `load` and `save`, and no `close`. `store_scope` ([`_store.py:222`](https://github.com/jejjohnson/pipekit/blob/70d19b1/packages/pipekit-ops/src/pipekit_ops/saving/_store.py#L222)) binds stores but does nothing when its block ends, so "commit once when the scope exits" has nowhere to go today.
 - **F8.** `provenance()` ([`provenance.py:20`](https://github.com/jejjohnson/pipekit/blob/70d19b1/packages/pipekit-experiment/src/pipekit_experiment/provenance.py#L20)) already collects package versions, the Python version, the platform and the git commit. The recipe stamp issue (pipekit#235) proposes collecting versions again.
 - **F9.** The issues cite paths that have moved since they were filed: `pipekit_ops/hashing.py` is now `pipekit_ops/saving/_hashing.py`, `pipekit_ops/store.py` is `saving/_store.py`, and `CachedDataset` is at `pipekit_train/data/_datasets.py:578`. `content_hash` is a method, not the property pipekit#238 writes, and pipekit#237's `store(name, pipeline, …)` differs from today's `store(model_op, *, name, tags, weights)`.
-- **F10.** The matched filter no longer lives in geoops: `geoops.matched_filter` raises an `ImportError` that points to `radtrax.geo.MatchedFilter`. The notes' examples import it from geoops.
+- **F10.** The matched filter no longer lives in geoops: its old module there is a stub that raises an `ImportError` pointing to `radtrax.geo.MatchedFilter`. The notes' examples import it from geoops.
 - **F11.** Icechunk 2.4 has a context manager for a whole write, `Repository.transaction(branch, *, message, rebase_with, rebase_tries)`, which commits on exit and discards on an exception (M1). The notes sketched this by hand.
 
 ## 6. What it builds on
@@ -191,7 +191,7 @@ The gaps, each with the package that owns the concept:
 
 **D8: virtual ingest adds the CF georeference, and refuses what does not virtualise.** `ingest_virtual` opens each file with VirtualiZarr and the parser for its format (`VirtualTIFF` for TIFF and COG, the HDF5 parser for NetCDF4), then adds what the parser does not give: the `spatial_ref` coordinate and `x` and `y` coordinates computed from the file's own georeference, and the band names. The note assumed the parser output was ready to read as a carrier. It is not: the variable is named `0`, has no coordinates and carries raw GeoTIFF tags (M4). A file whose tiles are not independent byte ranges is refused with an error that names `ingest` (real chunks) as the way out. The repository's virtual chunk containers are set from the URL prefixes of the ingested files, and readers authorise them through geocloud's credentials (M5).
 
-**D9: a row names its data as `icechunk://<repository>@<snapshot>/<group>`.** The scheme carries the repository URI and the snapshot, so a `CatalogRow` taken out of its catalog still says which bytes it means. `open_catalog("icechunk://…")` selects the Icechunk backend, and `engine="icechunk"` selects it for any URI (F1). The URI is parsed, and the repository opened, by `geocloud.icechunk`, which owns object-store clients and credentials. geocatalog never builds an Icechunk storage object itself.
+**D9: a row names its data as `icechunk://<repository>@<snapshot>/<group>`.** The scheme carries the repository URI and the snapshot, so a `CatalogRow` taken out of its catalog still says which bytes it means. `open_catalog("icechunk://…")` selects the Icechunk backend, and `engine="icechunk"` selects it for any URI (F1). The URI is parsed, and the repository opened, by `geocloud.icechunk`, which owns object-store clients and credentials. geocatalog never builds an Icechunk storage object itself. A product row's `parent` is its source row's `filepath`, copied as it is, so the lineage of a product names the source repository and snapshot too, and still points at the bytes it was computed from after the source branch moves on.
 
 **D10: one product record, with geocatalog's names, renamed only at the STAC edge.** `CORE_FIELDS` defines the record once (id, collection, filepath, geometry, start and end time, crs), and the GeoParquet schema, the SQL table and the STAC item are generated from it. geocatalog's names stay where geocatalog owns the storage, because they are already in a versioned on-disk schema (F2), and they are mapped to STAC names (`assets.data.href`, `start_datetime`, `proj:code`) only when a record is rendered as an item. The id is `<collection>/<group key>`, since geocatalog has no row id (F3). This settles the second part of #669.
 
@@ -401,7 +401,8 @@ with catalog.transaction(branch="mf-v0.3", message="MF v0.3, site, June 2026") a
         transaction.put(
             f"products/mf/{scene_id}",
             enhancement,
-            row={"algo": "mf", "parent": f"scenes/{scene_id}"},
+            # parent: the source row's filepath, pinned to its snapshot (D9); parents is built as in §8.11
+            row={"algo": "mf", "parent": parents[f"scenes/{scene_id}"]},
             stamp=recipe.to_attrs(),
         )
 # commit 1: S groups + their rows, rebased if needed; commit 2: S rows into meta/
@@ -415,13 +416,13 @@ snapshot_id = transaction.snapshot
 <!-- docs-check: skip -->
 ```python
 import geoarray
-import geocatalog.load
+from geocatalog import load
 
 # Shapes: K rows kept; per scene C bands on its own H_k × W_k grid
 
 # proposed (#847, D6), reading icechunk:// rows: proposed (C)
 # K rows → K nodes, each on its row's native grid
-scene_tree = geocatalog.load.load_tree(june, site_june, group_by="id")
+scene_tree = load.load_tree(june, site_june, group_by="id")
 # today (geoarray)
 # K nodes → {node path: {variable: (C, H_k, W_k)}}
 scenes = geoarray.from_datatree(scene_tree)
@@ -456,14 +457,14 @@ Let N be the number of files ingested and $P_ n$ the number of tiles of file n.
 
 <!-- docs-check: skip -->
 ```python
-import geocatalog.build
+from geocatalog import build
 
 # Shapes: N files; P_n tiles of file n; C bands per file
 
 # proposed (D8)
 # per file: open_virtual_dataset → (y, x) refs, P_n of them; add spatial_ref, x, y, band
 # N files → N groups scenes/<id>/ and N rows, in one transaction
-snapshot_id = geocatalog.build.ingest_virtual(
+snapshot_id = build.ingest_virtual(
     catalog,
     urls,
     key=lambda url: f"scenes/{scene_id_from(url)}",
@@ -472,7 +473,7 @@ snapshot_id = geocatalog.build.ingest_virtual(
 )
 ```
 
-The repository's configuration gets one virtual chunk container per URL prefix of the ingested files, so a later reader opens it with `geocloud.icechunk.open_repo(uri, virtual_prefixes=…)`. A file the parser cannot reference tile by tile raises `VirtualIngestError`, and `geocatalog.build.ingest` writes it as real chunks instead.
+The repository's configuration gets one virtual chunk container per URL prefix of the ingested files, so a later reader opens it with `geocloud.icechunk.open_repo(uri, virtual_prefixes=…)`. A file the parser cannot reference tile by tile raises `VirtualIngestError`, and `ingest` in `geocatalog.build` (proposed beside it) writes it as real chunks instead.
 
 ### 8.8 The product record and the product catalog (geocatalog, K, F, L, D10, D11)
 
@@ -552,17 +553,17 @@ class ProductCatalog(Protocol):
 
 <!-- docs-check: skip -->
 ```python
-import geocatalog.storage
+from geocatalog import storage
 
 # Shapes: R rows at the tag; S of them under products/mf/
 
 # proposed (F)
-products = geocatalog.storage.PostGISCatalog(engine, table="products")
+products = storage.PostGISCatalog(engine, table="products")
 # r_s = (id, g, [t₀, t₁], href at σ, properties, derived_from), s = 1 … S
 # upsert(upsert(C, R), R) = upsert(C, R)
 # proposed (F, D11)
 # → S records upserted
-published = geocatalog.storage.publish(
+published = storage.publish(
     catalog,
     products,
     tag="mf-v0.3-2026-06",
@@ -571,10 +572,10 @@ published = geocatalog.storage.publish(
 )
 # proposed (L)
 # → S items upserted into pgstac
-synced = geocatalog.storage.sync_to_pgstac(engine, collection="products-mf")
+synced = storage.sync_to_pgstac(engine, collection="products-mf")
 ```
 
-`publish` refuses a branch head, resolves the tag to its snapshot, renders one record per row under `prefix` with its `filepath` pinned to that snapshot (D9), adds a `derived_from` link from the row's `parent`, copies the stamp's fields into its properties, and upserts. `search` on every adapter returns a `GeoCatalog`, so a product found in the catalog loads with `load_tree` like any scene.
+`publish` refuses a branch head, resolves the tag to its snapshot, renders one record per row under `prefix` with its `filepath` pinned to that snapshot (D9), copies the row's `parent`, which is the source row's snapshot-pinned `filepath`, into `derived_from` unchanged and refuses one that names no snapshot, copies the stamp's fields into its properties, and upserts. `search` on every adapter returns a `GeoCatalog`, so a product found in the catalog loads with `load_tree` like any scene.
 
 ### 8.9 The recipe stamp and the registry (pipekit-experiment, G, H, D12, D13)
 
@@ -677,8 +678,8 @@ This is the methane analyst's story with every piece above. The matched filter i
 <!-- docs-check: skip -->
 ```python
 import geocatalog
-import geocatalog.load
-import geocatalog.storage
+from geocatalog import load, storage
+import geocloud.icechunk
 import geoarray
 import pipekit_experiment
 import radtrax.geo
@@ -690,9 +691,12 @@ scenes_catalog = geocatalog.open_catalog("icechunk://s3://bkt/s2-site@main")
 # proposed (A)
 # R → K rows
 june = scenes_catalog.query(site_june)
+# proposed (D9)
+# K rows → {group key: filepath pinned to the scenes' snapshot}
+parents = {geocloud.icechunk.parse_uri(row.filepath)[1]: row.filepath for row in june.iter_rows()}
 # proposed (C, D6)
 # → K nodes
-scene_tree = geocatalog.load.load_tree(june, site_june, group_by="id")
+scene_tree = load.load_tree(june, site_june, group_by="id")
 # today (geoarray)
 scenes = geoarray.from_datatree(scene_tree)
 # today (radtrax)
@@ -710,13 +714,13 @@ with products_catalog.transaction(branch="mf-v0.3", message="MF v0.3, June 2026"
         # (C, H_k, W_k) → (1, H_k, W_k)
         enhancement = matched_filter(scene)
         # proposed (B)
-        transaction.put(f"products/mf{node_path}", enhancement, row={"algo": "mf", "parent": f"scenes{node_path}"}, stamp=recipe.to_attrs())
+        transaction.put(f"products/mf{node_path}", enhancement, row={"algo": "mf", "parent": parents[f"scenes{node_path}"]}, stamp=recipe.to_attrs())
 # proposed (B)
 products_catalog.tag("mf-v0.3-2026-06", transaction.snapshot)
 # proposed (F)
-products = geocatalog.storage.PostGISCatalog(engine, table="products")
+products = storage.PostGISCatalog(engine, table="products")
 # proposed (F)
-geocatalog.storage.publish(products_catalog, products, tag="mf-v0.3-2026-06", prefix="products/mf/", collection_id="products-mf")
+storage.publish(products_catalog, products, tag="mf-v0.3-2026-06", prefix="products/mf/", collection_id="products-mf")
 ```
 
 | Concern | Today | After |
