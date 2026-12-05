@@ -77,7 +77,7 @@ Before writing a helper, an adapter or a reader, find out whether it exists:
      `geopatcher.spatial.aggregation.Mean` and
      `geopatcher.temporal.aggregation.Mean`, or each sensor's `Reader` and
      `BANDS`.
-   - Renames and removals are outright: no aliases, no shim modules.
+   - Renames and removals are outright: no aliases, no shim modules. The one exception is a removed family that moved to another repo: its old module stays as a stub that only raises `ImportError` naming the new home (`geoops.plume`, `geoops.matched_filter`; `geoops._MOVED_MODULES`), and the module walkers skip it.
 
 | You need… | Use |
 |---|---|
