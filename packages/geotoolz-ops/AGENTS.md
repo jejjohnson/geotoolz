@@ -55,7 +55,7 @@ geoops/<family>/
   (`tests/test_geotoolz.py::test_public_operators_exported`,
   `::test_one_home_per_public_name`).
 - A family may call another family's primitive or operator when that *is*
-  the maths (`compositing` → `indices.ndvi`, `plume` → `segment`,
+  the maths (`compositing` → `indices.ndvi`,
   `viz` → `radiometry` stretches) rather than re-implementing it.
 - Not a family: `patch_ops.py`, the geopatcher bridge (`[patch]` extra).
   Product readers live in geotoolz-products, never here.
