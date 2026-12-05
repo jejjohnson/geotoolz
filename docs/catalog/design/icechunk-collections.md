@@ -54,13 +54,13 @@ These gaps were found by reading the code at geotoolz `bbbd9545` and pipekit `70
 **A snapshot is a map from keys to bytes.** Zarr names every chunk of an array with a key κ, such as `B12/c/3/5`. An Icechunk snapshot σ is an immutable manifest that maps each key either to a chunk the repository stores itself or to a byte range of a file elsewhere:
 
 ```math
-\mathrm{ref}_ \sigma(\kappa) \in \{\, \text{a chunk in the repository},\ (\mathrm{url}, o, \ell) \,\}
+\mathrm{ref}_ \sigma(\kappa) \in \{ \text{a chunk in the repository}, (\mathrm{url}, o, \ell) \}
 ```
 
 A read of a window w first turns the window into keys, then looks each key up, then fetches and decodes:
 
 ```math
-x_ w = \mathrm{crop}_ w\big(\mathrm{decode}(\mathrm{GET}(\mathrm{ref}_ \sigma(\kappa)))\big), \quad \kappa \in \mathcal{K}(w)
+x_ w = \mathrm{crop}_ w(\mathrm{decode}(\mathrm{GET}(\mathrm{ref}_ \sigma(\kappa)))) \text{ for } \kappa \in \mathcal{K}(w)
 ```
 
 Here $\mathcal{K}(w)$ is the set of chunk keys the window touches. Only the middle step is Icechunk's. When the reference points into a COG, the bytes fetched are the COG's own tiles, so the read costs what a COG window read costs, plus one manifest read per session (storage formats page, "How a raster is read in chunks through Icechunk").
@@ -84,7 +84,11 @@ If another writer moved b first, the commit fails with a conflict. The session c
 **A product is a recipe applied to inputs.** A product α is made by a recipe R from inputs x. It can be rebuilt and checked when its record names all three by immutable ids: the inputs by the snapshot $\sigma_ x$ they were read at, the recipe by its hash $h_ R$, and the product by the snapshot $\sigma_ \alpha$ it was committed in.
 
 ```math
-\alpha = R(x), \qquad \mathrm{record}(\alpha) \ni (\sigma_ x,\ h_ R,\ \sigma_ \alpha)
+\alpha = R(x)
+```
+
+```math
+\mathrm{record}(\alpha) \ni (\sigma_ x, h_ R, \sigma_ \alpha)
 ```
 
 Here $h_ R$ is pipekit's `pipeline_hash`, a SHA-256 over the recipe's state and weights. It covers configuration, not code, so the record also carries the package versions and a hash of the lock file (D13).
@@ -98,13 +102,13 @@ Here $h_ R$ is pipekit's `pipeline_hash`, a SHA-256 over the recipe's state and 
 **A dataset's identity includes its data.** A training dataset's `content_hash` is a hash of its configuration. For a dataset read from a repository, it must also cover the snapshot, so that the hash changes when the data does and only then:
 
 ```math
-h_ D = \mathrm{SHA256}(\mathrm{config} \,\Vert\, \sigma)
+h_ D = \mathrm{SHA256}(\mathrm{config} \Vert \sigma)
 ```
 
 ## 4. Background numerics
 
 - **Bytes.** A window read through a virtual reference fetches the same tiles as a direct COG read. For the storage page's running example (a 100 × 100 window of a 5 490 × 5 490 band in 512-pixel tiles), that is four tiles, about 2 MB, against 60 MB for the whole band. The repository adds one manifest read per session, not per window.
-- **Commits.** A commit writes the new manifest and snapshot, then one conditional PUT. Two writers on one branch cannot both win. What decides whether the loser can rebase is whether both changed the same node's metadata. Appending a row to a shared 1-D array changes that array's shape, so two writers that both append rows always conflict on it, and the default conflict solver refuses the rebase (M2). Writers that add disjoint groups rebase cleanly.
+- **Commits.** A commit writes the new manifest and snapshot, then one conditional PUT. Two writers on one branch cannot both win. What decides whether the loser can rebase is whether both changed the same node's metadata. Appending a row to a shared 1-D array changes that array's shape, so two writers that both append rows always conflict on it, and `BasicConflictSolver` refuses the rebase (M2). Writers that add disjoint groups rebase cleanly.
 - **Queries.** Reading R rows from 1-D column arrays is a handful of chunk reads. Reading them from one attribute document per group means opening R nodes. At R = 2 000 the difference is about 60 times (M3), and it grows with R.
 - **Memory at scale.** Icechunk's commit memory grows with the total number of nodes in the repository ([icechunk#2449](https://github.com/earth-mover/icechunk/issues/2449), open). The Level 2 collections note estimated about 318 million nodes for a year of HLS. One repository per collection is safe for products and derived collections. It is not yet safe for a mission's whole archive of source scenes (D1, D4).
 - **Virtual references.** A virtual chunk is a pointer, not a copy. It stays valid only while the original file stays where it is and stays byte-identical, and a reader must be allowed to fetch from the referenced URL prefix (a virtual chunk container). Without that permission the read fails (M5). A file format whose tiles are not independently decodable byte ranges (Sentinel-2 JPEG 2000, a striped TIFF) does not virtualise well and is written as real chunks instead.
@@ -173,7 +177,7 @@ The gaps, each with the package that owns the concept:
 
 **D1: one repository per collection.** A collection is one product family, or one family of source scenes, with one access policy and one lifetime, such as `products/mf` for a site or a campaign. Its scenes and products are groups in the repository, and one snapshot pins all of them and their rows. The alternative, one repository per MGRS tile or orbit with a thin index across them, parallelises appends but loses the single snapshot that is the point of the design, and a query spans repositories. A collection whose node count would grow past what a commit can hold in memory (§4) is split by period (`…/2026`), not by tile, so each repository still answers a place-and-time query on its own. This settles the first part of #663.
 
-**D2: the row lives on its group, and `meta/` is an index derived from the rows.** Each scene or product group carries its row as a JSON attribute, `geocatalog:row`, written in the same commit as its data. This is the record of truth. The `meta/` group holds one 1-D array per column (§8.1) and is the index queries read. A transaction commits twice: first the groups with their rows, rebased with the default conflict solver if another writer got there first (M2: disjoint groups rebase); then the rows appended to `meta/`, retried on a fresh session if it conflicts (M2: appends to shared arrays never rebase). `reindex()` rebuilds `meta/` from the groups' rows, and repairs a crash between the two commits. Rows only in `meta/` were rejected because two writers can never both commit (M2). Rows only on the groups were rejected because a query would open every group, 60 times slower at 2 000 rows (M3). A GeoParquet file beside the repository was rejected because it brings back the first gap of §1. This settles the second part of #663.
+**D2: the row lives on its group, and `meta/` is an index derived from the rows.** Each scene or product group carries its row as a JSON attribute, `geocatalog:row`, written in the same commit as its data. This is the record of truth. The `meta/` group holds one 1-D array per column (§8.1) and is the index queries read. A transaction commits twice: first the groups with their rows, rebased with the default conflict solver if another writer got there first (M2: disjoint groups rebase); then the rows appended to `meta/`, retried on a fresh session if it conflicts (M2: appends to shared arrays never rebase). Between the two commits, a reader of the first snapshot sees the new groups but no query returns them, which is the same as their not having been written yet. `reindex()` rebuilds `meta/` from the groups' rows, and repairs a crash between the two commits. Rows only in `meta/` were rejected because two writers can never both commit (M2). Rows only on the groups were rejected because a query would open every group, 60 times slower at 2 000 rows (M3). A GeoParquet file beside the repository was rejected because it brings back the first gap of §1. This settles the second part of #663.
 
 **D3: queries read `meta/` into Arrow and filter with DuckDB.** `IcechunkGeoCatalog.query` reads the columns at its snapshot into an Arrow table and evaluates the predicate of §3 with DuckDB, which geocatalog already uses for GeoParquet. The table is cached per snapshot, since a snapshot never changes. For small collections without the `[duckdb]` extra, the same filter runs on geopandas in memory, as `InMemoryGeoCatalog` does today. A GeoParquet export (`to_geoparquet`) is derived on demand for tools outside the stack and is never edited. The note's alternative engine, zarr-datafusion-search, is an early prototype and adds a dependency for what DuckDB already does. This settles the third part of #663.
 
@@ -375,12 +379,15 @@ class CatalogTransaction(Protocol):
 
     def commit(self) -> str: ...
 
+    @property
+    def snapshot(self) -> str | None: ...
+
 
 class CatalogConflictError(GeoCatalogError, RuntimeError):
     """A commit lost to another writer on the same branch and could not be retried."""
 ```
 
-`put` writes the carrier as a CF Dataset under `key` (D7) and the row, with the stamp's fields merged in, as the group's `geocatalog:row` attribute. `commit` does the two commits of D2 and returns the snapshot id of the second. Used as a context manager, the transaction commits on a clean exit and discards on an exception.
+`put` writes the carrier as a CF Dataset under `key` (D7) and the row, with the stamp's fields merged in, as the group's `geocatalog:row` attribute. `commit` does the two commits of D2 and returns the snapshot id of the second, which `snapshot` also holds afterwards. Used as a context manager, the transaction commits on a clean exit and discards on an exception.
 
 <!-- docs-check: skip -->
 ```python
@@ -693,6 +700,7 @@ matched_filter = radtrax.geo.MatchedFilter(target=methane_target, fit_on_call=Tr
 # proposed (G, D13)
 recipe = pipekit_experiment.stamp(matched_filter, registry_uri="s3://bkt/recipes", packages=("radtrax",), lockfile="pixi.lock")
 
+# proposed (D9)
 products_catalog = geocatalog.open_catalog("icechunk://s3://bkt/s2-site-products@main")
 # proposed (B)
 with products_catalog.transaction(branch="mf-v0.3", message="MF v0.3, June 2026") as transaction:
@@ -702,9 +710,11 @@ with products_catalog.transaction(branch="mf-v0.3", message="MF v0.3, June 2026"
         # (C, H_k, W_k) → (1, H_k, W_k)
         enhancement = matched_filter(scene)
         # proposed (B)
-        transaction.put(f"products/mf{node_path}", enhancement, row={"algo": "mf", "parent": node_path}, stamp=recipe.to_attrs())
+        transaction.put(f"products/mf{node_path}", enhancement, row={"algo": "mf", "parent": f"scenes{node_path}"}, stamp=recipe.to_attrs())
 # proposed (B)
 products_catalog.tag("mf-v0.3-2026-06", transaction.snapshot)
+# proposed (F)
+products = geocatalog.storage.PostGISCatalog(engine, table="products")
 # proposed (F)
 geocatalog.storage.publish(products_catalog, products, tag="mf-v0.3-2026-06", prefix="products/mf/", collection_id="products-mf")
 ```
