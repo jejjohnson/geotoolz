@@ -150,7 +150,7 @@ What reading the code found, beyond §1:
 | A transaction on a branch, commit on exit | `icechunk.Repository.transaction`, `Session.commit(rebase_with=…)` | icechunk 2.4.1 |
 | Snapshots, tags and branches | `Repository.create_tag`, `readonly_session(tag=…, snapshot_id=…)`, `lookup_branch` | icechunk 2.4.1 |
 | References to existing files | `virtualizarr.open_virtual_dataset`, `virtual_tiff.VirtualTIFF`, `Dataset.vz.to_icechunk` | VirtualiZarr 2.8.0, virtual-tiff 0.5.0 |
-| Authorising a URL prefix for virtual reads | `VirtualChunkContainer`, `containers_credentials` | icechunk 2.4.1 |
+| Authorising a URL prefix for virtual reads | `VirtualChunkContainer`, `Repository.open(…, authorize_virtual_chunk_access=…)` | icechunk 2.4.1 |
 | Object-store clients and credentials | `geocloud.store.get_obstore`, `object_key`, `geocloud.credentials` | today |
 | The catalog protocol, rows and slices | `GeoCatalog`, `CatalogRow`, `GeoSlice` | today |
 | The query engine | DuckDB, behind geocatalog's `[duckdb]` extra | today |
@@ -165,7 +165,7 @@ What reading the code found, beyond §1:
 
 The gaps, each with the package that owns the concept:
 
-- **Opening a repository from a URI, and the virtual chunk containers.** geocloud, which owns object storage and credentials (`AGENTS.md`, "Reuse before you write"). geocatalog and pipekit-experiment call it.
+- **Opening a repository from a URI, and the virtual chunk containers.** geocloud, which owns object storage and credentials (`AGENTS.md`, "Reuse before you write"). geocatalog calls it. pipekit-experiment does not, because pipekit stays below geotoolz; a geotoolz user opens the repository with it and hands the repository to pipekit-experiment (D12).
 - **The Icechunk backend, the write half, virtual ingest, the product record, `publish` and the adapters.** geocatalog.
 - **The CF convention in `WriteZarr`.** geoops.
 - **The recipe stamp and the transactional registry.** pipekit-experiment.
@@ -197,7 +197,7 @@ The gaps, each with the package that owns the concept:
 
 **D11: one PostgreSQL, two schemas; your table is the catalog of record, and pgstac is a synced index.** The products table lives in a schema your application owns, created by its own migrations and mapped by geocatalog only for the core fields. pgstac, when STAC search is wanted, lives in its own schema in the same database, is written only through its functions (`upsert_items`), and holds nothing that cannot be rebuilt from the table. A second database would add a server for no separation that two schemas do not already give, and it would make the sync a cross-database copy. Only tagged snapshots are published, and publishing refuses a branch head. This settles the first part of #669.
 
-**D12: the registry gains a transaction hook, and its `store` keeps its signature.** `_ModelRegistryBase` gets a `_transaction(message)` context manager that does nothing by default, and `store` and `tag` run inside it. `LocalModelRegistry` implements it as a temporary directory renamed into place. `S3ModelRegistry` keeps its documented guarantee with the tag written last. `IcechunkModelRegistry` implements it on `Repository.transaction`. pipekit#237's sketch of `store(name, pipeline, weights=…, tag=…)` is not adopted: the Icechunk registry keeps `store(model_op, *, name, tags, weights)` so that it passes the shared registry tests unchanged (F9).
+**D12: the registry gains a transaction hook, and its `store` keeps its signature.** `_ModelRegistryBase` gets a `_transaction(message)` context manager that does nothing by default, and `store` and `tag` run inside it. `LocalModelRegistry` implements it as a temporary directory renamed into place. `S3ModelRegistry` keeps its documented guarantee with the tag written last. `IcechunkModelRegistry` implements it on `Repository.transaction`, and takes an opened `icechunk.Repository` rather than a URI: pipekit stays below geotoolz, so it cannot call `geocloud.icechunk`, and the caller opens the repository (with `geocloud.icechunk.open_repo` in the geotoolz stack). pipekit#237's sketch of `store(name, pipeline, weights=…, tag=…)` is not adopted: the Icechunk registry keeps `store(model_op, *, name, tags, weights)` so that it passes the shared registry tests unchanged (F9).
 
 **D13: the recipe id stays `pipeline_hash`, and the stamp records the environment beside it.** `RecipeStamp` holds the pipeline hash, the registry URI, the package versions and a hash of the lock file. It takes the versions from `provenance()` (F8) instead of collecting them again. Folding the versions into the id was rejected, because every patch release would mint a new id for an unchanged recipe and old registry entries would stop matching. The stamp is written into product rows as flat attributes (`pipekit:pipeline_hash`, `pipekit:registry`, `pipekit:lock_hash`, `processing:software`), and geocatalog receives it as a plain mapping, so geocatalog never imports pipekit-experiment.
 
@@ -609,6 +609,7 @@ class RecipeStamp:
 
 <!-- docs-check: skip -->
 ```python
+import geocloud.icechunk
 import pipekit_experiment
 
 # Shapes: P packages recorded
@@ -621,8 +622,10 @@ recipe = pipekit_experiment.stamp(
     packages=("radtrax", "geotoolz-ops", "pipekit-ops"),
     lockfile="pixi.lock",
 )
+# proposed (D9): the caller opens the repository with geotoolz's credentials
+recipes_repo = geocloud.icechunk.open_repo("s3://bkt/recipes")
 # proposed (H, D12)
-registry = pipekit_experiment.IcechunkModelRegistry("s3://bkt/recipes", branch="main")
+registry = pipekit_experiment.IcechunkModelRegistry(recipes_repo, branch="main")
 # today (pipekit-experiment), as one commit on this registry: proposed (D12)
 # → str, the same hash on every backend
 recipe_hash = registry.store(matched_filter, name="mf-v0.3")
@@ -749,7 +752,7 @@ Each step is one PR, with its gate as the test that must pass. Steps in differen
 8. **feat(catalog): `ProductCatalog`, `publish` and the GeoParquet adapter** (F, #671). Gates: F1, dropping a collection and publishing every tag again gives the same ids, geometries, hrefs and links; F2, a publish that fails after the commit leaves the repository valid, and a rerun gives the catalog an uninterrupted run gives. Blocked by steps 4 and 7.
 9. **feat(catalog): `PostGISCatalog`** (#672), then **`PgstacCatalog` and `StacApiCatalog`** (#673), then **`sync_to_pgstac`** (L, #674). Gates: F3, `search` over the site returns rows whose `filepath`s open the same groups `load_tree` reads, on every adapter; L1, after a sync, a pgstac search returns the same ids as a PostGIS query, and a second sync changes no row. Blocked by steps 7 and 8.
 10. **feat(experiment): `RecipeStamp` and `stamp`** (G, pipekit#235, adjusted by D13). Gates: G1, the recipe loaded by hash and run on the inputs at their snapshot reproduces the product bit for bit; G2, `pipeline_hash(loads(dumps(op))) == pipeline_hash(op)` for every operator of the recipe. No blockers.
-11. **feat(experiment): the registry's transaction hook** (H, pipekit#236), then **`IcechunkModelRegistry`** (pipekit#237, adjusted by D12). Gates: H1, the shared registry tests pass unchanged on all three backends with equal hashes; H2, a store that raises after `operator.json` leaves the branch unchanged and the hash unknown. The second is blocked by the first and by step 2.
+11. **feat(experiment): the registry's transaction hook** (H, pipekit#236), then **`IcechunkModelRegistry`** (pipekit#237, adjusted by D12). Gates: H1, the shared registry tests pass unchanged on all three backends with equal hashes; H2, a store that raises after `operator.json` leaves the branch unchanged and the hash unknown. The second is blocked by the first.
 12. **feat(ops): `Store.close` and `store_scope` calls it** (pipekit-ops, F7), then **feat(cloud): `IcechunkStore`** (I, #675). Gates: I1, one run gives the same hits, misses and outputs with `DirectoryStore` and `IcechunkStore`, and a cached `GeoArray` reads back with an equal grid; I2, a new process bound to the same branch hits every entry the first saved. Blocked by steps 1 and 2.
 13. **docs(train): pin a training set to a snapshot** (J, pipekit#238 re-scoped by D14). Gate J1: `content_hash` changes when the snapshot or the config changes, and only then. Blocked by step 2.
 
