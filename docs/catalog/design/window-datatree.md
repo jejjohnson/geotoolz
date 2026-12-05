@@ -186,7 +186,7 @@ A stencil given for a subtree path applies to every node under it, and a node wi
 
 ## 9. Plan
 
-Each step is one PR. Steps 1 and 2 are in geocatalog. Steps 3 to 5 need pipekit-train 0.4.0, which takes any iterable of batches, and [geotoolz#848](https://github.com/jejjohnson/geotoolz/issues/848) for the block reader's shard. All of them can start now.
+Each step is one PR. Steps 1 and 2 are in geocatalog and can start now. Steps 3 to 5 build on pipekit-train 0.4.0, which takes any iterable of batches, and start after [geotoolz#848](https://github.com/jejjohnson/geotoolz/issues/848) fixes the block reader's shard.
 
 1. **feat(catalog): record each file's native grid.** `native_crs` and `native_transform` on every row of the raster and xarray builders, schema v2 and its migration. Test: the three files of M1 get three distinct grids whatever `crs=` is, and a v1 catalog migrates.
 2. **feat(catalog): `load_tree` and `combine_trees`.** Grouping by grid and by any row columns, one node per group on its own grid. Test: the files of M1 give three nodes named by CRS and pixel size, each with the shape of a direct `load_raster_timeseries` call, and `combine_trees` refuses a repeated path.
