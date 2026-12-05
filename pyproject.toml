@@ -53,7 +53,7 @@ geophysix = { git = "https://github.com/jejjohnson/geophysix", tag = "v0.0.12" }
 # radiomax (observation geometry and radiometry on any array library, on
 # geophysix) is not on PyPI either. It sources geophysix from this same URL:
 # uv reads `….git` as another one.
-radiomax = { git = "https://github.com/jejjohnson/radiomax", tag = "v0.0.15" }
+radiomax = { git = "https://github.com/jejjohnson/radiomax", tag = "v0.0.16" }
 # gridax (grids and the calculus on them, NumPy or JAX) and diagnostix (the
 # diagnostics built on it) are not on PyPI either, and source pipekit at the tag
 # above: they move with it.
