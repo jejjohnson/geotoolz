@@ -167,6 +167,8 @@ project:
               title: "Query → matchup → patch"
             - file: catalog/design/exact-grid-alignment.md
               title: "Exact grid alignment"
+            - file: catalog/design/icechunk-collections.md
+              title: "Collections that live with their data"
     - title: "Cloud — geocloud"
       children:
         - file: cloud/index.md
