@@ -193,7 +193,7 @@ The gaps, each with the package that owns the concept:
 
 **D9: a row names its data as `icechunk://<repository>@<snapshot>/<group>`.** The scheme carries the repository URI and the snapshot, so a `CatalogRow` taken out of its catalog still says which bytes it means. `open_catalog("icechunk://…")` selects the Icechunk backend, and `engine="icechunk"` selects it for any URI (F1). The URI is parsed, and the repository opened, by `geocloud.icechunk`, which owns object-store clients and credentials. geocatalog never builds an Icechunk storage object itself. A product row's `parent` is its source row's `filepath`, copied as it is, so the lineage of a product names the source repository and snapshot too, and still points at the bytes it was computed from after the source branch moves on.
 
-**D10: one product record, with geocatalog's names, renamed only at the STAC edge.** `CORE_FIELDS` defines the record once (id, collection, filepath, geometry, start and end time, crs), and the GeoParquet schema, the SQL table and the STAC item are generated from it. geocatalog's names stay where geocatalog owns the storage, because they are already in a versioned on-disk schema (F2), and they are mapped to STAC names (`assets.data.href`, `start_datetime`, `proj:code`) only when a record is rendered as an item. The id is `<collection>/<group key>`, since geocatalog has no row id (F3). This settles the second part of #669.
+**D10: one product record, with geocatalog's names, renamed only at the STAC edge.** `CORE_FIELDS` defines the record once (id, collection, filepath, geometry, start and end time, crs, and the `derived_from` lineage), and the GeoParquet schema, the SQL table and the STAC item are generated from it. geocatalog's names stay where geocatalog owns the storage, because they are already in a versioned on-disk schema (F2), and they are mapped to STAC names (`assets.data.href`, `start_datetime`, `proj:code`) only when a record is rendered as an item. The id is `<collection>/<group key>`, since geocatalog has no row id (F3). This settles the second part of #669.
 
 **D11: one PostgreSQL, two schemas; your table is the catalog of record, and pgstac is a synced index.** The products table lives in a schema your application owns, created by its own migrations and mapped by geocatalog only for the core fields. pgstac, when STAC search is wanted, lives in its own schema in the same database, is written only through its functions (`upsert_items`), and holds nothing that cannot be rebuilt from the table. A second database would add a server for no separation that two schemas do not already give, and it would make the sync a cross-database copy. Only tagged snapshots are published, and publishing refuses a branch head. This settles the first part of #669.
 
@@ -504,6 +504,7 @@ CORE_FIELDS: tuple[CoreField, ...] = (
     CoreField("start_time", pa.timestamp("ms"), "timestamptz", "properties.start_datetime"),
     CoreField("end_time", pa.timestamp("ms"), "timestamptz", "properties.end_datetime"),
     CoreField("crs", pa.string(), "text", "properties.proj:code"),
+    CoreField("derived_from", pa.list_(pa.string()), "text[]", "links[rel=derived_from].href"),
 )
 
 
@@ -526,7 +527,7 @@ class ProductRecord:
     def from_stac_item(cls, item: "pystac.Item") -> "ProductRecord": ...
 ```
 
-The SQL type is held as a name, so the record module imports neither SQLAlchemy nor GeoAlchemy. The `[postgis]` extra builds the SQLAlchemy table from `CORE_FIELDS` with `core_table(name, metadata)`, mapping only the core columns and one `properties` JSONB column; the application owns the table's DDL and any other columns (D11).
+The SQL type is held as a name, so the record module imports neither SQLAlchemy nor GeoAlchemy. The `[postgis]` extra builds the SQLAlchemy table from `CORE_FIELDS` with `core_table(name, metadata)`, mapping only the core columns and one `properties` JSONB column; the application owns the table's DDL and any other columns (D11). Lineage is a core column, not a property: `derived_from` holds the snapshot-pinned `filepath`s of a product's inputs as a `text[]`, an upsert replaces it with the record's own list as it does every other core column, and `sync_to_pgstac` renders each entry as a `derived_from` link, so the links survive the table and can be rebuilt from it.
 
 <!-- docs-check: skip -->
 ```python
