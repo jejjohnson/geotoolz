@@ -1468,6 +1468,8 @@ upstream, not here.
 
 | Name | Kind | What it does |
 |---|---|---|
+| `AllOf` | class | True if every child is; every child is called on every call. |
+| `AnyOf` | class | True if any child is; every child is called on every call. |
 | `AssertCallable` | class | Pass-through; raise `QCError` if ``predicate(x)`` is falsy. |
 | `AssertDType` | class | Pass-through; raise `QCError` if ``getattr(x, 'dtype')`` mismatches. |
 | `AssertHasAttribute` | class | Pass-through; raise `QCError` if attribute missing (or value mismatches). |
@@ -1490,8 +1492,12 @@ upstream, not here.
 | `ConvertingAdapter` | class | An adapter that moves a whole carrier between NumPy and JAX (optional). |
 | `Count` | class | The number of items (toolz ``count``). |
 | `CountBy` | class | Count items per key, in first-seen order (toolz ``countby``). |
+| `Deadline` | class | Pass ``x`` through; end the run at the first call after ``seconds``. |
 | `DirectoryStore` | class | One file per key under ``root``, written atomically. |
 | `Dissoc` | class | Drop some keys; missing keys are ignored (toolz ``dissoc``). |
+| `EveryInterval` | class | Due on the call in which ``key(x)`` passes a multiple of ``interval``. |
+| `EveryN` | class | Due on every ``n``-th call. |
+| `EveryWallSeconds` | class | Due on the first call at least ``seconds`` after it was made or was last due. |
 | `Failed` | class | The slot of an item that failed under ``on_error="collect"``. |
 | `Fanout` | class | Apply each named operator to the same input; return a dict of outputs. |
 | `Filter` | class | Keep the items a predicate accepts (builtin ``filter``). |
@@ -1540,6 +1546,8 @@ upstream, not here.
 | `Snapshot` | class | Controller that captures intermediate carriers by name. |
 | `SortBy` | class | A stable sort by key (builtin ``sorted``). |
 | `StatefulOperator` | class | Marker base for operators whose ``_apply`` threads carry-state. |
+| `Stop` | class | Ends the loop around the operator that raises it. |
+| `StopOnSignal` | class | Pass ``x`` through; end the run at the first call after a signal. |
 | `Store` | class | What `Cache` needs from a store: membership, load and save by key. |
 | `Switch` | class | Multi-way dispatch on ``key(carrier)``. |
 | `Take` | class | The first ``n`` items (toolz ``take``), for dry runs. |
@@ -1551,6 +1559,7 @@ upstream, not here.
 | `Until` | class | Apply ``op`` until ``pred`` holds, at most ``max_iter`` times. |
 | `UpdateIn` | class | Replace the value at a key path by ``op(value)`` (toolz ``update_in``). |
 | `ValMap` | class | Apply an operator to every value, keeping the keys (toolz ``valmap``). |
+| `When` | class | Binary conditional on an `Operator` predicate; it round-trips. |
 | `Zip` | class | Align several iterables into tuples (builtin ``zip``), strict by default. |
 | `allowed` | function | Return the registered class names (``"module.Class"`` keys). |
 | `backend_name` | function | ``"jax"``, ``"dask"`` or ``"numpy"`` for raw data (tracers count as JAX). |
@@ -1574,6 +1583,7 @@ upstream, not here.
 | `loads` | function | Decode an operator from its JSON state record. |
 | `loads_sandboxed` | function | Like `loads`, but reject any class, at any depth, not in the allowlist. |
 | `on_import` | function | Call ``callback(module)`` once ``name`` is imported, without importing it. |
+| `opened` | function | Open ``op`` and every operator inside it; close them when the block ends. |
 | `pipe` | function | Apply ``operators`` left-to-right to ``value``. |
 | `pipeline_hash` | function | Content hash of a pipeline's whole configuration, and optional weights. |
 | `register` | function | Register ``cls`` as loadable via `loads_sandboxed`. |

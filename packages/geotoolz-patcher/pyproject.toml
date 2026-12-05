@@ -99,7 +99,7 @@ pipekit = ["pipekit-ops>=0.4.0"]
 # The extra pulls pipekit-train's Equinox adapter (jax, equinox, optax, orbax),
 # and Grain for the block reader (`block_batches`, `_src/xreader.py`), which
 # geopatcher builds itself, so it does not rely on pipekit-train's extras for it.
-train = ["pipekit-train[equinox]>=0.3.0", "grain>=0.2", "xarray>=2024.1", "zarr>=3.0"]
+train = ["pipekit-train[equinox]>=0.4.0", "grain>=0.2", "xarray>=2024.1", "zarr>=3.0"]
 
 [project.urls]
 Repository = "https://github.com/jejjohnson/geotoolz"
