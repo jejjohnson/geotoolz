@@ -82,7 +82,7 @@ One script, run against `main` at geotoolz-catalog 0.9.0 and geotoolz-patcher 0.
 | M1. A raster catalog of three 64 × 64 GeoTIFFs: two in EPSG:32630 at 10 m and 20 m, one in EPSG:4326 at 0.005°, built with and without `crs=` | with `crs="EPSG:4326"`, every row's `crs` column reads `EPSG:4326`; without it, `EPSG:32630`, `EPSG:32630` and `EPSG:4326`; no row records a transform or a pixel size |
 | M2. `MatchedField`'s footprint mapping of a 64 × 64 chip on a 10 m grid, at 40 anchors on a 16-pixel stride | 20 m grid: always 32 × 32; 60 m grid: 11 × 11 or 12 × 12; EPSG:4326 at 0.005°: 2 × 2 to 3 × 3 |
 | M3. A three-node tree (`/era5`, `/s2/r10m`, `/s2/r20m`, at 4, 16 and 8 pixels square) given to `XarrayWindowDataset`, and to its readers directly | the constructor raises `ValueError` (keys must be `input` and `target`); `_PytreeSource` and `training_iterator` read all three, keyed by node path, each at its own size |
-| M4. The same nodes on daily axes of 70, 100 and 110 days, offset by 0, 10 and 20 days, with a 3-day stencil | valid origins 68, 98 and 108 per node; inner join 68; outer join 118 |
+| M4. The same nodes on daily axes: `/s2/r10m` 100 days from day 0, `/s2/r20m` 110 days from day 10 and `/era5` 70 days from day 20, with a 3-day stencil | valid origins days 0–97, 10–117 and 20–87 (98, 108 and 68 per node); inner join 68 (days 20–87); outer join 118 (days 0–117) |
 | M5. Combining two `DataTree`s | `DataTree.from_dict({"/s2": a, "/met": b})` mounts both under new names; `a.__or__(b)` raises `TreeIsomorphismError`, because a `DataTree`'s union and intersection operators are element-wise over trees of the same shape |
 
 M1 means the catalog cannot group files by grid today: the 10 m and 20 m Sentinel-2 files have identical rows, and with `crs=` even the native CRS is lost. M2 is why spatial chips need nested grids (§3). M3 is why the tree dataset is mostly a change to the constructor and the collate step. M5 is why the union and intersection of trees are a named function and a join, not a `DataTree`'s own operators.
@@ -101,7 +101,7 @@ Five findings come from reading the code on `main`:
 
 | Need | Upstream name | State on `main` |
 |---|---|---|
-| Training data the loop accepts | a `TrainingDataset`, or any iterable of batches (pipekit-train) | proposed, pipekit#364 (D22) |
+| Training data the loop accepts | a `TrainingDataset`, or any iterable of batches (pipekit-train) | released in pipekit-train 0.4.0 (pipekit#404) |
 | Windows along time | `TimeStencil`, `valid_origin_points`, `build_sampling_slices` (`geopatcher.temporal.stencils`) | today |
 | Readers over a dict of sources | `_PytreeSource`, `training_iterator` (`geopatcher._src.xreader`) | today, private |
 | A training dataset over two sources | `XarrayWindowDataset` (`geopatcher.integrations.train`) | today |
@@ -116,7 +116,7 @@ The gaps, each with its owner:
 
 - **Grid columns in the catalog.** Owner: geocatalog (step 1).
 - **`load_tree`.** Owner: geocatalog (step 2).
-- **`XarrayWindowDataTree`, with both joins.** Owner: geopatcher (steps 3 and 4), after pipekit#364's steps 1 and 2 are released.
+- **`XarrayWindowDataTree`, with both joins.** Owner: geopatcher (steps 3 and 4), on pipekit-train 0.4.0 or later.
 - **Spatial chips over nested grids.** Owner: geopatcher (step 5).
 
 ## 7. Decisions
@@ -124,7 +124,7 @@ The gaps, each with its owner:
 - **D1: the dataset takes a `DataTree`, one leaf per grid, and a new class reads it.** `XarrayWindowDataTree` lives next to `XarrayWindowDataset` in `geopatcher.integrations.train`. The alternative, widening `XarrayWindowDataset` to accept a tree, changes the meaning of its `source` argument and its hash for every existing user. `XarrayWindowDataset` stays as it is; once the tree class exists it is reimplemented on it with its hash unchanged, and a test pins that.
 - **D2: roles name node paths.** `input=` and `target=` each take node paths or subtree paths, and a sample is `({path: window}, {path: window})`, which pipekit-train batches leaf by leaf. The alternative, returning the whole tree as one dict, does not fit the `(input, target)` sample of the contracts.
 - **D3: the join is a constructor argument.** `join="inner"` (the default, today's behaviour) keeps the origins every node covers; `join="outer"` keeps those any node covers and adds a presence mask per node (§3). The names follow xarray's `join`.
-- **D4: a combined tree is a union of node sets, and the join decides the samples.** `geocatalog.load.combine_trees(**trees)` mounts each tree under its name (M5). A union of two sources is the combined tree with `join="outer"`, and an intersection is the same tree with `join="inner"`. Before a tree is built, `geocatalog.union` and `geocatalog.intersect` do the same on rows, with the one-sidedness of F4.
+- **D4: a combined tree is a union of node sets, and the join decides the samples.** A new `combine_trees(**trees)` in `geocatalog.load` mounts each tree under its name (M5). A union of two sources is the combined tree with `join="outer"`, and an intersection is the same tree with `join="inner"`. Before a tree is built, `geocatalog.union` and `geocatalog.intersect` do the same on rows, with the one-sidedness of F4.
 - **D5: the catalog records each file's native grid.** The raster and xarray builders add `native_crs` and `native_transform` (six floats) to every row, whatever `crs=` the catalog is built in. They become reserved columns in schema v2, with a migration that fills them by opening each file, as v1 did for the state columns. `load_tree(group_by="grid")` groups by them, so files of one grid become one node, named `/<CRS>/<pixel size>` (for example `/EPSG:32630/10m`).
 - **D6: spatial chips only over nested grids.** A chip is defined on a reference node and mapped to each other node by footprint, with `MatchedField`'s mapping. The dataset refuses a tree whose grids are not nested with the reference (§3), and the error names the way out: put the node on a nested grid first with a coregistration operator. The alternative, resampling inside the dataset, hides a modelling choice in the loader and gives windows whose shape changes from anchor to anchor (M2).
 
@@ -186,7 +186,7 @@ A stencil given for a subtree path applies to every node under it, and a node wi
 
 ## 9. Plan
 
-Each step is one PR. Steps 1 and 2 are in geocatalog and can start now; steps 3 to 5 wait for pipekit#364's steps 1 and 2 to be released.
+Each step is one PR. Steps 1 and 2 are in geocatalog. Steps 3 to 5 need pipekit-train 0.4.0, which takes any iterable of batches, and [geotoolz#848](https://github.com/jejjohnson/geotoolz/issues/848) for the block reader's shard. All of them can start now.
 
 1. **feat(catalog): record each file's native grid.** `native_crs` and `native_transform` on every row of the raster and xarray builders, schema v2 and its migration. Test: the three files of M1 get three distinct grids whatever `crs=` is, and a v1 catalog migrates.
 2. **feat(catalog): `load_tree` and `combine_trees`.** Grouping by grid and by any row columns, one node per group on its own grid. Test: the files of M1 give three nodes named by CRS and pixel size, each with the shape of a direct `load_raster_timeseries` call, and `combine_trees` refuses a repeated path.
