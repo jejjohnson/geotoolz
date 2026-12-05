@@ -9,7 +9,7 @@ input CRS / transform preserved.
 - **Region-based:** `Watershed`, `RandomWalker`, `ChanVese`
 - **Post-processing:** `ExpandLabels`, `MarkBoundaries`, `MergeNearbyInstances`, `MaskNMS`
 - **Tier-A primitives:** `threshold_mask`, `otsu_threshold`, `resolve_threshold`, `fill_invalid`,
-  `merge_nearby_instances`, `mask_nms` (`geoops.plume.PlumeMask` uses the same thresholding)
+  `merge_nearby_instances`, `mask_nms`
 
 Operators that accept non-JSON-safe carrier params (`mask`, `markers`, `label_img`) set
 `forbid_in_yaml=True` so hydra-zen won't try to round-trip them.

@@ -31,8 +31,7 @@ Multi-source fusion: :class:`StackMatched` and :class:`BlendMatched` are
 the siblings of the temporal composites for a *matched tuple* of tensors
 from different sources (same grid, typically aligned by a
 ``geoops.geom.coregister`` operator first) rather than a temporal stack
-of one sensor. "Matched" means matched *grids* -- unrelated to the
-``geoops.matched_filter`` target-detection family.
+of one sensor. "Matched" means matched *grids*, not a matched filter.
 
 The per-pixel maths lives in :mod:`geoops.compositing._src.array`.
 """

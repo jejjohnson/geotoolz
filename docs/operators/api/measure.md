@@ -17,7 +17,7 @@ either label `GeoArray`s or `GeoDataFrame`s with geometries in the input CRS.
 - `RANSAC` — generic model fitting on `(N, 2)` coordinate pairs
 - `ShannonEntropy` — single-band scalar entropy
 
-Shared primitives (also used by `geoops.mask` and `geoops.plume`): `label_components`,
+Shared primitives (also used by `geoops.mask`): `label_components`,
 `skeleton_length`, `regionprops_frame` and `DEFAULT_REGIONPROPS`, plus
 `regionprops_to_crs_units` (the `scale_to_crs=True` conversion).
 

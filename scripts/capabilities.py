@@ -105,6 +105,9 @@ def _public_modules(package: str) -> list[types.ModuleType]:
     for info in pkgutil.walk_packages(root.__path__, f"{package}."):
         if any(part.startswith("_") for part in info.name.split(".")):
             continue
+        # A removed family's stub raises on import (geoops._MOVED_MODULES).
+        if info.name in getattr(root, "_MOVED_MODULES", ()):
+            continue
         modules.append(importlib.import_module(info.name))
     return modules
 

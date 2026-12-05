@@ -189,17 +189,6 @@ def test_pixel_xy_scalar() -> None:
     assert (float(x), float(y)) == (500_005.0, 3_999_995.0)
 
 
-def test_plume_pixel_centers_unchanged() -> None:
-    from geoops.plume._src.array import pixel_centers
-
-    transform = rasterio.Affine(0.3, 0.07, -122.1, -0.05, -0.3, 37.9)
-    xs, ys = pixel_centers((4, 5), transform)
-    rows, cols = np.indices((4, 5), dtype=float)
-    old = np.vectorize(lambda r, c: _old_xy(transform, r, c))(rows, cols)
-    np.testing.assert_array_equal(xs, old[0])
-    np.testing.assert_array_equal(ys, old[1])
-
-
 def test_find_contours_vertices_unchanged() -> None:
     transform = rasterio.Affine(0.3, 0.07, -122.1, -0.05, -0.3, 37.9)
     arr = np.zeros((6, 6), dtype=np.float32)

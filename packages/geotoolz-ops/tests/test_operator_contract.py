@@ -156,15 +156,8 @@ CTOR_KWARGS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "geom._src.operators.Resize": {"shape": (8, 8)},
     "geom._src.operators.SlidingWindow": {"size": (4, 4)},
     "geom._src.operators.Tile": {"size": (4, 4)},
-    "plume._src.operators.CrossSectionalFlux": {
-        "source": (500_050.0, 3_999_950.0),
-        "wind_u": 1.0,
-        "wind_v": 0.0,
-    },
-    "plume._src.operators.IMEEstimate": {"wind_speed": 1.0},
     "mask._src.operators.AltitudeMask": {"min_elev": 10.0},
     "mask._src.operators.SlopeMask": {"max_slope_deg": 30.0},
-    "plume._src.operators.SBMP": {"swir1": 0, "swir2": 1},
     "indices._src.operators.AppendIndex": lambda: {
         "index_op": __import__("geoops.indices", fromlist=["NDVI"]).NDVI(red=0, nir=1)
     },
@@ -228,20 +221,8 @@ CTOR_KWARGS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "mask._src.operators.OceanMask": lambda: {"source": _natural_earth_stub()},
     "mask._src.operators.RemoveSmallHoles": {"max_hole_area_px": 4},
     "mask._src.operators.RemoveSmallObjects": {"min_area_px": 4},
-    "matched_filter._src.operators.ApplyAdaptiveMF": lambda: {"target": np.ones(3)},
-    "matched_filter._src.operators.ApplyClusterMF": lambda: {"target": np.ones(3)},
-    "matched_filter._src.operators.DetectionThreshold": _mf(false_alarm_rate=0.01),
-    "matched_filter._src.operators.GMMClusterBackground": {"n_clusters": 2},
-    "matched_filter._src.operators.MatchedFilterPixel": _mf(mean=np.zeros(3)),
-    "matched_filter._src.operators.MatchedFilterSNR": _mf(amplitude=1.0),
-    "matched_filter._src.operators.ValidateMFInputs": _mf(),
     "measure._src.operators.ProfileLine": {"src": (0, 0), "dst": (3, 3)},
     "normalize._src.operators.Normalize": {"mean": [0.0, 0.0], "std": [1.0, 1.0]},
-    "plume._src.operators.WindAdvectionCone": {
-        "source": (0.0, 0.0),
-        "wind_u": 1.0,
-        "wind_v": 0.0,
-    },
     "qa._src.operators.DecodeBitmask": {"bits": {"cloud": [3]}},
     **{
         f"qa._src.operators.{name}": {"qa_band": 0}
@@ -302,8 +283,6 @@ CTOR_KWARGS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
 #: Their state round-trip is not checkable; they should be ``forbid_in_yaml``
 #: (see #140) or take a config-able argument instead.
 UNBUILDABLE: dict[str, str] = {
-    "matched_filter._src.operators.LinearTargetFromObs": "needs an obs_model",
-    "matched_filter._src.operators.NonlinearTargetFromObs": "needs an obs_model",
     "mask._src.operators._NaturalEarthMask": "private base class",
     "qa._src.operators._QAMask": "private base class",
 }
@@ -355,12 +334,6 @@ RUNTIME_CTOR_KWARGS: dict[str, Callable[[], dict[str, Any]]] = {
         geometry=_square, distance=lambda: 10.0
     ),
     "mask._src.operators.PolygonMask": _runtime(geometry=_square),
-    "matched_filter._src.operators.LinearTargetFromObs": _runtime(
-        obs_model=lambda: np.exp
-    ),
-    "matched_filter._src.operators.NonlinearTargetFromObs": _runtime(
-        obs_model=lambda: np.exp
-    ),
     "measure._src.operators.RANSAC": lambda: {
         "model_class": __import__("skimage.measure").measure.LineModelND,
         "min_samples": 2,
@@ -493,15 +466,6 @@ MULTI_INPUTS: dict[str, Callable[[Any], tuple[Any, ...]]] = {
     "mask._src.operators.ApplyMask": lambda x: (_mask_like(x),),
     "mask._src.operators.SlopeMask": lambda x: (_band_like(x),),
     "measure._src.operators.RegionProps": lambda x: (_band_like(x),),
-    "plume._src.operators.CrossSectionalFlux": lambda x: (_mask_like(x),),
-    "plume._src.operators.IMEEstimate": lambda x: (_mask_like(x),),
-    "plume._src.operators.PlumeColumnStats": lambda x: (_band_like(x),),
-    "plume._src.operators.PlumeFootprint": lambda x: (_band_like(x),),
-    "plume._src.operators.PlumeQNDFeatures": lambda x: (
-        _band_like(x),
-        _band_like(x, seed=4),
-    ),
-    "plume._src.operators.SBMP": lambda x: (_perturbed(x),),
     "segment._src.operators.Felzenszwalb": lambda x: (_keep_like(x),),
     "segment._src.operators.MarkBoundaries": lambda x: (_labels_like(x),),
     "segment._src.operators.Quickshift": lambda x: (_keep_like(x),),
@@ -868,11 +832,6 @@ GRAPH_PRIMARY: dict[str, Callable[[], Any]] = {
     "geom._src.operators.Gradient3D": lambda: _levels(),
     "geom._src.operators.Laplacian3D": lambda: _levels(),
     "measure._src.operators.RegionProps": lambda: _labels(),
-    "plume._src.operators.CrossSectionalFlux": lambda: _band_like(_scene()),
-    "plume._src.operators.IMEEstimate": lambda: _band_like(_scene()),
-    "plume._src.operators.PlumeColumnStats": lambda: _labels(),
-    "plume._src.operators.PlumeFootprint": lambda: _labels(),
-    "plume._src.operators.PlumeQNDFeatures": lambda: _labels(),
     "segment._src.operators.RandomWalker": lambda: _band_like(_scene()),
     "segment._src.operators.Watershed": lambda: _band_like(_scene()),
 }
@@ -942,8 +901,6 @@ POSITIONAL_PAIR_OPERATORS: tuple[str, ...] = (
     "geom._src.coregister.operators.VectorToRasterAgg",
     "geom._src.operators.InterpAt",
     "indices._src.operators.dNBR",
-    "matched_filter._src.operators.ApplyAdaptiveMF",
-    "matched_filter._src.operators.ApplyClusterMF",
     "viz._src.operators.Overlay",
 )
 
@@ -1110,15 +1067,6 @@ INTERMEDIATE_OUTPUTS: dict[str, str] = {
     "geom._src.operators.Tile": "fan-out: list of tiles",
     "spectral._src.operators.SplitBands": "fan-out: list of bands",
     "einx._src.operators.PerBandReduce": "per-band statistic vector",
-    "matched_filter._src.operators.AdaptiveWindowBackground": "MF stage",
-    "matched_filter._src.operators.EstimateCovEmpirical": "MF stage",
-    "matched_filter._src.operators.EstimateCovLowRank": "MF stage",
-    "matched_filter._src.operators.EstimateCovShrunk": "MF stage",
-    "matched_filter._src.operators.EstimateMean": "MF stage",
-    "matched_filter._src.operators.GMMClusterBackground": "MF stage",
-    "matched_filter._src.operators.StreamingBackground": "MF stage",
-    "matched_filter._src.operators.LinearTargetFromObs": "MF stage: target",
-    "matched_filter._src.operators.NonlinearTargetFromObs": "MF stage: target",
     "patch_ops.BalancedSampler": "fan-out: list of chips",
     "patch_ops.StratifiedSample": "fan-out: list of chips",
 }
@@ -1973,24 +1921,6 @@ def test_segment_wrappers_take_dim_none_on_a_single_band() -> None:
     for op in ops:
         out = op(band)
         assert np.shape(out) == (16, 16), type(op).__name__
-
-
-@pytest.mark.parametrize("fit_on_call", [False, True])
-def test_matched_filter_fits_on_a_renamed_band_dim(fit_on_call: bool) -> None:
-    """The background is estimated on the axis resolved from the carrier."""
-    from geoops.matched_filter import MatchedFilter
-
-    scene = _attributed_inputs()[1]  # 13 bands
-    renamed = scene.replace(
-        dims=("wavelength", "y", "x"),
-        coords=tuple(c for c in scene.coords if c.dim != "band"),
-    )
-    target = np.linspace(0.1, 1.0, scene.shape[0])
-    want = MatchedFilter(target=target, fit_on_call=fit_on_call)(scene)
-    got = MatchedFilter(target=target, fit_on_call=fit_on_call, dim="wavelength")(
-        renamed
-    )
-    np.testing.assert_allclose(np.asarray(got), np.asarray(want), equal_nan=True)
 
 
 @pytest.mark.parametrize("cls", [pytest.param(c, id=_key(c)) for c in _CLASSES])

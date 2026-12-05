@@ -26,13 +26,13 @@ declare.
 
 | Class | Operators |
 |---|---|
-| pointwise | 99 |
-| spatial | 96 |
-| spectral | 36 |
-| spectro-temporal | 14 |
+| pointwise | 92 |
+| spatial | 81 |
+| spectral | 32 |
+| spectro-temporal | 13 |
 | spatio-temporal | 11 |
 | spatio-spectral | 10 |
-| spatio-spectro-temporal | 5 |
+| spatio-spectro-temporal | 4 |
 | temporal | 4 |
 | volumetric | 4 |
 
@@ -185,23 +185,6 @@ declare.
 | `mask` | `RemoveSmallHoles` | spatial |  | global |  |  |
 | `mask` | `RemoveSmallObjects` | spatial |  | global |  |  |
 | `mask` | `SlopeMask` | spatial |  | 1 |  | grid only |
-| `matched_filter` | `AdaptiveWindowBackground` | spatial |  | global |  | conversion |
-| `matched_filter` | `ApplyAdaptiveMF` | spectral | band reduce |  |  |  |
-| `matched_filter` | `ApplyClusterMF` | spectral | band reduce |  |  |  |
-| `matched_filter` | `ColumnEnhancement` | spatio-spectro-temporal | band reduce | global |  |  |
-| `matched_filter` | `DetectionThreshold` | pointwise |  |  |  | conversion |
-| `matched_filter` | `EstimateCovEmpirical` | spatial |  | global |  | conversion |
-| `matched_filter` | `EstimateCovLowRank` | spatial |  | global |  | conversion |
-| `matched_filter` | `EstimateCovShrunk` | spatial |  | global |  | conversion |
-| `matched_filter` | `EstimateMean` | spatial |  | global |  | conversion |
-| `matched_filter` | `GMMClusterBackground` | spatial |  | global |  | conversion |
-| `matched_filter` | `LinearTargetFromObs` | pointwise |  |  |  | conversion |
-| `matched_filter` | `MatchedFilter` | spectral | band reduce |  | space, time |  |
-| `matched_filter` | `MatchedFilterPixel` | spectral | band reduce |  |  |  |
-| `matched_filter` | `MatchedFilterSNR` | pointwise |  |  |  | conversion |
-| `matched_filter` | `NonlinearTargetFromObs` | pointwise |  |  |  | conversion |
-| `matched_filter` | `StreamingBackground` | spatial |  | global |  | conversion |
-| `matched_filter` | `ValidateMFInputs` | pointwise |  |  |  |  |
 | `measure` | `FindContours` | spatial |  | 1 |  | conversion |
 | `measure` | `LabelConnectedComponents` | spatial |  | global |  |  |
 | `measure` | `ProfileLine` | spatial |  | global |  | conversion |
@@ -221,17 +204,6 @@ declare.
 | `normalize` | `RobustScaler` | pointwise |  |  | space, time |  |
 | `normalize` | `StandardScaler` | pointwise |  |  | space, time |  |
 | `normalize` | `ZeroOne` | spatio-temporal |  | global |  |  |
-| `plume` | `ColumnToMass` | pointwise |  |  |  |  |
-| `plume` | `CrossSectionalFlux` | spatial |  | global |  | conversion |
-| `plume` | `IMEEstimate` | spatial |  | global |  | conversion |
-| `plume` | `PlumeColumnStats` | spatial |  | global |  | conversion |
-| `plume` | `PlumeContours` | spatial |  | global |  |  |
-| `plume` | `PlumeFootprint` | spatial |  | global |  | conversion |
-| `plume` | `PlumeMask` | spatial |  | global |  |  |
-| `plume` | `PlumeQNDFeatures` | spatial |  | global |  | conversion |
-| `plume` | `PlumeShapeFilter` | spatial |  | global |  |  |
-| `plume` | `SBMP` | spectro-temporal | band reduce, time reduce |  |  |  |
-| `plume` | `WindAdvectionCone` | pointwise |  |  |  | grid only |
 | `qa` | `CloudSEN12` | spatio-spectral | band reduce | global |  |  |
 | `qa` | `DecodeBitmask` | pointwise | band expand |  |  |  |
 | `qa` | `EMITBandMask` | spatio-spectral | band reduce | global |  |  |

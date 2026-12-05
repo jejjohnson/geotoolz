@@ -79,11 +79,6 @@ CASES: list[tuple[str, Callable[[], Any], Callable[[], Any]]] = [
         lambda: gz.viz.TrueColor(red="B04", green="B03", blue="B02"),
         lambda: gz.viz.TrueColor(red=_B04, green=1, blue=0),
     ),
-    (
-        "plume",
-        lambda: gz.plume.SBMP(swir1="B08", swir2="B04"),
-        lambda: gz.plume.SBMP(swir1=_B08, swir2=_B04),
-    ),
 ]
 
 

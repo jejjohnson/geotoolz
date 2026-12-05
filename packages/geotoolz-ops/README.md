@@ -39,9 +39,9 @@ takes a [`geoarray.GeoArray`](../geotoolz-array/README.md) (or a plain
 band names and fill value intact. Chain operators with `|` into a `Sequential`, or wire them into a
 named `Graph` when the pipeline branches. Both are operators themselves,
 so pipelines nest; and `get_config()` round-trips every pipeline to YAML.
-About 275 operators ship across `radiometry`, `indices`, `qa`,
+The operators ship across `radiometry`, `indices`, `qa`,
 `mask`, `spectral`, `geom` (incl. `geom.coregister`), `compositing`,
-`restore`, `segment`, `measure`, `feature`, `plume`, `matched_filter`,
+`restore`, `segment`, `measure`, `feature`,
 `augment`, `normalize`, `learn`, `einx`, `viz` and `io`.
 
 - **One protocol.** Every step — a band-math index, a cloud mask, a write
@@ -215,7 +215,7 @@ a base install and raise an `ImportError` naming the extra when called.
 | Extra | Pulls in | Needed for |
 |---|---|---|
 | `viz` | `matplotlib` | `viz.ApplyColormap` (named matplotlib colormaps) |
-| `learn` | `scikit-learn`, `joblib` | `learn.SklearnOp` / `Pixelwise*` imputer NaN strategies and `save_state` / `load_state` / `state_path=`; `plume` DBSCAN clump counting |
+| `learn` | `scikit-learn`, `joblib` | `learn.SklearnOp` / `Pixelwise*` imputer NaN strategies and `save_state` / `load_state` / `state_path=` |
 | `zarr` | `zarr>=3` | `io.WriteZarr` |
 | `cloud` | geotoolz-cloud | `io.WriteCOG` (validated COGs, local or to a bucket) |
 | `hdf5` | geotoolz-cloud with `h5py` | `io.ReadHDF` on HDF5, local or remote |
