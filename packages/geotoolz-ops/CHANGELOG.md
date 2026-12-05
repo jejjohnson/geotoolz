@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.21.0](https://github.com/jejjohnson/geotoolz/compare/geotoolz-ops-v0.20.1...geotoolz-ops-v0.21.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ops:** geoops.plume and geoops.matched_filter are removed; import from plumax.geo and radtrax.geo.
+
+### Miscellaneous
+
+* **ops:** remove geoops.plume and geoops.matched_filter ([#857](https://github.com/jejjohnson/geotoolz/issues/857)) ([6b4443a](https://github.com/jejjohnson/geotoolz/commit/6b4443a5dc059b521bc4d265b6863f8e9614d76b)), closes [#482](https://github.com/jejjohnson/geotoolz/issues/482) [#483](https://github.com/jejjohnson/geotoolz/issues/483)
+
 ## [0.20.1](https://github.com/jejjohnson/geotoolz/compare/geotoolz-ops-v0.20.0...geotoolz-ops-v0.20.1) (2026-11-26)
 
 
