@@ -736,8 +736,7 @@ def __getattr__(name: str) -> object:
     """Raise an ``ImportError`` naming the new home of a moved name."""
     if name in _MOVED:
         msg = (
-            f"geoops.{name} was removed (geotoolz#482); it lives in "
-            f"{_MOVED[name]} now."
+            f"geoops.{name} was removed (geotoolz#482); it lives in {_MOVED[name]} now."
         )
         raise ImportError(msg)
     msg = f"module 'geoops' has no attribute {name!r}"

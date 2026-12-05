@@ -1,6 +1,8 @@
 """Gate P2 of the radtrax design: the moved families raise and name their home.
 
-``geoops.plume`` moved to ``plumax.geo`` and ``geoops.matched_filter`` to ``radtrax.geo`` (geotoolz#482). Both depend on geoops, so geoops cannot re-export them; importing an old path raises an ``ImportError`` that says where to go.
+``geoops.plume`` moved to ``plumax.geo`` and ``geoops.matched_filter`` to
+``radtrax.geo`` (geotoolz#482). Both depend on geoops, so geoops cannot re-export
+them; importing an old path raises an ``ImportError`` that says where to go.
 """
 
 from __future__ import annotations

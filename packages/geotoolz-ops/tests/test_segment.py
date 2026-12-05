@@ -660,5 +660,3 @@ def test_threshold_round_trips_and_is_top_level() -> None:
     assert gz.Threshold is gz.segment.Threshold
     rebuilt = Operator.from_state(json.loads(json.dumps(op.state)))
     assert rebuilt.get_config() == op.get_config()
-
-

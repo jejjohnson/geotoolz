@@ -155,5 +155,3 @@ def test_carrier_publishes_the_moving_families_helpers() -> None:
         for name in carrier.__all__:
             if hasattr(module, name):
                 assert getattr(carrier, name) is getattr(module, name), name
-
-

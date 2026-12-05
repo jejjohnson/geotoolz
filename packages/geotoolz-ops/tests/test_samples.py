@@ -157,8 +157,6 @@ def test_samples_to_cube_rejects_wrong_row_count() -> None:
 # --- callers ----------------------------------------------------------------
 
 
-
-
 @pytest.mark.parametrize(("shape", "axis"), [((4, 5, 6), -3), ((2, 4, 5, 6), 1)])
 def test_restore_pca_round_trips_with_nodata(shape: tuple[int, ...], axis: int) -> None:
     cube = _cube(*shape)

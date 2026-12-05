@@ -1923,8 +1923,6 @@ def test_segment_wrappers_take_dim_none_on_a_single_band() -> None:
         assert np.shape(out) == (16, 16), type(op).__name__
 
 
-
-
 @pytest.mark.parametrize("cls", [pytest.param(c, id=_key(c)) for c in _CLASSES])
 def test_operators_declare_and_keep_their_backends(cls: type) -> None:
     """Every operator lists its backends and keeps them (#532).

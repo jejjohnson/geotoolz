@@ -189,8 +189,6 @@ def test_pixel_xy_scalar() -> None:
     assert (float(x), float(y)) == (500_005.0, 3_999_995.0)
 
 
-
-
 def test_find_contours_vertices_unchanged() -> None:
     transform = rasterio.Affine(0.3, 0.07, -122.1, -0.05, -0.3, 37.9)
     arr = np.zeros((6, 6), dtype=np.float32)

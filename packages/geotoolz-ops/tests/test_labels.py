@@ -26,7 +26,6 @@ from skimage.morphology import (
 
 import geoops as gz
 from geoops._src.labels import (
-    DEFAULT_REGIONPROPS,
     connectivity_structure,
     label_components,
     remove_small_holes,
@@ -309,16 +308,12 @@ def test_skeleton_length_step_pair_and_transform_agree() -> None:
     assert by_transform == pytest.approx(by_pair)
 
 
-
-
 def test_skeleton_length_scale_to_crs_requires_geotensor() -> None:
     with pytest.raises(TypeError, match="georeferenced"):
         gz.measure.SkeletonLength(scale_to_crs=True)(np.eye(4, dtype=bool))
 
 
 # --- region properties ----------------------------------------------------------
-
-
 
 
 def test_region_props_default_is_pixel_units_and_scale_to_crs_converts() -> None:
@@ -373,8 +368,6 @@ def _legacy_footprint_geometry(labels: np.ndarray, label_id: int, transform) -> 
             )
         ]
     )
-
-
 
 
 # --- nodata ----------------------------------------------------------------------

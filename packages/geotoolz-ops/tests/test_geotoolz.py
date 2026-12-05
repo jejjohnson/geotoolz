@@ -126,7 +126,8 @@ def test_family_layout() -> None:
     import ast
 
     families = _families()
-    assert len(families) >= 19
+    # 17 since plume and matched_filter moved to plumax and radtrax (#482).
+    assert len(families) >= 17
     problems: list[str] = []
     for family in families:
         name = family.name
