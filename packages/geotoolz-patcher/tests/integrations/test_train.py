@@ -237,45 +237,90 @@ def test_pickle_round_trip():
     assert np.array_equal(y0, y1)
 
 
-# --- Block reader / adapter hook (need grain) -----------------------------
+# --- Block reader: block_batches (needs grain) ------------------------------
 
 
-def test_build_batch_iter_declines_without_block_reader():
-    assert _dataset().build_batch_iter(4, 0) is None
+def _windows(x):
+    """Each window of a batch as bytes, to compare sets of windows."""
+    return {np.asarray(w).tobytes() for w in np.asarray(x)}
 
 
-def test_adapter_uses_block_reader_and_resumes():
+def test_block_batches_hash_is_the_dataset_hash():
+    d = _dataset()
+    assert d.block_batches(4).content_hash() == d.content_hash()
+
+
+def test_block_batches_resume_from_the_iterator_state():
     pytest.importorskip("grain")
-    from pipekit_train.backends.equinox._batches import _BatchSource
-
-    cloud = _dataset(block_reader=True, buffer_size_in_bytes=5e3, buffer_diversity=4)
-    bs = _BatchSource(cloud, batch_size=4, seed=0)
-    assert bs._kind == "grain"
-    x, y = bs.next_batch()
+    cloud = _dataset(buffer_size_in_bytes=5e3, buffer_diversity=4)
+    it = iter(cloud.block_batches(4, seed=0))
+    x, y = next(it)
     assert np.asarray(x).shape == (4, 3, 4, 2)
     assert np.asarray(y).shape == (4, 1, 1, 2)
 
-    state = bs.get_state()
-    a = bs.next_batch()
-    bs.set_state(state)
-    b = bs.next_batch()
+    state = it.get_state()
+    a = next(it)
+    fresh = iter(cloud.block_batches(4, seed=0))
+    fresh.set_state(state)
+    b = next(fresh)
     assert np.array_equal(np.asarray(a[0]), np.asarray(b[0]))
 
 
-def test_block_reader_shards_are_disjoint():
+def test_block_batches_split_the_global_batch_over_disjoint_shards():
+    """batch_size is global: two hosts read 4 each of a batch of 8."""
     pytest.importorskip("grain")
+    from geopatcher._src import xreader
 
-    def first_batch(shard_index):
-        d = _dataset(
-            block_reader=True,
+    d = _dataset(buffer_size_in_bytes=5e3, buffer_diversity=4)
+    epoch = {}
+    for index in (0, 1):
+        it, _ = xreader.training_iterator(
+            d.source,
+            d.stencils,
+            d.sample_origins,
+            num_epochs=1,
             buffer_size_in_bytes=5e3,
             buffer_diversity=4,
-            shard_index=shard_index,
+            shard_index=index,
             shard_count=2,
         )
-        return np.asarray(next(d.build_batch_iter(2, 0))[0])
+        epoch[index] = _windows([d._collate_pair(pair)[0] for pair in it])
+    assert not epoch[0] & epoch[1]
+    assert len(epoch[0] | epoch[1]) == len(d)
 
-    assert not np.array_equal(first_batch(0), first_batch(1))
+    for index in (0, 1):
+        it = iter(d.block_batches(8, seed=0, shard=(index, 2)))
+        for _ in range(3):
+            x, _ = next(it)
+            assert np.asarray(x).shape[0] == 4
+            assert _windows(x) <= epoch[index]
+
+
+def test_block_batches_default_to_one_host_without_asking_jax(monkeypatch):
+    """No shard means one host reads every window, even on a multi-host JAX."""
+    pytest.importorskip("grain")
+    jax = pytest.importorskip("jax")
+
+    def broken() -> int:
+        raise AssertionError("block_batches must not ask JAX for the shard")
+
+    monkeypatch.setattr(jax, "process_index", broken)
+    monkeypatch.setattr(jax, "process_count", broken)
+    d = _dataset(buffer_size_in_bytes=5e3, buffer_diversity=4)
+    batches = d.block_batches(2)
+    assert batches.shard == (0, 1)
+    assert batches.local_batch_size == 2
+    seen = set()
+    it = iter(batches)
+    for _ in range(len(d) // 2):
+        seen |= _windows(next(it)[0])
+    assert len(seen) > len(d) // 2  # not a half shard
+
+
+@pytest.mark.parametrize("batch_size", [0, -2, 3, 2.0, True])
+def test_block_batches_need_a_multiple_of_the_shard_count(batch_size):
+    with pytest.raises(ValueError, match="multiple of the shard count"):
+        _dataset().block_batches(batch_size, shard=(0, 2))
 
 
 # --- Regression: strided stencils, single-point guard, object hashing -----
@@ -303,14 +348,13 @@ def test_block_reader_matches_strided_window_length():
         source={"input": ds[["t2m"]], "target": ds[["t2m"]]},
         stencils=stencils,
         store_version="v1",
-        block_reader=True,
         buffer_size_in_bytes=5e3,
         buffer_diversity=4,
     )
     # per-example path: 4 strided points (not 10 contiguous)
     assert d[0][0].shape == (1, 4, 2)
     # block path must agree
-    xb, _ = next(d.build_batch_iter(2, 0))
+    xb, _ = next(iter(d.block_batches(2)))
     assert np.asarray(xb).shape == (2, 1, 4, 2)
 
 
@@ -385,46 +429,28 @@ def test_split_guard_must_be_a_non_negative_integer(guard):
 )
 def test_invalid_shards_are_rejected(shard_index, shard_count):
     with pytest.raises(ValueError, match="shard"):
-        _dataset(block_reader=True, shard_index=shard_index, shard_count=shard_count)
+        _dataset().block_batches(4, shard=(shard_index, shard_count))
 
 
 def test_block_reader_handles_an_empty_split():
     """A guard band that empties a split gives an empty block iterator."""
     pytest.importorskip("grain")
-    d = _dataset(split="val", split_guard=999, block_reader=True)
+    d = _dataset(split="val", split_guard=999)
     assert len(d) == 0
     with pytest.raises(StopIteration):
-        next(d.build_batch_iter(2, 0))
+        next(iter(d.block_batches(2)))
 
 
 def test_close_releases_block_reader_pools():
     pytest.importorskip("grain")
-    d = _dataset(block_reader=True, buffer_size_in_bytes=5e3, buffer_diversity=4)
-    next(d.build_batch_iter(2, 0))
+    d = _dataset(buffer_size_in_bytes=5e3, buffer_diversity=4)
+    next(iter(d.block_batches(2)))
     [block_source] = d._block_sources
     loaders = [leaf.__dict__.get("loader") for leaf in block_source.sources.values()]
     assert all(loader is not None for loader in loaders)  # pools were created
     d.close()
     assert all(loader._executor._shutdown for loader in loaders)
     assert all("loader" not in leaf.__dict__ for leaf in block_source.sources.values())
-
-
-def test_shards_fall_back_to_one_host_without_jax(monkeypatch):
-    import sys
-
-    monkeypatch.setitem(sys.modules, "jax", None)  # import jax raises ImportError
-    assert _dataset(block_reader=True)._resolve_shards() == (0, 1)
-
-
-def test_jax_process_discovery_errors_propagate(monkeypatch):
-    jax = pytest.importorskip("jax")
-
-    def broken() -> int:
-        raise RuntimeError("distributed backend not initialised")
-
-    monkeypatch.setattr(jax, "process_index", broken)
-    with pytest.raises(RuntimeError, match="not initialised"):
-        _dataset(block_reader=True)._resolve_shards()
 
 
 def test_sample_dim_needs_an_in_memory_index():

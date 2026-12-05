@@ -4,23 +4,24 @@
 (default ``"time"``) from one or more **lazy** ``xarray.Dataset``/Zarr stores,
 never materialising the whole store. It is a pipekit-train `TrainingDataset`
 for ERA5-scale data: a window is ``source.isel({dim: slice})`` — random access
-— so the dataset is indexable and rides the Equinox adapter's Grain path,
-inheriting shuffle + checkpoint/resume for free.
+— so the dataset is indexable, and pipekit-train shuffles, batches and resumes
+it like any other indexable dataset.
 
 Two read paths share one class:
 
-- **Per-example** (default): ``__getitem__`` reads + collates one window. The
-  adapter's ``MapDataset → shuffle → repeat → batch`` chain drives it.
-- **Block reader** (``block_reader=True``): coalesced reads + window shuffle +
-  multi-host sharding, reached through the adapter's ``build_batch_iter`` hook
-  so it works through the same ``TrainingLoop``.
+- **Per-example**: ``__getitem__`` reads and collates one window. Pass the
+  dataset itself to ``TrainingLoop``, which batches it.
+- **Block reader**: `XarrayWindowDataset.block_batches` returns an iterable of
+  ``(X, Y)`` batches built from coalesced reads, a window shuffle and an
+  explicit host shard. Pass it to ``TrainingLoop`` as the dataset; it needs
+  pipekit-train 0.4.0 or later, which reads any iterable of batches.
 
 The temporal sampling math is `geopatcher.temporal.stencils`; the read
 machinery (ported from terrax) is `geopatcher._src.xreader`. It moved here
 from ``pipekit_train.xarray_window``, so pipekit does not import geopatcher.
 
 Install the ``[train]`` extra (pipekit-train with its Equinox adapter,
-xarray and zarr)::
+xarray, zarr, and Grain for the block reader)::
 
     from geopatcher.integrations.train import XarrayWindowDataset
 """
@@ -50,7 +51,7 @@ from geopatcher.temporal.stencils import (
 )
 
 
-__all__ = ["XarrayWindowDataset"]
+__all__ = ["BlockBatches", "XarrayWindowDataset"]
 
 
 # Split → (start_tenth, stop_tenth) over a tenths denominator, mirroring
@@ -163,19 +164,10 @@ class XarrayWindowDataset(TrainingDataset):
         store_version: opaque token identifying the store contents for hashing
             (Zarr ``.zmetadata`` token or user-supplied). Required for a stable
             content-recipe hash.
-        block_reader: when ``True``, the dataset advertises ``build_batch_iter``
-            so the adapter drives the cloud-scale block reader (coalesced reads
-            + window shuffle + sharding). Default ``False`` (per-example path).
         buffer_size_in_bytes: shuffle-buffer byte budget for the block reader
-            (ignored unless ``block_reader=True``).
-        buffer_diversity: blocks represented in the shuffle buffer (ignored
-            unless ``block_reader=True``).
-        shard_index: this host's shard for the block reader. When it and
-            ``shard_count`` are both ``None`` and ``block_reader=True``, both
-            are auto-detected from JAX (``process_index`` / ``process_count``)
-            at build time.
-        shard_count: number of shards for the block reader (see
-            ``shard_index``).
+            (`block_batches`).
+        buffer_diversity: blocks represented in the block reader's shuffle
+            buffer.
         split_guard: origins to drop on the interior side of each split
             boundary. ``None`` → auto-derive from the widest stencil span.
         seed: RNG seed, the standard `TrainingDataset` knob.
@@ -194,11 +186,8 @@ class XarrayWindowDataset(TrainingDataset):
         *,
         sample_dim: str = "time",
         store_version: str,
-        block_reader: bool = False,
         buffer_size_in_bytes: float = 1e10,
         buffer_diversity: int = 10,
-        shard_index: int | None = None,
-        shard_count: int | None = None,
         split_guard: int | None = None,
         seed: int = 0,
         split: Split = "train",
@@ -223,8 +212,6 @@ class XarrayWindowDataset(TrainingDataset):
                 f"split_guard must be a non-negative integer or None; got "
                 f"{split_guard!r}."
             )
-        if shard_index is not None or shard_count is not None:
-            _xreader.check_shards(shard_index, shard_count)
         # Prepare each leaf (drop static vars + lead with sample_dim). The
         # resulting data_vars order is the channel order we collate + hash.
         self.source = {
@@ -235,12 +222,9 @@ class XarrayWindowDataset(TrainingDataset):
         self.sample_dim = sample_dim
         self.store_version = store_version
         self.var_order = {name: list(ds.data_vars) for name, ds in self.source.items()}
-        self.block_reader = block_reader
         self.buffer_size_in_bytes = buffer_size_in_bytes
         self.buffer_diversity = buffer_diversity
-        self.shard_index = shard_index
-        self.shard_count = shard_count
-        # Block-reader sources handed out by build_batch_iter; close() shuts
+        # Block-reader sources handed out by block_batches; close() shuts
         # their loader pools down too.
         self._block_sources: list[_xreader._PytreeSource] = []
 
@@ -292,20 +276,6 @@ class XarrayWindowDataset(TrainingDataset):
             _xreader.collate(pair["target"], self.var_order["target"]),
         )
 
-    def _resolve_shards(self) -> tuple[int, int]:
-        if self.shard_index is not None and self.shard_count is not None:
-            return self.shard_index, self.shard_count
-        if self.shard_index is not None or self.shard_count is not None:
-            raise ValueError("set both or neither of shard_index and shard_count")
-        try:  # auto-detect a multi-host JAX setup
-            import jax
-        except ImportError:  # no JAX: a single host reads everything
-            return 0, 1
-        # A JAX that is installed but fails to report its processes is a
-        # broken distributed setup; let it raise rather than have every host
-        # read the full dataset.
-        return jax.process_index(), jax.process_count()
-
     # --- indexable contract → rides the adapter's Grain path ---------------
 
     def __len__(self) -> int:
@@ -318,34 +288,45 @@ class XarrayWindowDataset(TrainingDataset):
         for i in range(len(self)):
             yield self[i]
 
-    # --- cloud-scale path, reachable via the adapter hook ------------------
+    # --- cloud-scale path: an iterable of batches ---------------------------
 
-    def build_batch_iter(self, batch_size: int, seed: int) -> Any:
-        """Adapter hook (see ``adapters/equinox.py`` ``_BatchSource``).
+    def block_batches(
+        self,
+        batch_size: int,
+        seed: int = 0,
+        shard: tuple[int, int] = (0, 1),
+    ) -> BlockBatches:
+        """Batches of windows from the block reader, for one host.
 
-        Returns a checkpointable Grain *iterator* yielding collated, batched
-        ``(X, Y)`` pairs via the block reader, or ``None`` to decline so the
-        adapter falls back to the per-example indexable path. Declines unless
-        ``block_reader=True``.
+        ``batch_size`` is the global batch: each of the P hosts in ``shard``
+        reads ``batch_size // P`` windows per batch, so the P local batches
+        make one global batch of ``batch_size``, as pipekit-train's own reader
+        does. The hosts read disjoint blocks of windows. Reads are coalesced
+        into blocks and the windows shuffled within a buffer of
+        ``buffer_size_in_bytes`` spread over ``buffer_diversity`` blocks.
+
+        Pass the result to ``TrainingLoop`` as its dataset (pipekit-train 0.4.0
+        or later). Each ``iter()`` starts a new pass that repeats without end,
+        and its iterator saves and restores its position (``get_state`` and
+        ``set_state``), so a resumed run continues where it stopped. Needs
+        Grain, which the ``[train]`` extra installs.
+
+        Args:
+            batch_size: The global number of windows per batch.
+            seed: The window-shuffle seed.
+            shard: ``(index, count)``: this host's index and the number of
+                hosts, for example ``(jax.process_index(), jax.process_count())``.
+                The default reads every window on one host.
+
+        Returns:
+            An iterable of collated ``(X, Y)`` batches whose ``content_hash()``
+            is this dataset's.
+
+        Raises:
+            ValueError: If ``shard`` is not a valid ``(index, count)`` pair, or
+                ``batch_size`` is not a positive multiple of its count.
         """
-        if not self.block_reader:
-            return None
-        shard_index, shard_count = self._resolve_shards()
-        iter_ds, block_source = _xreader.training_iterator(
-            self.source,
-            self.stencils,
-            self.sample_origins,
-            sample_dim=self.sample_dim,
-            num_epochs=None,
-            buffer_size_in_bytes=self.buffer_size_in_bytes,
-            buffer_diversity=self.buffer_diversity,
-            shard_index=shard_index,
-            shard_count=shard_count,
-            seed=seed,
-        )
-        self._block_sources.append(block_source)
-        iter_ds = iter_ds.map(self._collate_pair).batch(batch_size, drop_remainder=True)
-        return iter(iter_ds)
+        return BlockBatches(self, batch_size, seed, shard)
 
     # --- split handling -----------------------------------------------------
 
@@ -372,9 +353,9 @@ class XarrayWindowDataset(TrainingDataset):
         Each reader source lazily creates a large `ThreadPoolExecutor` on
         first read; without an explicit close those threads are only
         reclaimed by the garbage collector. This covers the per-example
-        source and every block-reader source `build_batch_iter` handed
-        out. Safe to call repeatedly; the pools are rebuilt on the next
-        read if the dataset is used again.
+        source and every block-reader source that the iterators of
+        `block_batches` opened. Safe to call repeatedly; the pools are
+        rebuilt on the next read if the dataset is used again.
         """
         self._grain_source.close()
         for source in self._block_sources:
@@ -383,8 +364,8 @@ class XarrayWindowDataset(TrainingDataset):
     # --- reproducibility ----------------------------------------------------
 
     def content_hash(self) -> str:
-        # NB: block_reader / buffer / shard params are deliberately NOT hashed —
-        # they change iteration order / sharding, not the logical (x, y) set.
+        # NB: the block reader's buffer parameters are deliberately NOT hashed —
+        # they change the iteration order, not the logical (x, y) set.
         return hash_config(
             "XarrayWindowDataset",
             {
@@ -409,7 +390,65 @@ class XarrayWindowDataset(TrainingDataset):
             "stencils": {k: s.get_config() for k, s in self.stencils.items()},
             "var_order": self.var_order,
             "n_origins": len(self.sample_origins),
-            "block_reader": self.block_reader,
             "seed": self.seed,
             "split": self.split,
         }
+
+
+class BlockBatches:
+    """The block reader's ``(X, Y)`` batches for one host, as an iterable.
+
+    Made by `XarrayWindowDataset.block_batches`; see there for the arguments.
+    Each ``iter()`` opens a new block reader whose pass repeats without end and
+    whose iterator has ``get_state`` and ``set_state``.
+    """
+
+    def __init__(
+        self,
+        dataset: XarrayWindowDataset,
+        batch_size: int,
+        seed: int,
+        shard: tuple[int, int],
+    ) -> None:
+        index, count = _xreader.check_shards(*shard)
+        if (
+            isinstance(batch_size, bool)
+            or not isinstance(batch_size, (int, np.integer))
+            or batch_size <= 0
+            or batch_size % count != 0
+        ):
+            raise ValueError(
+                f"batch_size must be a positive multiple of the shard count "
+                f"{count}, so the global batch stays batch_size; got "
+                f"{batch_size!r}."
+            )
+        self.dataset = dataset
+        self.batch_size = int(batch_size)
+        self.seed = seed
+        self.shard = (index, count)
+        self.local_batch_size = self.batch_size // count
+
+    def __iter__(self) -> Any:
+        dataset = self.dataset
+        index, count = self.shard
+        iter_ds, block_source = _xreader.training_iterator(
+            dataset.source,
+            dataset.stencils,
+            dataset.sample_origins,
+            sample_dim=dataset.sample_dim,
+            num_epochs=None,
+            buffer_size_in_bytes=dataset.buffer_size_in_bytes,
+            buffer_diversity=dataset.buffer_diversity,
+            shard_index=index,
+            shard_count=count,
+            seed=self.seed,
+        )
+        dataset._block_sources.append(block_source)
+        iter_ds = iter_ds.map(dataset._collate_pair).batch(
+            self.local_batch_size, drop_remainder=True
+        )
+        return iter(iter_ds)
+
+    def content_hash(self) -> str:
+        """The dataset's hash: the batches hold the same windows."""
+        return self.dataset.content_hash()

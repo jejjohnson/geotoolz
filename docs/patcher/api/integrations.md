@@ -22,10 +22,12 @@ from geopatcher.integrations.pipekit import GridSampler, ApplyToChips, MergePatc
 
 `XarrayWindowDataset`: a pipekit-train `TrainingDataset` that samples
 `(input, target)` windows along a dimension from lazy xarray / Zarr stores,
-using the temporal stencils in `geopatcher.temporal.stencils`. It rides the
-Equinox adapter's Grain path (shuffle, checkpoint and resume), and with
-`block_reader=True` reads coalesced blocks with window shuffling and
-multi-host sharding. It moved here from `pipekit_train.xarray_window`, so
+using the temporal stencils in `geopatcher.temporal.stencils`. pipekit-train
+shuffles, batches and resumes it like any indexable dataset. Its
+`block_batches(batch_size, seed, shard)` reads coalesced blocks with a window
+shuffle and an explicit host shard, and returns an iterable of batches that
+`TrainingLoop` takes as its dataset (pipekit-train 0.4.0 or later); `batch_size`
+is the global batch, so each of P hosts reads `batch_size // P` windows. It moved here from `pipekit_train.xarray_window`, so
 pipekit does not depend on geopatcher.
 
 ```python

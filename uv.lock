@@ -2271,6 +2271,7 @@ streaming = [
     { name = "zarr" },
 ]
 train = [
+    { name = "grain" },
     { name = "pipekit-train", extra = ["equinox"] },
     { name = "xarray" },
     { name = "zarr" },
@@ -2322,6 +2323,7 @@ requires-dist = [
     { name = "geotoolz-array", extras = ["jax"], marker = "extra == 'patch-full'", editable = "packages/geotoolz-array" },
     { name = "geotoolz-cloud", extras = ["cog"], marker = "extra == 'cog'", editable = "packages/geotoolz-cloud" },
     { name = "geotoolz-cloud", extras = ["cog"], marker = "extra == 'patch-full'", editable = "packages/geotoolz-cloud" },
+    { name = "grain", marker = "extra == 'train'", specifier = ">=0.2" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "pipekit-array", git = "https://github.com/jejjohnson/pipekit?subdirectory=packages%2Fpipekit-array&tag=pipekit-evaluate-v0.4.1" },
     { name = "pipekit-ops", marker = "extra == 'pipekit'", git = "https://github.com/jejjohnson/pipekit?subdirectory=packages%2Fpipekit-ops&tag=pipekit-evaluate-v0.4.1" },

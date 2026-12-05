@@ -729,6 +729,7 @@ current).
 
 | Name | Kind | What it does |
 |---|---|---|
+| `BlockBatches` | class | The block reader's ``(X, Y)`` batches for one host, as an iterable. |
 | `XarrayWindowDataset` | class | Lazy, indexable ``(input, target)`` windows sampled from a Zarr store. |
 
 ### `geopatcher.matched`

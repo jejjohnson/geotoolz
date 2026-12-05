@@ -441,7 +441,7 @@ def training_iterator(
 
     Yields ``{name: xarray.Dataset}`` examples in randomly shuffled order. The
     caller is responsible for collation + batching (e.g. via
-    ``XarrayWindowDataset.build_batch_iter``) and for calling
+    ``XarrayWindowDataset.block_batches``) and for calling
     ``close()`` on the returned block source to release its loader pools.
     An empty ``sample_origins`` gives an empty iterator.
 
