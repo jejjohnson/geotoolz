@@ -347,7 +347,7 @@ class XarrayWindowDataset(TrainingDataset):
         clone._block_sources = []
         return clone
 
-    def close(self) -> None:
+    def close(self, ok: bool = True) -> None:
         """Release the loader thread pools held by this dataset's sources.
 
         Each reader source lazily creates a large `ThreadPoolExecutor` on
@@ -356,7 +356,12 @@ class XarrayWindowDataset(TrainingDataset):
         source and every block-reader source that the iterators of
         `block_batches` opened. Safe to call repeatedly; the pools are
         rebuilt on the next read if the dataset is used again.
+
+        Args:
+            ok: Passed by `pipekit_ops.opened` at the end of a run; the
+                pools are released either way.
         """
+        del ok
         self._grain_source.close()
         for source in self._block_sources:
             source.close()
