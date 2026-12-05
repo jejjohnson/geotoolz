@@ -32,7 +32,6 @@ from geoops._src.labels import (
     remove_small_holes,
     skeleton_length,
 )
-from geoops.plume._src.array import plume_length
 
 
 _SK_CONNECTIVITY = {4: 1, 8: 2}
@@ -310,20 +309,6 @@ def test_skeleton_length_step_pair_and_transform_agree() -> None:
     assert by_transform == pytest.approx(by_pair)
 
 
-def test_measure_and_plume_share_skeleton_length() -> None:
-    """``SkeletonLength`` and ``plume_length("skeleton")`` are one function."""
-    mask = np.zeros((12, 12), dtype=bool)
-    mask[2:10, 3] = True
-    mask[9, 3:10] = True
-    transform = rasterio.Affine(10.0, 0.0, 0.0, 0.0, -10.0, 120.0)
-    gt = toy_geoarray(mask, transform=transform, fill_value=None)
-
-    pixels = gz.measure.SkeletonLength()(gt)
-    crs_units = gz.measure.SkeletonLength(scale_to_crs=True)(gt)
-
-    assert pixels == pytest.approx(skeleton_length(mask))
-    assert crs_units == pytest.approx(10.0 * pixels)
-    assert plume_length(mask, transform, method="skeleton") == pytest.approx(crs_units)
 
 
 def test_skeleton_length_scale_to_crs_requires_geotensor() -> None:
@@ -334,10 +319,6 @@ def test_skeleton_length_scale_to_crs_requires_geotensor() -> None:
 # --- region properties ----------------------------------------------------------
 
 
-def test_plume_footprint_uses_default_regionprops() -> None:
-    assert gz.plume.PlumeFootprint().properties == DEFAULT_REGIONPROPS
-    assert gz.measure.RegionProps().properties == DEFAULT_REGIONPROPS
-    assert gz.measure.DEFAULT_REGIONPROPS is DEFAULT_REGIONPROPS
 
 
 def test_region_props_default_is_pixel_units_and_scale_to_crs_converts() -> None:
@@ -394,17 +375,6 @@ def _legacy_footprint_geometry(labels: np.ndarray, label_id: int, transform) -> 
     )
 
 
-def test_plume_footprint_polygons_match_legacy_rasterio_shapes() -> None:
-    transform = rasterio.Affine(10.0, 0.0, 500000.0, 0.0, -10.0, 4000000.0)
-    for mask in _random_masks(4):
-        gt = toy_geoarray(mask, transform=transform, fill_value=None)
-        gdf = gz.plume.PlumeFootprint(min_area_m2=0.0, simplify_tolerance=None)(gt)
-        labels = label_components(mask)
-        assert len(gdf) == labels.max()
-        for _, row in gdf.iterrows():
-            legacy = _legacy_footprint_geometry(labels, row["label_id"], transform)
-            assert row.geometry.equals(legacy)
-            assert row["area_m2"] == pytest.approx(legacy.area)
 
 
 # --- nodata ----------------------------------------------------------------------

@@ -3,8 +3,7 @@
 * :func:`fill_invalid` -- median-fill nodata before a skimage segmenter.
 * :func:`otsu_threshold` / :func:`resolve_threshold` /
   :func:`threshold_mask` -- global thresholding (absolute, Otsu (1979) or
-  percentile), the simplest binary segmentation of a score map; also
-  used by :class:`geoops.plume.PlumeMask`.
+  percentile), the simplest binary segmentation of a score map.
 * :func:`merge_nearby_instances` / :func:`mask_nms` -- instance
   post-processing after Pérez Carrasco et al. (2026).
 

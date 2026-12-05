@@ -166,6 +166,7 @@ def _public_modules() -> list[Any]:
         importlib.import_module(info.name)
         for info in pkgutil.walk_packages(geoops.__path__, "geoops.")
         if not any(part.startswith("_") for part in info.name.split("."))
+        and info.name not in geoops._MOVED_MODULES
     ]
 
 

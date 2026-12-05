@@ -1,7 +1,6 @@
 """Tier-A primitives for :mod:`geoops.measure` -- no ``GeoArray`` here.
 
-The label / region / skeleton maths is shared with :mod:`geoops.plume`
-and :mod:`geoops.mask`, so it lives in :mod:`geoops._src.labels` and
+The label / region / skeleton maths is shared with :mod:`geoops.mask`, so it lives in :mod:`geoops._src.labels` and
 is re-exported here as the measure family's primitive surface. This
 module adds the unit conversion used by
 :class:`~geoops.measure.RegionProps` (``scale_to_crs=True``), which

@@ -20,7 +20,6 @@ from geoops._src.samples import (
     sample_layout,
     samples_to_cube,
 )
-from geoops.matched_filter._src.array import _cube_samples
 from geoops.restore._src.array import fit_pca, inverse_pca
 
 
@@ -158,15 +157,6 @@ def test_samples_to_cube_rejects_wrong_row_count() -> None:
 # --- callers ----------------------------------------------------------------
 
 
-@pytest.mark.parametrize("axis", [-3, 0, -1])
-def test_matched_filter_flattening_matches_legacy(axis: int) -> None:
-    cube = _cube(4, 5, 6)
-    samples, spatial = _cube_samples(cube, axis)
-    expected, expected_spatial = _legacy(cube.astype(float), axis)
-    np.testing.assert_array_equal(samples, expected)
-    assert spatial == expected_spatial
-    with pytest.raises(ValueError, match="at least two dimensions"):
-        _cube_samples(np.ones(3), -1)
 
 
 @pytest.mark.parametrize(("shape", "axis"), [((4, 5, 6), -3), ((2, 4, 5, 6), 1)])

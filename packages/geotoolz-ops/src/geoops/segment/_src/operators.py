@@ -557,9 +557,6 @@ class Threshold(Operator):
     ``GeoArray`` or a plain ``np.ndarray`` and returns a boolean mask of
     the input's shape in the same carrier kind.
 
-    :class:`geoops.plume.PlumeMask` is this thresholding followed by a
-    minimum-component-size filter.
-
     Args:
         threshold: ``float`` (absolute), ``"otsu"``, or
             ``"percentile:<p>"`` with ``p`` in ``[0, 100]``.
