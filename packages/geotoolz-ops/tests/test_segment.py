@@ -660,16 +660,3 @@ def test_threshold_round_trips_and_is_top_level() -> None:
     assert gz.Threshold is gz.segment.Threshold
     rebuilt = Operator.from_state(json.loads(json.dumps(op.state)))
     assert rebuilt.get_config() == op.get_config()
-
-
-def test_plume_mask_is_threshold_plus_area_filter() -> None:
-    """``PlumeMask`` shares the segment thresholding primitives."""
-    # One home per public name: plume uses, but does not re-export, them.
-    assert not hasattr(gz.plume, "otsu_threshold")
-    assert not hasattr(gz.plume, "resolve_threshold")
-    rng = np.random.default_rng(0)
-    values = rng.normal(size=(1, 16, 16))
-    for threshold in ("otsu", "percentile:90", 0.5):
-        plume = gz.plume.PlumeMask(threshold=threshold, min_area_px=0)(values)
-        seg = gz.segment.Threshold(threshold=threshold)(values)
-        np.testing.assert_array_equal(np.asarray(plume)[None], np.asarray(seg))

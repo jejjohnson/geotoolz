@@ -24,12 +24,10 @@ geoops and xrops are organised in families. A family name used by both means the
 | `inference` |  | — | Inference operators — wrap trained models as Layer-1 Operators |
 | `interpolate` |  | — | Value resampling — gap-fill, regrid, coarsen, refine, bin, resample, smooth |
 | `io` |  | Reader and writer operators for geospatial rasters | — |
-| `matched_filter` |  | Composable pure-NumPy matched-filter operators | — |
 | `measure` |  | Measurement operators for labels, regions, contours, and transects | — |
 | `metrics` |  | — | Evaluation metrics, grouped by scientific diagnostic family |
 | `normalize` |  | Normalization operators for remote-sensing GeoArrays | — |
 | `ocn` |  | — | Oceanography physics operators |
-| `plume` |  | Trace-gas plume detection, footprints, and emission estimators | — |
 | `qa` |  | QA bit decoding, SCL classes, and sensor mask presets | — |
 | `radiometry` |  | Sensor-agnostic radiometric transforms | — |
 | `restore` |  | Restoration primitives and Operators for imperfect remote-sensing data | — |

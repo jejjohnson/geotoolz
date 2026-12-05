@@ -30,6 +30,18 @@ _DOTTED = re.compile(r"(?<![\w./\-])(geoops|gz)((?:\.[A-Za-z_]\w*)+)")
 ALLOWED_UNRESOLVED: dict[tuple[str, str], str] = {
     # Explains that augment.Compose is deliberately *not* top-level.
     ("docs/operators/api/augment.md", "gz.Compose"): "negative example",
+    # The removed families (#482): their pages and stubs name the old paths.
+    ("docs/operators/api/matched_filter.md", "geoops.matched_filter"): "removed",
+    ("docs/operators/api/plume.md", "geoops.plume"): "removed",
+    ("packages/geotoolz-ops/src/geoops/plume.py", "geoops.plume"): "removed",
+    (
+        "packages/geotoolz-ops/src/geoops/matched_filter.py",
+        "geoops.matched_filter",
+    ): "removed",
+    ("packages/geotoolz-ops/src/geoops/__init__.py", "geoops.plume"): "removed",
+    ("packages/geotoolz-ops/src/geoops/__init__.py", "geoops.matched_filter"): (
+        "removed"
+    ),
 }
 
 
@@ -57,6 +69,11 @@ class _OptionalDependencyMissing(Exception):
 
 
 def _import(name: str) -> ModuleType | None:
+    import geoops
+
+    # a removed family's stub raises on import (#482)
+    if name in geoops._MOVED_MODULES:
+        return None
     try:
         return importlib.import_module(name)
     except ModuleNotFoundError as exc:
@@ -73,9 +90,11 @@ def _resolves(dotted: str) -> bool:
         if obj is None:
             continue
         for attr in parts[split:]:
-            if not hasattr(obj, attr):
+            # a moved name raises ImportError, not AttributeError (#482)
+            try:
+                obj = getattr(obj, attr)
+            except (AttributeError, ImportError):
                 return False
-            obj = getattr(obj, attr)
         return True
     return False
 

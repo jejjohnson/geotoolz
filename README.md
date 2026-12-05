@@ -172,6 +172,7 @@ import geopatcher as gp
 import geoops as gz
 from geoproducts import carbonmapper as cm
 from geoops.patch_ops import ApplyToChips, GridSampler, MergePatches
+from radtrax.geo import SBMP                            # pip install "radtrax[geo]"
 
 bbox_lonlat: tuple[float, float, float, float] = (-104.2, 31.9, -103.9, 32.2)  # Delaware Basin
 utm: str = "EPSG:32613"                                                         # UTM 13N, metres
@@ -214,7 +215,7 @@ patcher: gp.SpatialPatcher = gp.SpatialPatcher(
 )
 enhancement: gz.Sequential = (
     gz.DNToReflectance(scale=1e-4)                       # (2, h, w) uint16 → float64 reflectance
-    | gz.SBMP(swir1=0, swir2=1)                          # (2, h, w) → (h, w) CH4 enhancement score
+    | SBMP(swir1=0, swir2=1)                             # (2, h, w) → (h, w) CH4 enhancement score
 )
 field: gp.RasterField = gp.RasterField(scene)
 screen: gz.Sequential = gz.Sequential([
@@ -231,7 +232,7 @@ pair: tuple[np.ndarray, np.ndarray] = (np.asarray(score), np.asarray(labels))  #
 ```
 
 Swap any one stage without touching the others: a DuckDB catalog for
-10⁶+ scenes, a `MatchedFilter` instead of `SBMP`, `streaming=True` on
+10⁶+ scenes, radtrax's `MatchedFilter` instead of `SBMP`, `streaming=True` on
 `spatial.aggregation.OverlapAdd` for continent-scale outputs, or `cm.list_plumes`
 instead of sources for event-level labels.
 

@@ -44,11 +44,11 @@ import without it and raise an `ImportError` naming the extra when called.
 | Extra | Pulls in | Needed for |
 |---|---|---|
 | `raster` | `rasterio` | `io` file reads and writes, `geom` windows and resampling, `patch_ops` windows |
-| `vector` | `geopandas`, `shapely` | vector outputs and inputs: `feature` detections, `mask` polygons, `measure` contours, `plume` geometry |
+| `vector` | `geopandas`, `shapely` | vector outputs and inputs: `feature` detections, `mask` polygons, `measure` contours |
 | `morph` | `scikit-image` | `segment`, `feature`, `measure`, connected components and skeletons, `geom` registration, the resampling behind `geom.Resize` / `Resample` |
 | `sensors` | `georeader` (which brings `rasterio`, `geopandas`, `shapely`) | the engine behind `geom.Reproject` / `ReprojectLike` / `Mosaic` / `Vectorize` / `Resize` / `Resample` (which also need `morph`), `viz.AnnotatePolygons`, `io.LoadFromEE`, `io` reads, `mask` rasterising, `radiometry` solar geometry |
 | `viz` | `matplotlib` | `viz.ApplyColormap` (named matplotlib colormaps) |
-| `learn` | `scikit-learn`, `joblib` | `learn.SklearnOp` / `Pixelwise*` imputer NaN strategies and `save_state` / `load_state` / `state_path=`; `plume` DBSCAN clump counting |
+| `learn` | `scikit-learn`, `joblib` | `learn.SklearnOp` / `Pixelwise*` imputer NaN strategies and `save_state` / `load_state` / `state_path=` |
 | `zarr` | `zarr>=3` | `io.WriteZarr` |
 | `cloud` | geotoolz-cloud | `io.WriteCOG` (validated COGs, local or to a bucket) |
 | `hdf5` | geotoolz-cloud with `h5py` | `io.ReadHDF` on HDF5, local or remote |
@@ -141,8 +141,6 @@ numpy primitives (`gz.indices.ndvi`).
 | `segment` | thresholds, superpixels, watershed and other skimage segmentations | [Segment](https://jejjohnson.github.io/geotoolz/reference/operators/api/segment/) |
 | `measure` | connected components, region properties, contours | [Measure](https://jejjohnson.github.io/geotoolz/reference/operators/api/measure/) |
 | `feature` | edges, blobs, corners, Hough transforms, local features | [Feature](https://jejjohnson.github.io/geotoolz/reference/operators/api/feature/) |
-| `plume` | methane and CO₂ plume retrieval, masks, footprints, mass and flux | [Plume](https://jejjohnson.github.io/geotoolz/reference/operators/api/plume/) |
-| `matched_filter` | hyperspectral matched filters and background statistics | [Matched filter](https://jejjohnson.github.io/geotoolz/reference/operators/api/matched_filter/) |
 | `augment` | augmentations that respect georeferencing and physical bands | [Augment](https://jejjohnson.github.io/geotoolz/reference/operators/api/augment/) |
 | `normalize` | per-band scalers, non-linear scaling, histogram stretch and matching | [Normalize](https://jejjohnson.github.io/geotoolz/reference/operators/api/normalize/) · [how-to](normalization.md) |
 | `learn` | scikit-learn estimators as pixel-wise operators | [Learn](https://jejjohnson.github.io/geotoolz/reference/operators/api/learn/) |

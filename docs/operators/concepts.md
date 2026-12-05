@@ -115,8 +115,8 @@ configuration, which is what lets a `Graph` wire carriers in.
 
 | Kind | Call | In a `Graph` |
 |---|---|---|
-| Two carriers | `IMEEstimate(wind_speed=3.5)(kg_m2, plume_mask)` | `IMEEstimate(wind_speed=3.5)(Input("enh"), Input("mask"))` |
-| Optional second carrier | `SBMP()(scene, reference_scene)` or `SBMP()(scene)` | `SBMP()(Input("scene"), Input("ref"))` |
+| Two carriers | `ApplyMask()(scene, cloud_mask)` | `ApplyMask()(Input("scene"), Input("mask"))` |
+| Optional second carrier | `SLIC()(scene, valid_mask)` or `SLIC()(scene)` | `SLIC()(Input("scene"), Input("mask"))` |
 | N-ary reducer | `CombineMasks()(m1, m2)` or `CombineMasks()([m1, m2])` | `CombineMasks()(Input("a"), Input("b"))` |
 
 - **Primary carrier first.** The output is wrapped like the first
@@ -158,8 +158,7 @@ family.
 - geotoolz writes only `band_names`; the other two keys are read for
   rasterio and other producers.
 - A string on a plain `ndarray` raises `TypeError`. A name missing from a
-  GeoArray raises `ValueError`. The one exception is `plume.SBMP`, which
-  maps its `"B11"` / `"B12"` defaults onto a plain 12-band L2A array.
+  GeoArray raises `ValueError`.
 
 ## Mask polarity
 
@@ -181,7 +180,7 @@ Producers (`qa`, `mask`, `restore.OutlierMask`) and consumers
 ## Fitted operators
 
 Some operators learn state from data: the `normalize` scalers,
-`matched_filter.MatchedFilter`, `restore.MNF` and `learn.SklearnOp`.
+`restore.MNF` and `learn.SklearnOp`.
 They share one contract (decision record #143) and satisfy
 `pipekit_ops.protocols.FittableTransformer`.
 
@@ -215,8 +214,7 @@ denoised: np.ndarray = mnf.inverse(mnf(scene))                # (4, 32, 32) → 
   inference](normalization.md) shows the full round trip.
 - **Learning on call.** `fit_on_call=True` (scalers), an unfitted `MNF`
   and `SklearnOp(fit_mode="fit_on_call")` fit on the first call and reuse
-  that state. `MatchedFilter(fit_on_call=True)` is the per-scene exception
-  and stores nothing.
+  that state.
 - **Thread safety.** `transform` is read-only, so a fitted operator can be
   shared across `pipekit_ops.ThreadMap` workers. A first-call fit runs once
   under a lock, but which item it sees depends on timing. Call `fit(x)`

@@ -94,7 +94,7 @@ def test_importing_geoops_loads_no_heavy_extra_even_when_installed() -> None:
     result = _run(
         f"""
 import sys
-import geoops, geoops.io, geoops.geom, geoops.mask, geoops.feature, geoops.plume
+import geoops, geoops.io, geoops.geom, geoops.mask, geoops.feature
 loaded = sorted(set({heavy!r}) & {{m.split(".")[0] for m in sys.modules}})
 print(loaded)
 """

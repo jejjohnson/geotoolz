@@ -64,9 +64,11 @@ jobs:
               assert importlib.util.find_spec(module) is None, f"{module} installed"
 
           # Every module imports on a base install (patch_ops is the
-          # documented exception: it is itself the [patch] extra's entry point).
+          # documented exception: it is itself the [patch] extra's entry point;
+          # the stubs of the removed families raise by design, #482).
+          skip = {"geoops.patch_ops", *gz._MOVED_MODULES}
           for info in pkgutil.walk_packages(gz.__path__, "geoops."):
-              if info.name != "geoops.patch_ops":
+              if info.name not in skip:
                   importlib.import_module(info.name)
 
           values = np.arange(32, dtype="float32").reshape(2, 4, 4) + 1.0

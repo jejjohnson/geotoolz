@@ -10,7 +10,7 @@ returns JAX; `pipekit_ops.guard` reports the copies, and under
 `jax.jit` for same-shape inputs on different grids (the contract test
 checks both).
 
-57 of 279 operators run on JAX today.
+56 of 251 operators run on JAX today.
 
 | Family | Operator | Backends |
 |---|---|---|
@@ -161,23 +161,6 @@ checks both).
 | `mask` | `RemoveSmallHoles` | numpy |
 | `mask` | `RemoveSmallObjects` | numpy |
 | `mask` | `SlopeMask` | numpy |
-| `matched_filter` | `AdaptiveWindowBackground` | numpy |
-| `matched_filter` | `ApplyAdaptiveMF` | numpy |
-| `matched_filter` | `ApplyClusterMF` | numpy |
-| `matched_filter` | `ColumnEnhancement` | numpy |
-| `matched_filter` | `DetectionThreshold` | numpy |
-| `matched_filter` | `EstimateCovEmpirical` | numpy |
-| `matched_filter` | `EstimateCovLowRank` | numpy |
-| `matched_filter` | `EstimateCovShrunk` | numpy |
-| `matched_filter` | `EstimateMean` | numpy |
-| `matched_filter` | `GMMClusterBackground` | numpy |
-| `matched_filter` | `LinearTargetFromObs` | numpy |
-| `matched_filter` | `MatchedFilter` | numpy |
-| `matched_filter` | `MatchedFilterPixel` | numpy |
-| `matched_filter` | `MatchedFilterSNR` | numpy |
-| `matched_filter` | `NonlinearTargetFromObs` | numpy |
-| `matched_filter` | `StreamingBackground` | numpy |
-| `matched_filter` | `ValidateMFInputs` | numpy, jax |
 | `measure` | `FindContours` | numpy |
 | `measure` | `LabelConnectedComponents` | numpy |
 | `measure` | `ProfileLine` | numpy |
@@ -197,17 +180,6 @@ checks both).
 | `normalize` | `RobustScaler` | numpy, jax, dask |
 | `normalize` | `StandardScaler` | numpy, jax, dask |
 | `normalize` | `ZeroOne` | numpy, jax, dask |
-| `plume` | `ColumnToMass` | numpy |
-| `plume` | `CrossSectionalFlux` | numpy |
-| `plume` | `IMEEstimate` | numpy |
-| `plume` | `PlumeColumnStats` | numpy |
-| `plume` | `PlumeContours` | numpy |
-| `plume` | `PlumeFootprint` | numpy |
-| `plume` | `PlumeMask` | numpy |
-| `plume` | `PlumeQNDFeatures` | numpy |
-| `plume` | `PlumeShapeFilter` | numpy |
-| `plume` | `SBMP` | numpy |
-| `plume` | `WindAdvectionCone` | numpy |
 | `qa` | `CloudSEN12` | numpy |
 | `qa` | `DecodeBitmask` | numpy |
 | `qa` | `EMITBandMask` | numpy |
