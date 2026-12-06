@@ -25,9 +25,6 @@ from geoops._src.optional import optional_module
 from geoops.geom._src.array import resolve_scheme
 
 
-_OUTSIDE = ("nan", "fill", "clip", "extrapolate")
-
-
 __all__ = ["coordinate_plan", "target_coordinates", "warp"]
 
 
@@ -146,7 +143,8 @@ def coordinate_plan(
 
     Args:
         source_shape: The source grid's ``(H, W)``.
-        row: The fractional row of each point, ``(N,)``.
+        row: The fractional row of each point, ``(N,)``; integers are taken as
+            floats.
         col: The fractional column of each point, ``(N,)``.
         scheme: A ``resampling`` name of `Reproject(engine="interp")`
             (``"nearest"``, ``"linear"`` / ``"bilinear"``, ``"cubic"`` /
@@ -154,14 +152,20 @@ def coordinate_plan(
         boundary: How taps past the edge read (functax's ``boundary``);
             ``None`` takes the scheme's (``"edge"``, and ``"mirror"`` for the
             B-spline, whose prefilter needs it).
-        outside: functax's ``outside`` policy for points off the grid.
+        outside: functax's ``outside`` policy for points off the grid
+            (``functax.interp.Policies``): ``"nan"`` (invalid, NaN forward and
+            nothing in the adjoint), ``"clamp"`` (read at the nearest point of
+            the grid), ``"extrapolate"`` (the scheme's taps past the edge) or
+            ``"raise"`` (an error when the plan is built). functax checks it.
 
     Returns:
         A ``functax.interp.Plan`` with ``N`` targets on the flat source.
 
     Raises:
-        ValueError: The shapes or ``outside`` are wrong, or the scheme name is
-            unknown.
+        ValueError: The shapes are wrong or the scheme name is unknown; for a
+            bad ``outside``, functax's ``PolicyError``, and under
+            ``outside="raise"`` its ``OutsideDomainError`` for a point off the
+            grid (both ``ValueError``).
         ImportError: functax's plans are missing (the ``[interp]`` extra).
 
     Example:
@@ -179,10 +183,6 @@ def coordinate_plan(
         raise ValueError(
             f"coordinate_plan: source_shape is (H, W), got {tuple(source_shape)!r}"
         )
-    if outside not in _OUTSIDE:
-        raise ValueError(
-            f"coordinate_plan: outside is one of {_OUTSIDE}, got {outside!r}"
-        )
     if isinstance(scheme, str):
         scheme, default_boundary = resolve_scheme(scheme)
     else:
@@ -195,6 +195,12 @@ def coordinate_plan(
     )
     rows = jnp.asarray(row)
     cols = jnp.asarray(col)
+    # functax's geometry takes float positions only: integer pixels become float
+    real = jnp.result_type(float)
+    if not jnp.issubdtype(rows.dtype, jnp.floating):
+        rows = rows.astype(real)
+    if not jnp.issubdtype(cols.dtype, jnp.floating):
+        cols = cols.astype(real)
     if rows.ndim != 1 or rows.shape != cols.shape:
         raise ValueError(
             "coordinate_plan: row and col are two (N,) arrays, got shapes "
