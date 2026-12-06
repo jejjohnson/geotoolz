@@ -78,6 +78,7 @@ from geoops.geom._src.stencils import (
     difference_offsets,
     nonuniform_coeffs,
 )
+from geoops.geom._src.warp import coordinate_plan
 
 
 __all__ = [
@@ -128,6 +129,7 @@ __all__ = [
     "adaptive_laplacian_1d",
     "adaptive_laplacian_2d",
     "adaptive_laplacian_3d",
+    "coordinate_plan",
     "curl_2d",
     "curl_3d",
     "difference",
