@@ -11,7 +11,7 @@ multi-source matchups live in the `geom.coregister` subnamespace
 - **Vector ↔ raster:** `Rasterize`, `RasterizeLike`, `Vectorize`
 - **Swath / sensor geometry:** `Georeference` (GLT), `SegmentStitch`, `BowtieCorrection`,
   `AntimeridianSplit`, `GeostationaryParallaxCorrect`
-- **Sampling at points:** `interp_at` (function, under `jit` / `grad`), `InterpAt` (operator): H(x), a grid read at `GeoPoints`
+- **Sampling at points:** `interp_at` (function, under `jit` / `grad`), `InterpAt` (operator): H(x), a grid read at `GeoPoints`; `coordinate_plan`: H at fractional (row, col) the caller gives, with its adjoint
 - **Registration:** `PhaseAlign` (phase cross-correlation), `OpticalFlowILK`, `OpticalFlowTVL1`
 - **Diagnostic calculus:** `Gradient1D` / `2D` / `3D`, `Divergence1D` / `2D` / `3D`, `Curl2D` / `3D`, `Laplacian1D` / `2D` / `3D` (operators); `gradient_1d`, `divergence_2d`, `curl_3d`, … and their `adaptive_*` twins (arrays); `difference`, `adaptive_difference`, `difference_offsets`, `difference_coeffs`, `nonuniform_coeffs` (stencils)
 
@@ -81,6 +81,26 @@ points as its second input. It moved here from geoarray (GA-B6), which
 keeps `geoarray.to_pixel` for the coordinate maths.
 `InterpAt.plan(grid, points)` returns that plan, H, built once per grid and points: `plan.adjoint(r)` and `plan.operator().transpose()` send point residuals back onto the grid as Hᵀ r.
 The stencil is a functax plan (`functax.interp.Linear` or `Nearest` on the grid's `AffineGrid`, with `extent="cells"` and `boundary="edge"`), so H has a tested adjoint, and both need the `[interp]` extra; a NumPy grid is read on JAX in 64-bit mode and comes back as NumPy.
+
+## Geocoding with given coordinates
+
+`coordinate_plan(source_shape, row, col)` builds the same kind of functax plan from fractional (row, col) positions on a source grid that the caller computes, for example the radar line and column of every DEM cell in SAR geocoding.
+Pixel (i, j) has its centre at (i, j), so an integer position reads that pixel exactly, and a position is on the grid when it lies in [−½, H − ½] × [−½, W − ½].
+`plan(y)` is H y on the flattened image, `(..., H·W) → (..., N)`, and `plan.adjoint(z)` is Hᵀ z, `(..., N) → (..., H·W)`: it spreads each point's value into the pixels it reads with the same weights, which is how terrain flattening sums the DEM facets' areas into radar pixels.
+A point off the grid reads NaN forward and adds nothing to the adjoint.
+`Reproject(engine="interp")` builds its plan with this function, from the target pixel centres mapped through the source transform.
+
+```python
+import numpy as np
+
+import geoops as gz
+
+image = np.arange(6.0).reshape(2, 3)                          # (2, 3) float64
+row, col = np.array([0.0, 0.5]), np.array([1.0, 1.5])          # (2,) fractional pixels
+plan = gz.geom.coordinate_plan(image.shape, row, col, scheme="linear")
+values = plan(image.ravel())                                   # (2,) [1.0, 3.0]
+spread = plan.adjoint(np.ones(2)).reshape(image.shape)         # (2, 3) Hᵀ 1
+```
 
 ::: geoops.geom
 
