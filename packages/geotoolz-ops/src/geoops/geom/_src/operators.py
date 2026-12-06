@@ -31,6 +31,7 @@ import geoarray
 import numpy as np
 from affine import Affine
 from geoarray import DIMS, FrozenAttrs, GeoArray, GeoPoints, GridMismatchError
+from geoarray.coords import Vertical
 from geophysix.earth import SPHERE, WGS84, geodetic_to_ecef, sphere
 from pipekit_array import array_namespace
 from pipekit_ops import Operator, backend_of, get_adapter, is_traced
@@ -63,6 +64,7 @@ from geoops._src.shape import BAND_AXIS, over_frames, require_ndim, single_band
 from geoops._src.valid import (
     carried_fill,
     invalid_pixel_mask,
+    invalid_values,
     mask_invalid_to_nan,
     valid_pixels,
     wrap_filled,
@@ -83,6 +85,7 @@ from geoops.geom._src.array import (
     target_slices,
     valid_pixel_mask,
 )
+from geoops.geom._src.datum import ELLIPSOID_DATUM, GEOID_CRS, geoid_undulation
 from geoops.geom._src.sampling import (
     check_args,
     interp_with_plan,
@@ -4134,3 +4137,105 @@ class InterpAt(Operator):
         return interp_with_plan(
             grid, points, self.method, frame=frame, along=self.along, plan=plan
         )
+
+
+class ToEllipsoidal(Operator):
+    """Orthometric heights to heights above the WGS84 ellipsoid: h = H + N_g.
+
+    A DEM such as the Copernicus DEM gives heights H above a geoid (EGM2008,
+    EPSG:3855); SAR and other sensor geometry needs heights h above the
+    WGS84 ellipsoid. The geoid undulation N_g(λ, φ), tens of metres, is read
+    at every pixel centre from PROJ's geoid grid through pyproj and added to
+    every band and frame.
+
+    The carrier says which geoid its heights are above: ``attrs["vertical"]``
+    is a `geoarray.coords.Vertical` with ``kind="height"``, metres,
+    ``positive="up"`` and a ``datum`` (``"EGM2008"`` or ``"EGM96"``). A DEM
+    with no datum is refused rather than guessed. The output is on the same
+    grid with the same other attrs and coordinates, and its ``vertical`` has
+    ``datum="WGS84"``; a DEM already labelled ``"WGS84"`` is returned as it
+    is. Nodata pixels keep the fill.
+
+    PROJ must have the geoid grid (EGM2008: ``us_nga_egm08_25.tif``):
+    install it with ``projsync``, put it in a PROJ data directory, or turn on
+    PROJ's network access (``PROJ_NETWORK=ON``). Without it PROJ would return
+    the heights unchanged, so the operator raises instead.
+
+    Args:
+        geoid: The geoid the heights are above (``"EGM2008"``, ``"EGM96"``,
+            any case). ``None`` takes it from the carrier's datum; otherwise
+            it must agree with it.
+
+    Raises:
+        TypeError: The input is not a `GeoArray`.
+        ValueError: The carrier has no vertical datum, describes something
+            other than heights in metres positive up, disagrees with
+            ``geoid``, or names a geoid without a grid here; a pixel falls
+            outside the geoid grid.
+        RuntimeError: PROJ does not have the geoid grid.
+
+    Example:
+        >>> from geoarray.coords import Vertical
+        >>> import geoops as gz
+        >>> # a Copernicus DEM tile, heights above EGM2008 (EPSG:3855)
+        >>> egm = Vertical(kind="height", units="m", positive="up", datum="EGM2008")
+        >>> dem = dem.with_attrs(vertical=egm)  # doctest: +SKIP
+        >>> h = gz.geom.ToEllipsoidal()(dem)  # doctest: +SKIP
+        >>> h.attrs["vertical"].datum  # doctest: +SKIP
+        'WGS84'
+    """
+
+    backends: ClassVar[tuple[str, ...]] = ("numpy",)
+    coupling: ClassVar[Coupling] = Coupling()
+
+    def __init__(self, *, geoid: str | None = None) -> None:
+        self.geoid = geoid
+
+    def _apply(self, gt: GeoArray) -> GeoArray:
+        gt = require_geoarray(gt, "ToEllipsoidal")
+        vertical = gt.attrs.get("vertical")
+        if not isinstance(vertical, Vertical) or vertical.datum is None:
+            raise ValueError(
+                "ToEllipsoidal: the carrier has no vertical datum; set "
+                "attrs['vertical'] to a geoarray.coords.Vertical(kind='height', "
+                "units='m', positive='up', datum='EGM2008') naming the geoid its "
+                "heights are above"
+            )
+        if (vertical.kind, vertical.units, vertical.positive) != ("height", "m", "up"):
+            raise ValueError(
+                "ToEllipsoidal: converts heights in metres, positive up; the "
+                f"carrier's vertical is {vertical!r}"
+            )
+        datum = vertical.datum.upper()
+        if datum == ELLIPSOID_DATUM:
+            return gt
+        if self.geoid is not None and self.geoid.upper() != datum:
+            raise ValueError(
+                f"ToEllipsoidal: geoid={self.geoid!r} but the carrier's heights "
+                f"are above {vertical.datum!r}"
+            )
+        if datum not in GEOID_CRS:
+            raise ValueError(
+                f"ToEllipsoidal: the datum {vertical.datum!r} is not a geoid with a "
+                f"grid here ({sorted(GEOID_CRS)})"
+            )
+        if gt.crs is None:
+            raise ValueError("ToEllipsoidal: the carrier has no CRS")
+        rows, cols = np.indices((gt.height, gt.width))
+        x, y = pixel_xy(gt, rows, cols)
+        lonlat = CRS.from_user_input("EPSG:4326")
+        if CRS.from_user_input(gt.crs) != lonlat:
+            from pyproj import Transformer
+
+            to_lonlat = Transformer.from_crs(gt.crs, lonlat, always_xy=True)
+            x, y = to_lonlat.transform(x, y)
+        # N_g(λ, φ) at every pixel centre, (H, W)
+        undulation = geoid_undulation(np.asarray(x), np.asarray(y), datum)
+        heights = as_float(np.asarray(gt.data))
+        invalid = invalid_values(gt)
+        # h = H + N_g on every band and frame; nodata keeps the fill
+        out = np.where(invalid, heights, heights + undulation).astype(heights.dtype)
+        ellipsoidal = Vertical(
+            kind="height", units="m", positive="up", datum=ELLIPSOID_DATUM
+        )
+        return wrap_like(gt, out, attrs=gt.attrs.set(vertical=ellipsoidal))

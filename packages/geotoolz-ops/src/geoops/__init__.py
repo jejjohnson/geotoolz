@@ -167,6 +167,7 @@ from geoops.geom import (
     SlidingWindow,
     Stitch,
     Tile,
+    ToEllipsoidal,
     Vectorize,
 )
 from geoops.geom.coregister import (
@@ -651,6 +652,7 @@ __all__ = [
     "Tap",
     "Threshold",
     "Tile",
+    "ToEllipsoidal",
     "ToFloat32",
     "TrueColor",
     "VectorToRasterAgg",

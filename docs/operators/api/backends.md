@@ -10,7 +10,7 @@ returns JAX; `pipekit_ops.guard` reports the copies, and under
 `jax.jit` for same-shape inputs on different grids (the contract test
 checks both).
 
-56 of 251 operators run on JAX today.
+56 of 252 operators run on JAX today.
 
 | Family | Operator | Backends |
 |---|---|---|
@@ -91,6 +91,7 @@ checks both).
 | `geom` | `Stitch` | numpy |
 | `geom` | `SwathToGrid` | numpy |
 | `geom` | `Tile` | numpy |
+| `geom` | `ToEllipsoidal` | numpy |
 | `geom` | `VectorToRasterAgg` | numpy |
 | `geom` | `Vectorize` | numpy |
 | `indices` | `ARVI` | numpy, jax, dask |
