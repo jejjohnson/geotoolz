@@ -4253,7 +4253,7 @@ class TerrainCorrect(Operator):
     # Shapes: N_ℓ × N_j radar pixels; H × W DEM cells
 
     correct = TerrainCorrect(dem=dem, annotation=annotation, calibration=calibration)
-    # γ⁰_T = H (β⁰ A_β / A_γ), A_γ = Hᵀ (a ⊙ cos θ_loc)
+    # γ⁰_T = H (β⁰ ⊙ Hᵀ n ⊘ Hᵀ w), w = a ⊙ cos θ_loc ⊘ A_β
     out = correct(swath)  # (N_ℓ, N_j) DN -> (3, H, W): γ⁰_T, θ_loc, bitmask
     ```
 
@@ -4268,8 +4268,13 @@ class TerrainCorrect(Operator):
     (`radiomax.sar.facet_area`, `local_angles`) give the area it shows the
     radar, aₖ cos θ_loc (`radiomax.sar.gamma_area`), and the adjoint Hᵀ
     spreads it over the radar pixels: A_γ, Small's (2011) normalisation
-    area. β⁰ A_β / A_γ, read back by H, is γ⁰_T. On flat ground it is
-    β⁰ tan θ. With ``flatten=False`` the output is σ⁰ from the product's
+    area, in units of the radar pixel's own area A_β. The same adjoint also
+    spreads each facet's signed footprint n in radar pixels (from its
+    corners' radar coordinates; negative where layover folds it over), which
+    sums to 1 wherever the facets tile the radar grid once. γ⁰_T reads
+    β⁰ Hᵀ n / Hᵀ w back by H: the ratio cancels the aliasing of point-sampled
+    facets on the radar grid and the partial cover at the DEM's edge, so on
+    flat ground it is β⁰ tan θ to about 10⁻⁵ at any DEM spacing. With ``flatten=False`` the output is σ⁰ from the product's
     calibration, read by H with no terrain normalisation.
 
     Shadow and layover come from profiles along each radar line: its
@@ -4289,16 +4294,18 @@ class TerrainCorrect(Operator):
 
     Requirements and limits:
 
-    - The DEM must be finer than the radar grid (Small 2011 upsamples it
-      well beyond): a radar pixel that no facet falls into has no A_γ and
-      makes γ⁰_T NaN around it.
-    - Radar pixels at the edge of the DEM's footprint collect area only
-      from inside it, so γ⁰_T is too high in the outermost ring of cells;
-      and a shadow cast from terrain off the DEM, nearer the sensor, is not
+    - Terrain is resolved at the facets: by default (``upsample=None``)
+      each DEM cell is split into the fewest facets, interpolated
+      bilinearly, that are no larger than the radar grid's finer ground
+      spacing (Small 2011 likewise upsamples the DEM), and a cell's value is
+      the mean of its facets'. A 30 m DEM against 10 m GRD pixels is split
+      3 × 3.
+    - A shadow cast from terrain off the DEM, nearer the sensor, is not
       seen. Give the DEM a margin around the area wanted, and crop it off.
     - Only the radar window the DEM covers is read, and every array over
-      the DEM cells is held at once (float64), so a full scene is corrected
-      DEM tile by DEM tile, each tile with a margin.
+      the facets is held at once (float64, ``upsample²`` facets per DEM
+      cell, and the corners' radar coordinates besides), so a full scene is
+      corrected DEM tile by DEM tile, each tile with a margin.
     - Sentinel-1's sub-pixel corrections (bistatic delay, Doppler shift of
       the range, solid Earth tides) are left out, as in
       `radiomax.sar.radar_coordinates`, and so is thermal-noise removal.
@@ -4320,6 +4327,9 @@ class TerrainCorrect(Operator):
         flatten: γ⁰_T (Small's terrain flattening) when true; σ⁰ geocoded
             when false.
         masks: Whether to add the layover and shadow bitmask band.
+        upsample: Facets per DEM cell along each axis, or ``None`` for the
+            smallest factor that makes them no larger than the radar
+            grid's finer ground spacing.
 
     Raises:
         TypeError: The input is not a `geoarray.GeoSwath`, or the DEM is not
@@ -4365,6 +4375,7 @@ class TerrainCorrect(Operator):
         scheme: str = "linear",
         flatten: bool = True,
         masks: bool = True,
+        upsample: int | None = None,
     ) -> None:
         self.dem = dem
         self.annotation = annotation
@@ -4372,6 +4383,7 @@ class TerrainCorrect(Operator):
         self.scheme = scheme
         self.flatten = flatten
         self.masks = masks
+        self.upsample = upsample
 
     def _apply(self, swath: geoarray.GeoSwath) -> GeoArray:
         dem = require_geoarray(self.dem, "TerrainCorrect", arg="dem")
@@ -4415,6 +4427,7 @@ class TerrainCorrect(Operator):
             scheme=self.scheme,
             flatten=self.flatten,
             masks=self.masks,
+            upsample=self.upsample,
         )
         bands = [products.value, products.local_incidence]
         names = ["gamma0" if self.flatten else "sigma0", _TERRAIN_BANDS[0]]

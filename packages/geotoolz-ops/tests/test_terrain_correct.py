@@ -28,16 +28,6 @@ from geoops._src.scattered import x64
 from geoops.geom import TerrainCorrect, coordinate_plan
 
 
-#: The flat scene's DEM spacing, 0.00005° (about 5.6 m): over five times finer
-#: than the 30 m radar grid, as area projection needs.
-FINE_STEP = 5e-5
-
-
-@pytest.fixture
-def fine(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sar, "DEM_STEP", FINE_STEP)
-
-
 def _correct(scene: tuple, **kwargs: object) -> np.ndarray:
     dem, annotation, calibration, swath = scene
     op = TerrainCorrect(
@@ -67,15 +57,25 @@ def _cell_geometry(dem, annotation) -> tuple[np.ndarray, np.ndarray, np.ndarray]
     return line, column, theta.reshape(dem.shape)
 
 
-@pytest.mark.usefixtures("fine")
-def test_flat_scene_gives_beta0_tan_theta_and_no_mask() -> None:
-    """On flat ground γ⁰_T = β⁰ tan θ, θ_loc = θ, and nothing is masked.
+#: (DEM spacing in degrees, radar spacing in m): about 11 m against 30 m, and
+#: about 30 m (a Copernicus DEM) against 10 m, coarser than the radar grid.
+FLAT_CASES = [(1e-4, 30.0), (2.7e-4, 10.0)]
 
-    Measured on this scene: γ⁰_T within 1.43 % of β⁰ tan θ on the cells at
-    least 10 from the DEM's edge (the outer ring sees radar pixels that only
-    half the DEM covers), and θ_loc within 2 x 10⁻⁸ degrees of θ.
+
+@pytest.mark.parametrize(("step", "radar"), FLAT_CASES)
+def test_flat_scene_gives_beta0_tan_theta_and_no_mask(
+    step: float, radar: float, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On flat ground gamma0 = beta0 tan(theta), theta_loc = theta, no mask.
+
+    The footprint reference cancels the aliasing of the facets on the radar
+    grid and the partial cover at the DEM's edge. Measured on these scenes,
+    every cell included: gamma0 within 1.7e-5 (11 m DEM, 30 m radar) and
+    1.2e-6 (30 m DEM, 10 m radar, upsampled 3 times) of beta0 tan(theta).
     """
-    scene = sar.scene(sar.dem_heights(200))
+    monkeypatch.setattr(sar, "DEM_STEP", step)
+    monkeypatch.setattr(sar, "SPACING", radar)
+    scene = sar.scene(sar.dem_heights(round(0.02 / step)))
     out = _correct(scene)
     assert out.attrs["band_names"] == (
         "gamma0",
@@ -85,9 +85,8 @@ def test_flat_scene_gives_beta0_tan_theta_and_no_mask() -> None:
     gamma0, incidence, mask = np.asarray(out.data)
     _, _, theta = _cell_geometry(scene[0], scene[1])
     want = sar.BETA0 * np.tan(np.deg2rad(theta))
-    inner = (slice(10, -10), slice(10, -10))
-    np.testing.assert_allclose(gamma0[inner], want[inner], rtol=0.015)
-    np.testing.assert_allclose(incidence, theta, atol=1e-6)
+    np.testing.assert_allclose(gamma0, want, rtol=1e-4)
+    np.testing.assert_allclose(incidence, theta, atol=1e-3)
     assert np.all(mask == 0.0)
 
 

@@ -16,20 +16,35 @@ line, column = radar_coordinates(target, annotation)
 # H: radar window → DEM cells, and its adjoint Hᵀ
 plan = coordinate_plan((N_ℓ, N_j), line − ℓ₀, column − j₀, scheme=scheme)
 
-# aₖ cos θ_loc,k / A_β,k, zero in shadow: each facet's projected area in radar pixels
+# w = aₖ cos θ_loc,k / A_β,k, zero in shadow: each facet's γ area in radar pixels
 weight = gamma_area(facet_area, local_incidence) / (δ_az δ_r)
 
-# A_γ / A_β = Hᵀ weight, then γ⁰_T = H (β⁰ A_β / A_γ)
-gamma0 = plan(beta0 / plan.adjoint(weight))
+# n: each facet's signed footprint in radar pixels, from its corners' (ℓ, j)
+# A_γ / A_β = Hᵀ w ⊘ Hᵀ n, then γ⁰_T = H (β⁰ A_β / A_γ)
+gamma0 = plan(beta0 * plan.adjoint(footprint) / plan.adjoint(weight))
 ```
 
 **Cells and facets.** `radiomax.sar.facet_area` takes a grid of vertices and
-returns one facet per four of them, ``(rows − 1, cols − 1)``. Here the DEM's
-pixels are the facets: their corners are the vertices, each corner's height
-the mean of the (up to four) valid pixels that share it, with the edge
-pixels repeated outward, so the facets are exactly the DEM's cells, ``(H, W)``,
-and every output value sits on the DEM's own grid. A cell's centre, at its own
-height, is the target P whose radar coordinates, angles and value it gets.
+returns one facet per four of them, ``(rows − 1, cols − 1)``. Here the DEM is
+first interpolated bilinearly onto a grid ``upsample`` times finer, and the
+pixels of that grid are the facets: their corners are the vertices, each
+corner's height the mean of the (up to four) valid pixels that share it,
+with the edge pixels repeated outward, so the facets tile the DEM's cells
+and every output value sits on the DEM's own grid, the mean of its facets'.
+A facet's centre, at its own height, is the target P whose radar
+coordinates, angles and value it gets.
+
+**The reference area.** Spreading point-sampled facets onto the radar grid
+with the plan's weights aliases: on flat ground Hᵀ w alone ripples by
+several per cent between radar pixels unless the facets are many times
+finer, and the pixels at the edge of the DEM's footprint are half covered.
+The footprint n of the same facets, through the same adjoint, carries the
+same ripple and the same partial cover, and sums to 1 per radar pixel where
+the facets tile it once; the folds of a layover cancel in it, since active
+layover reverses a facet's orientation. Dividing by it leaves A_γ / A_β.
+A reference of the facets' areas on the ellipsoid instead would also cancel
+the terrain's own crowding of facets into a foreshortened radar pixel,
+which is what terrain flattening measures.
 
 **Profiles for shadow and layover.** Shadow and passive layover need whole
 range lines (`radiomax.sar.profile_masks`). Each radar line of the window is
@@ -45,9 +60,9 @@ cells then read those radar masks through the same plan H (a cell is flagged
 where H reads at least ½). A DEM pixel with no height takes the nearest
 valid one's for the profiles only.
 
-**Memory.** The arrays over the DEM cells are float64 and held at once: the
-positions of the centres and corners, the normals, the radar coordinates,
-the orbit state at each cell's time, the angles and areas, the plan's weights
+**Memory.** The arrays over the facets are float64 and held at once: the
+positions of the centres and corners, the normals, the radar coordinates
+of the centres and of the corners, the orbit state at each cell's time, the angles and areas, the plan's weights
 and the outputs. Over the radar grid only the window the DEM covers is read
 (the DN and calibration tables are sliced, not copied whole), and the
 β⁰, A_γ / A_β and mask arrays are that window's size. The profiles run
@@ -122,17 +137,25 @@ def terrain_correct(
     scheme: str = "linear",
     flatten: bool = True,
     masks: bool = True,
+    upsample: int | None = None,
 ) -> TerrainProducts:
     """γ⁰_T (or σ⁰), θ_loc and the layover and shadow mask on a DEM's grid.
 
-    γ⁰_T = H (β⁰ ⊙ A_β ⊘ A_γ), A_γ / A_β = Hᵀ (a ⊙ cos θ_loc ⊘ A_β)
+    γ⁰_T = H (β⁰ ⊙ Hᵀ n ⊘ Hᵀ w), w = a ⊙ cos θ_loc ⊘ A_β
 
-    with H the geocoding plan from the radar grid to the DEM cells and A_β
-    the slant-plane area of a radar pixel at each cell, δ_az δ_r:
+    with H the geocoding plan from the radar grid to the facets, w each
+    facet's γ area in radar pixels and n its signed footprint in radar
+    pixels (the area of its four corners' (ℓ, j) quadrilateral, negative
+    where active layover folds it over). Hᵀ w is Small's A_γ / A_β, and
+    Hᵀ n is 1 wherever the facets tile the radar grid once, the folds of a
+    layover cancelling; spreading both through the same adjoint makes the
+    aliasing of point-sampled facets on the radar grid, and the partial
+    cover at the DEM's edge, cancel in the ratio. A_β, the slant-plane
+    area of a radar pixel at each facet, is δ_az δ_r:
     δ_az = Δt (‖V‖² + (S − P) · A) / ‖V‖, the ground distance between two
-    lines along the track at the target (the zero-Doppler condition's
-    derivative), and δ_r = Δg / g′(r), the slant range spanned by one
-    ground-range column. Facets in shadow add no area.
+    lines along the track (the zero-Doppler condition's derivative), and
+    δ_r = Δg / g′(r), the slant range spanned by one ground-range column.
+    Facets in shadow add no area.
 
     Args:
         dn: The image's digital numbers, ``(line, column)``.
@@ -151,16 +174,71 @@ def terrain_correct(
         scheme: The plan's ``coordinate_plan`` scheme.
         flatten: γ⁰_T when true, σ⁰ geocoded when false.
         masks: Whether to return the bitmask.
+        upsample: Facets per DEM cell along each axis: the DEM is
+            interpolated bilinearly onto a grid ``upsample`` times finer, the
+            products are computed on it, and each DEM cell gets the mean of
+            its facets' values (the bitmask, their union). ``None`` picks the
+            smallest factor that makes the facets no larger than the finer
+            of the radar grid's two ground spacings.
 
     Returns:
         The `TerrainProducts`; NaN where a cell has no height or falls off
         the image.
     """
+    if upsample is None:
+        upsample = _auto_upsample(heights, transform, crs, annotation)
+    if upsample < 1:
+        raise ValueError(f"upsample must be a positive integer, got {upsample}")
+    fine, fine_transform = _upsampled(heights, transform, upsample)
+    value, incidence, layover, shadow = _correct(
+        dn,
+        lat,
+        lon,
+        fine,
+        fine_transform,
+        (heights, transform),
+        crs,
+        annotation,
+        calibration,
+        dn_fill=dn_fill,
+        scheme=scheme,
+        flatten=flatten,
+        masks=masks,
+    )
+    value = _block_mean(value, upsample)
+    incidence = _block_mean(incidence, upsample)
+    bitmask = None
+    if masks:
+        bits = layover_shadow_mask(
+            _block_any(layover, upsample), _block_any(shadow, upsample)
+        ).astype(np.float64)
+        bitmask = np.where(np.isfinite(value) | np.isfinite(incidence), bits, np.nan)
+    return TerrainProducts(value, incidence, bitmask)
+
+
+def _correct(
+    dn: Float[np.ndarray, "line column"],
+    lat: Float[np.ndarray, "line column"],
+    lon: Float[np.ndarray, "line column"],
+    heights: Float[np.ndarray, "h w"],
+    transform: Any,
+    profile_dem: tuple[Float[np.ndarray, "h0 w0"], Any],
+    crs: Any,
+    annotation: Any,
+    calibration: Any,
+    *,
+    dn_fill: Any,
+    scheme: str,
+    flatten: bool,
+    masks: bool,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """The products on the facets' grid: value, θ_loc, layover and shadow."""
     rows, cols = heights.shape
     valid_cell = np.isfinite(heights)
     (lon_c, lat_c), (lon_v, lat_v) = _cell_lonlat(transform, crs, (rows, cols))
     centre = _ecef(lon_c, lat_c, np.where(valid_cell, heights, 0.0)).reshape(-1, 3)
-    vertex = _ecef(lon_v, lat_v, _corner_heights(heights))
+    corner_heights = _corner_heights(heights)
+    vertex = _ecef(lon_v, lat_v, corner_heights)
     area, normal = facet_area(vertex)
 
     line, column = radar_coordinates(centre, annotation)
@@ -182,9 +260,11 @@ def terrain_correct(
         & (column >= -0.5)
         & (column <= columns - 0.5)
     )
+    layover = np.zeros((rows, cols), dtype=bool)
+    shadow = np.zeros((rows, cols), dtype=bool)
     empty = np.full((rows, cols), np.nan)
     if not on_image.any():
-        return TerrainProducts(empty, empty.copy(), empty.copy() if masks else None)
+        return empty, empty.copy(), layover, shadow
     l0, l1 = _span(line[on_image], lines)
     c0, c1 = _span(column[on_image], columns)
     window = (slice(l0, l1), slice(c0, c1))
@@ -195,14 +275,12 @@ def terrain_correct(
 
     with x64(_FEATURE):
         plan = coordinate_plan((l1 - l0, c1 - c0), row, col, scheme=scheme)
-        layover = shadow = np.zeros(rows * cols, dtype=bool)
         if masks or flatten:
             layover_radar, shadow_radar = _radar_masks(
                 np.asarray(lat[window], dtype=np.float64),
                 np.asarray(lon[window], dtype=np.float64),
                 (l0, c0),
-                heights,
-                transform,
+                *profile_dem,
                 crs,
                 annotation,
             )
@@ -226,9 +304,16 @@ def terrain_correct(
             )
             weight = np.where(ok & ~shadow & np.isfinite(weight), weight, 0.0)
             # A_γ / A_β in radar geometry, Hᵀ (a cos θ_loc / A_β)
-            ratio = np.asarray(plan.adjoint(weight))
-            flattened = np.full(ratio.shape, np.nan)
-            np.divide(beta0.ravel(), ratio, out=flattened, where=ratio > 0.0)
+            gamma_area_sum = np.asarray(plan.adjoint(weight))
+            # the radar pixels' cover by the facets, Hᵀ n: 1 up to aliasing
+            cover = _reference_density(
+                plan, (lon_v, lat_v, corner_heights), ok, (l0, c0), annotation
+            )
+            flattened = np.full(gamma_area_sum.shape, np.nan)
+            usable = (gamma_area_sum > 0.0) & (cover > 0.0)
+            np.divide(
+                beta0.ravel() * cover, gamma_area_sum, out=flattened, where=usable
+            )
             value = np.asarray(plan(flattened))
         else:
             sigma0 = dn_to_backscatter(
@@ -238,11 +323,134 @@ def terrain_correct(
 
     value = np.where(on_image, value, np.nan).reshape(rows, cols)
     incidence = np.where(ok, incidence, np.nan).reshape(rows, cols)
-    bitmask = None
-    if masks:
-        bits = layover_shadow_mask(layover, shadow).astype(np.float64)
-        bitmask = np.where(on_image, bits, np.nan).reshape(rows, cols)
-    return TerrainProducts(value, incidence, bitmask)
+    inside = on_image.reshape(rows, cols)
+    return (
+        value,
+        incidence,
+        layover.reshape(rows, cols) & inside,
+        (shadow.reshape(rows, cols) & inside),
+    )
+
+
+def _reference_density(
+    plan: Any,
+    corners: tuple[np.ndarray, np.ndarray, np.ndarray],
+    ok: Bool[np.ndarray, " n"],
+    origin: tuple[int, int],
+    annotation: Any,
+) -> Float[np.ndarray, " pixels"]:
+    """Hᵀ n: each facet's signed footprint in radar pixels, spread by Hᵀ."""
+    footprint = _footprint(*corners, annotation)
+    footprint = np.where(ok & np.isfinite(footprint), footprint, 0.0)
+    return np.asarray(plan.adjoint(footprint))
+
+
+def _footprint(
+    lon: Float[np.ndarray, "h+1 w+1"],
+    lat: Float[np.ndarray, "h+1 w+1"],
+    height: Float[np.ndarray, "h+1 w+1"],
+    annotation: Any,
+) -> Float[np.ndarray, " n"]:
+    """n: each facet's signed area in radar pixels, from its corners' (ℓ, j).
+
+    The shoelace area of the quadrilateral V₀ V₁ V₂ V₃, oriented so that the
+    median facet is positive: a facet folded over by active layover is
+    negative.
+    """
+    shape = lon.shape
+    corner = _ecef(lon, lat, height).reshape(-1, 3)
+    line, column = radar_coordinates(corner, annotation)
+    line, column = line.reshape(shape), column.reshape(shape)
+    ring = [
+        (column[:-1, :-1], line[:-1, :-1]),
+        (column[:-1, 1:], line[:-1, 1:]),
+        (column[1:, 1:], line[1:, 1:]),
+        (column[1:, :-1], line[1:, :-1]),
+    ]
+    twice = sum(
+        ring[k][0] * ring[(k + 1) % 4][1] - ring[(k + 1) % 4][0] * ring[k][1]
+        for k in range(4)
+    )
+    footprint = (twice / 2.0).ravel()
+    finite = footprint[np.isfinite(footprint)]
+    if finite.size and np.median(finite) < 0.0:
+        footprint = -footprint
+    return footprint
+
+
+def _auto_upsample(
+    heights: Float[np.ndarray, "h w"], transform: Any, crs: Any, annotation: Any
+) -> int:
+    """The smallest factor making the facets no larger than the radar spacing.
+
+    The radar grid's ground spacings are Δg across and the orbit speed scaled
+    to the ground, ‖V‖ Δt R_E / ‖S‖, along; the DEM's are measured between
+    the centres of its middle cells.
+    """
+    rows, cols = heights.shape
+    i, j = max(rows // 2 - 1, 0), max(cols // 2 - 1, 0)
+    points = np.array([[i, j], [i + 1, j], [i, j + 1]], dtype=np.float64)
+    affine = affine_of(transform)
+    lon, lat = _pixel_to_lonlat(affine, crs, points.T[:, :, None], 0.5)
+    xyz = _ecef(lon[:, 0], lat[:, 0], 0.0)
+    dem_spacing = max(
+        float(np.linalg.norm(xyz[1] - xyz[0])), float(np.linalg.norm(xyz[2] - xyz[0]))
+    )
+    middle = annotation.orbit_time.size // 2
+    position = np.asarray(annotation.orbit_position[middle], dtype=np.float64)
+    speed = float(np.linalg.norm(annotation.orbit_velocity[middle]))
+    ground_speed = (
+        speed * float(np.linalg.norm(xyz[0])) / float(np.linalg.norm(position))
+    )
+    radar_spacing = min(
+        float(annotation.ground_spacing),
+        ground_speed * float(annotation.azimuth_interval),
+    )
+    return max(1, int(np.ceil(dem_spacing / radar_spacing - 1e-9)))
+
+
+def _upsampled(
+    heights: Float[np.ndarray, "h w"], transform: Any, factor: int
+) -> tuple[Float[np.ndarray, "fh fw"], Affine]:
+    """The DEM bilinearly on a grid ``factor`` times finer, and its transform.
+
+    A fine cell takes NaN when its DEM cell has no height.
+    """
+    affine = affine_of(transform)
+    if factor == 1:
+        return heights, affine
+    rows, cols = heights.shape
+    # fine centre (p + ½)/u − ½ in coarse pixel coordinates
+    offsets = (np.arange(factor) + 0.5) / factor - 0.5
+    fine_rows = (np.arange(rows)[:, None] + offsets[None, :]).ravel()
+    fine_cols = (np.arange(cols)[:, None] + offsets[None, :]).ravel()
+    r, c = np.meshgrid(fine_rows, fine_cols, indexing="ij")
+    fine = map_coordinates(_fill_nearest(heights), [r, c], order=1, mode="nearest")
+    parent = np.repeat(np.repeat(np.isfinite(heights), factor, 0), factor, 1)
+    fine = np.where(parent, fine, np.nan)
+    return fine, affine * Affine.scale(1.0 / factor)
+
+
+def _block_mean(values: Float[np.ndarray, "fh fw"], factor: int) -> np.ndarray:
+    """The mean of each ``factor`` × ``factor`` block, NaN where all are NaN."""
+    if factor == 1:
+        return values
+    rows, cols = values.shape[0] // factor, values.shape[1] // factor
+    blocks = values.reshape(rows, factor, cols, factor)
+    finite = np.isfinite(blocks)
+    count = finite.sum(axis=(1, 3))
+    total = np.where(finite, blocks, 0.0).sum(axis=(1, 3))
+    mean = np.full((rows, cols), np.nan)
+    np.divide(total, count, out=mean, where=count > 0)
+    return mean
+
+
+def _block_any(flags: Bool[np.ndarray, "fh fw"], factor: int) -> np.ndarray:
+    """Whether any flag of each ``factor`` × ``factor`` block is set."""
+    if factor == 1:
+        return flags
+    rows, cols = flags.shape[0] // factor, flags.shape[1] // factor
+    return flags.reshape(rows, factor, cols, factor).any(axis=(1, 3))
 
 
 def _span(position: Float[np.ndarray, " n"], size: int) -> tuple[int, int]:
