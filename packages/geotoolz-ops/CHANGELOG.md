@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.21.0](https://github.com/jejjohnson/geotoolz/compare/geotoolz-ops-v0.20.1...geotoolz-ops-v0.21.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ops:** geoops.plume and geoops.matched_filter are removed; import from plumax.geo and radtrax.geo.
+
+### Features
+
+* **geom:** add coordinate_plan, a functax plan at fractional pixel positions, with its adjoint ([#867](https://github.com/jejjohnson/geotoolz/issues/867)) ([8bbf90e](https://github.com/jejjohnson/geotoolz/commit/8bbf90e86381834a3311b892e89c4b7e23a011ab))
+* **geom:** add TerrainCorrect, Sentinel-1 GRD geocoding and terrain flattening onto a DEM grid ([#870](https://github.com/jejjohnson/geotoolz/issues/870)) ([d66f306](https://github.com/jejjohnson/geotoolz/commit/d66f30608ea1e6c9394b67b78811dbf30a3e9fae))
+* **geom:** add ToEllipsoidal, geoid heights to WGS84 ellipsoidal heights with PROJ's EGM2008 grid ([#868](https://github.com/jejjohnson/geotoolz/issues/868)) ([05f014d](https://github.com/jejjohnson/geotoolz/commit/05f014ded92afc67397acd5b54549b49ef59a1a4))
+
+
+### Miscellaneous
+
+* **ops:** remove geoops.plume and geoops.matched_filter ([#857](https://github.com/jejjohnson/geotoolz/issues/857)) ([6b4443a](https://github.com/jejjohnson/geotoolz/commit/6b4443a5dc059b521bc4d265b6863f8e9614d76b)), closes [#482](https://github.com/jejjohnson/geotoolz/issues/482) [#483](https://github.com/jejjohnson/geotoolz/issues/483)
+
 ## [0.20.1](https://github.com/jejjohnson/geotoolz/compare/geotoolz-ops-v0.20.0...geotoolz-ops-v0.20.1) (2026-11-26)
 
 

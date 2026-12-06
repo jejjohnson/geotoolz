@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.2](https://github.com/jejjohnson/geotoolz/compare/geotoolz-products-v0.7.1...geotoolz-products-v0.7.2) (2026-12-06)
+
+
+### Features
+
+* **products:** add geoproducts.sentinel1, a Sentinel-1 GRD SAFE reader ([#869](https://github.com/jejjohnson/geotoolz/issues/869)) ([354fac5](https://github.com/jejjohnson/geotoolz/commit/354fac51f5f32eb874a286c264ba00bf58420feb))
+
 ## [0.7.1](https://github.com/jejjohnson/geotoolz/compare/geotoolz-products-v0.7.0...geotoolz-products-v0.7.1) (2026-10-27)
 
 
