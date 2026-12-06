@@ -118,6 +118,39 @@ def test_the_bad_inputs_are_refused() -> None:
     with pytest.raises(ValueError, match="row and col"):
         gz.geom.coordinate_plan((H, W), row, np.zeros(4))
     with pytest.raises(ValueError, match="outside"):
-        gz.geom.coordinate_plan((H, W), row, row, outside="wrap")
+        gz.geom.coordinate_plan((H, W), row, row, outside="fill")
     with pytest.raises(ValueError, match="engine='interp'"):
         gz.geom.coordinate_plan((H, W), row, row, scheme="lanczos")
+
+
+def test_every_outside_policy_of_functax_is_accepted(x64: ModuleType) -> None:
+    from functax.exceptions import OutsideDomainError
+
+    image = np.arange(H * W, dtype=float)
+    inside = (np.array([1.0, 2.5]), np.array([3.0, 4.5]))
+    off = (np.array([2.0, -2.0]), np.array([3.0, 1.0]))  # point 2 is two rows above
+    expected_inside = inside[0] * W + inside[1]
+    for outside in ("nan", "clamp", "extrapolate", "raise"):
+        plan = gz.geom.coordinate_plan((H, W), *inside, outside=outside)
+        np.testing.assert_allclose(np.asarray(plan(image)), expected_inside, atol=1e-12)
+    nan = np.asarray(gz.geom.coordinate_plan((H, W), *off, outside="nan")(image))
+    assert nan[0] == 2 * W + 3 and np.isnan(nan[1])
+    # clamp reads the nearest point of the grid's extent: row -0.5, column 1,
+    # and the edge boundary gives row 0 there
+    clamp = np.asarray(gz.geom.coordinate_plan((H, W), *off, outside="clamp")(image))
+    assert clamp[1] == pytest.approx(1.0, abs=1e-12)
+    # extrapolate runs the scheme past the edge, so the point is not NaN
+    extrapolate = np.asarray(
+        gz.geom.coordinate_plan((H, W), *off, outside="extrapolate")(image)
+    )
+    assert np.isfinite(extrapolate).all()
+    with pytest.raises(OutsideDomainError):
+        gz.geom.coordinate_plan((H, W), *off, outside="raise")
+
+
+def test_integer_positions_are_read_as_floats(x64: ModuleType) -> None:
+    image = np.arange(H * W, dtype=float)
+    row = np.array([0, 2, 5], dtype=np.int64)
+    col = np.array([1, 3, 6], dtype=np.int32)
+    plan = gz.geom.coordinate_plan((H, W), row, col, scheme="nearest")
+    np.testing.assert_array_equal(np.asarray(plan(image)), row * W + col)
