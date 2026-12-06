@@ -16,7 +16,7 @@ specific to Claude Code.
   - building on the stack: `add-operator`, `add-product-reader`,
     `add-catalog-source`, `add-field-adapter`, `docs-diagram`;
   - shipping: `pre-pr-check`, `geotoolz-review`, `squash-commit`;
-  - GitHub housekeeping: `create-gh-issue`, `link-gh-issues`.
+  - GitHub housekeeping: `link-gh-issues`.
 - **Subagent** `reuse-reviewer` (`.claude/agents/`): a read-only check that a
   diff does not re-implement something in `docs/capabilities.md` or a
   shared `_src/` toolkit. Run it before committing new helpers, readers or

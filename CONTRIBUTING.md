@@ -3,9 +3,9 @@
 See the full contributor guide at [docs/contributing.md](docs/contributing.md) for:
 
 - Label taxonomy (`type:*`, `area:*`, `layer:*`, `wave:*`, `priority:*`)
-- Two-layer epic model (**Wave → Theme → Issue**)
+- Epics (`type:epic`) and their native sub-issues
 - Issue format conventions (`.github/ISSUE_TEMPLATE/`)
-- Relationships syntax (`Parent:`, `Blocked by:`, `Blocks:`, `Related:`)
+- Relationships: native sub-issue and blocked-by links, and a `## Related` block
 - Pre-commit checklist and quality gates
 
 Bootstrap the standard label set for a fresh clone of this template:
