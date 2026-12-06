@@ -26,7 +26,7 @@ declare.
 
 | Class | Operators |
 |---|---|
-| pointwise | 92 |
+| pointwise | 93 |
 | spatial | 81 |
 | spectral | 32 |
 | spectro-temporal | 13 |
@@ -115,6 +115,7 @@ declare.
 | `geom` | `Stitch` | pointwise | space join |  |  |  |
 | `geom` | `SwathToGrid` | spatial |  | global |  | conversion |
 | `geom` | `Tile` | pointwise | space split |  |  | fan-out |
+| `geom` | `ToEllipsoidal` | pointwise |  |  |  |  |
 | `geom` | `VectorToRasterAgg` | spatial |  | global |  | conversion |
 | `geom` | `Vectorize` | spatial |  | global |  | conversion |
 | `indices` | `ARVI` | spectral | band reduce |  |  |  |

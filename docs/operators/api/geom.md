@@ -9,6 +9,7 @@ multi-source matchups live in the `geom.coregister` subnamespace
 - **Shape:** `CropTo`, `CropToBounds`, `PadTo`
 - **Tiling:** `Tile`, `SlidingWindow`, `Stitch`, `Mosaic`
 - **Vector ↔ raster:** `Rasterize`, `RasterizeLike`, `Vectorize`
+- **Vertical datum:** `ToEllipsoidal`: heights above a geoid to heights above the WGS84 ellipsoid
 - **Swath / sensor geometry:** `Georeference` (GLT), `SegmentStitch`, `BowtieCorrection`,
   `AntimeridianSplit`, `GeostationaryParallaxCorrect`
 - **Sampling at points:** `interp_at` (function, under `jit` / `grad`), `InterpAt` (operator): H(x), a grid read at `GeoPoints`; `coordinate_plan`: H at fractional (row, col) the caller gives, with its adjoint
@@ -21,6 +22,31 @@ multi-source matchups live in the `geom.coregister` subnamespace
 - `ReprojectLike` matches another `GeoArray`'s CRS, transform, and shape.
 - `ResampleLike` is the same grid-matching surface for resolution/alignment work where the CRS is already compatible.
 - `CropToBounds` delegates to `georeader.read.read_from_bounds(..., boundless=False)`: the pixel window is rounded outward, so every pixel the bounds touch (even partially) is kept, and the result is clipped to the carrier.
+
+## Vertical datum
+
+`ToEllipsoidal` turns a DEM's orthometric heights H, above a geoid, into heights h above the WGS84 ellipsoid: h = H + N_g(λ, φ), with N_g the geoid undulation at each pixel centre, read through pyproj from PROJ's geoid grid.
+The Copernicus DEM gives heights above EGM2008 (EPSG:3855), and SAR geometry needs them above the ellipsoid: N_g reaches tens of metres, and 47 m of height error moves a Sentinel-1 GRD pixel by about 74 m on the ground at 33° incidence.
+The carrier names its geoid in `attrs["vertical"]`, a `geoarray.coords.Vertical` with `kind="height"` and a `datum` (`"EGM2008"` or `"EGM96"`); a DEM without one is refused, and the output's datum is `"WGS84"`.
+PROJ must have the grid (`us_nga_egm08_25.tif` for EGM2008): install it with `projsync`, or turn on PROJ's network access with `PROJ_NETWORK=ON`. Without it PROJ would return the heights unchanged, so the operator raises.
+
+```python
+import numpy as np
+from geoarray import GeoArray
+from geoarray.coords import Vertical
+
+import geoops as gz
+
+# a Copernicus DEM tile: heights above EGM2008, 1 arc-second cells
+egm2008 = Vertical(kind="height", units="m", positive="up", datum="EGM2008")
+transform = (1 / 3600, 0.0, 12.0, 0.0, -1 / 3600, 55.0)
+dem = GeoArray(
+    np.full((3600, 3600), 25.0, dtype=np.float32),            # (3600, 3600) H, m
+    transform, "EPSG:4326", dims="y x", attrs={"vertical": egm2008},
+)
+ellipsoidal = gz.geom.ToEllipsoidal()(dem)                    # (3600, 3600) h = H + N_g
+assert ellipsoidal.attrs["vertical"].datum == "WGS84"
+```
 
 ## Diagnostic calculus
 

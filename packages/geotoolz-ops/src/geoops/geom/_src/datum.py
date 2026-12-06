@@ -12,6 +12,8 @@ grid is there and raises instead of returning H as h.
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 from jaxtyping import Float
 from pyproj.transformer import TransformerGroup
@@ -64,11 +66,14 @@ def geoid_undulation(
         raise ValueError(
             f"geoid_undulation: geoid is one of {sorted(GEOID_CRS)}, got {geoid!r}"
         )
-    group = TransformerGroup(
-        f"EPSG:4326+{GEOID_CRS[geoid].removeprefix('EPSG:')}",
-        "EPSG:4979",
-        always_xy=True,
-    )
+    with warnings.catch_warnings():
+        # pyproj warns that the best transformation is missing; we raise below
+        warnings.simplefilter("ignore", UserWarning)
+        group = TransformerGroup(
+            f"EPSG:4326+{GEOID_CRS[geoid].removeprefix('EPSG:')}",
+            "EPSG:4979",
+            always_xy=True,
+        )
     if not group.best_available or not group.transformers:
         grids = sorted(
             grid.short_name
