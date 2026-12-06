@@ -323,6 +323,13 @@ RUNTIME_CTOR_KWARGS: dict[str, Callable[[], dict[str, Any]]] = {
         ),
     ),
     "geom._src.operators.ReprojectLike": _runtime(like=_grid),
+    "geom._src.operators.TerrainCorrect": lambda: dict(
+        zip(
+            ("dem", "annotation", "calibration"),
+            __import__("_sar_scene").scene(__import__("_sar_scene").dem_heights(8))[:3],
+            strict=True,
+        )
+    ),
     "geom._src.operators.ResampleLike": _runtime(like=_grid),
     "io._src.operators.LoadFromSTAC": lambda: {"item": object(), "asset_key": "b"},
     "io._src.operators.ReadReprojectLike": lambda: {

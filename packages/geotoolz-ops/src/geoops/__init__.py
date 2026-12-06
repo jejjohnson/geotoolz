@@ -168,6 +168,7 @@ from geoops.geom import (
     Stitch,
     Tile,
     ToEllipsoidal,
+    TerrainCorrect,
     Vectorize,
 )
 from geoops.geom.coregister import (
@@ -652,6 +653,7 @@ __all__ = [
     "Tap",
     "Threshold",
     "Tile",
+    "TerrainCorrect",
     "ToEllipsoidal",
     "ToFloat32",
     "TrueColor",

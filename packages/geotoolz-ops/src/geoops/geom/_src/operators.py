@@ -86,6 +86,7 @@ from geoops.geom._src.array import (
     valid_pixel_mask,
 )
 from geoops.geom._src.datum import ELLIPSOID_DATUM, GEOID_CRS, geoid_undulation
+from geoops.geom._src.sar import terrain_correct
 from geoops.geom._src.sampling import (
     check_args,
     interp_with_plan,
@@ -4239,3 +4240,193 @@ class ToEllipsoidal(Operator):
             kind="height", units="m", positive="up", datum=ELLIPSOID_DATUM
         )
         return wrap_like(gt, out, attrs=gt.attrs.set(vertical=ellipsoidal))
+
+
+#: The bands of `TerrainCorrect`'s output, by ``flatten`` and ``masks``.
+_TERRAIN_BANDS = ("local_incidence", "layover_shadow_mask")
+
+
+class TerrainCorrect(Operator):
+    """A Sentinel-1 GRD scene in radar geometry to γ⁰ on a DEM's grid.
+
+    ```
+    # Shapes: N_ℓ × N_j radar pixels; H × W DEM cells
+
+    correct = TerrainCorrect(dem=dem, annotation=annotation, calibration=calibration)
+    # γ⁰_T = H (β⁰ A_β / A_γ), A_γ = Hᵀ (a ⊙ cos θ_loc)
+    out = correct(swath)  # (N_ℓ, N_j) DN -> (3, H, W): γ⁰_T, θ_loc, bitmask
+    ```
+
+    The recipe of the SAR geocoding design (geostack
+    ``docs/design/sar_geocoding.md``, §8 to §10): the DEM's heights become
+    ellipsoidal (`ToEllipsoidal`), each DEM cell's centre an ECEF target
+    (geophysix), its radar line and column the zero-Doppler solution
+    (`radiomax.sar.radar_coordinates`), and those positions one plan H from
+    the radar grid to the DEM cells (`coordinate_plan`). Each DEM cell is a
+    facet whose corners are the means of the cells that share them, so the
+    facets are the DEM's own cells. Its area aₖ and local incidence θ_loc
+    (`radiomax.sar.facet_area`, `local_angles`) give the area it shows the
+    radar, aₖ cos θ_loc (`radiomax.sar.gamma_area`), and the adjoint Hᵀ
+    spreads it over the radar pixels: A_γ, Small's (2011) normalisation
+    area. β⁰ A_β / A_γ, read back by H, is γ⁰_T. On flat ground it is
+    β⁰ tan θ. With ``flatten=False`` the output is σ⁰ from the product's
+    calibration, read by H with no terrain normalisation.
+
+    Shadow and layover come from profiles along each radar line: its
+    pixels' ground positions (the swath's lat and lon), the DEM's height
+    there, and each sample's slant range and look angle
+    (`radiomax.sar.profile_masks`). The flagged samples mark the radar
+    pixels they are imaged into, and the DEM cells read those through H.
+    Facets in shadow add no area to A_γ, so the profiles run whenever
+    ``flatten`` or ``masks`` is set. The bitmask follows ISCE3 and OPERA:
+    1 shadow, 2 layover, 3 both.
+
+    The output is a `GeoArray` on the DEM's grid with bands ``gamma0`` (or
+    ``sigma0``), ``local_incidence`` (degrees) and, with ``masks=True``,
+    ``layover_shadow_mask`` (0 to 3, as float). Its fill is NaN, written
+    where the DEM has no height, a cell falls off the image, or a radar
+    pixel it reads is nodata (DN equal to the swath's fill).
+
+    Requirements and limits:
+
+    - The DEM must be finer than the radar grid (Small 2011 upsamples it
+      well beyond): a radar pixel that no facet falls into has no A_γ and
+      makes γ⁰_T NaN around it.
+    - Radar pixels at the edge of the DEM's footprint collect area only
+      from inside it, so γ⁰_T is too high in the outermost ring of cells;
+      and a shadow cast from terrain off the DEM, nearer the sensor, is not
+      seen. Give the DEM a margin around the area wanted, and crop it off.
+    - Only the radar window the DEM covers is read, and every array over
+      the DEM cells is held at once (float64), so a full scene is corrected
+      DEM tile by DEM tile, each tile with a margin.
+    - Sentinel-1's sub-pixel corrections (bistatic delay, Doppler shift of
+      the range, solid Earth tides) are left out, as in
+      `radiomax.sar.radar_coordinates`, and so is thermal-noise removal.
+
+    Args:
+        dem: The DEM, a single-band `GeoArray` of heights in metres whose
+            ``attrs["vertical"]`` names their datum (as `ToEllipsoidal`
+            requires; a ``"WGS84"`` DEM is used as it is). Its fill is
+            nodata.
+        annotation: The scene's geometry, a
+            `geoproducts.sentinel1.S1Annotation` or any object with its
+            fields (orbit state vectors, line timing, ground spacing,
+            slant-to-ground polynomials).
+        calibration: The scene's calibration tables at every pixel, a
+            `geoproducts.sentinel1.S1Calibration` or any object with
+            ``beta0`` and ``sigma0`` arrays of the image's shape.
+        scheme: The plan's interpolation, a `coordinate_plan` scheme name
+            (``"linear"``, ``"nearest"``, ``"cubic"``, ...).
+        flatten: γ⁰_T (Small's terrain flattening) when true; σ⁰ geocoded
+            when false.
+        masks: Whether to add the layover and shadow bitmask band.
+
+    Raises:
+        TypeError: The input is not a `geoarray.GeoSwath`, or the DEM is not
+            a `GeoArray`.
+        ValueError: The swath is not one ``(row, col)`` image, the DEM has
+            more than one band or no vertical datum, or a calibration table
+            does not match the image.
+        ImportError: Without the ``[interp]`` extra (functax).
+
+    References:
+        Small (2011), Flattening gamma: radiometric terrain correction for
+        SAR imagery, *IEEE TGRS* 49(8), 3081–3093,
+        doi:10.1109/TGRS.2011.2120616.
+
+    Example:
+        >>> import geoproducts
+        >>> import geoops as gz
+        >>> annotation, swath, calibration = geoproducts.sentinel1.read_grd(
+        ...     "S1A_IW_GRDH_1SDV_….SAFE", pol="VV"
+        ... )  # doctest: +SKIP
+        >>> correct = gz.geom.TerrainCorrect(
+        ...     dem=dem, annotation=annotation, calibration=calibration
+        ... )  # doctest: +SKIP
+        >>> out = correct(swath)  # doctest: +SKIP
+        >>> out.attrs["band_names"]  # doctest: +SKIP
+        ('gamma0', 'local_incidence', 'layover_shadow_mask')
+    """
+
+    backends: ClassVar[tuple[str, ...]] = ("numpy",)
+    # radar pixels geocoded onto the DEM's grid
+    coupling: ClassVar[Coupling] = Coupling(
+        couples={"space"}, reach=None, kind="conversion"
+    )
+    # holds a raster and the scene's records
+    forbid_in_yaml = True
+
+    def __init__(
+        self,
+        *,
+        dem: GeoArray,
+        annotation: Any,
+        calibration: Any,
+        scheme: str = "linear",
+        flatten: bool = True,
+        masks: bool = True,
+    ) -> None:
+        self.dem = dem
+        self.annotation = annotation
+        self.calibration = calibration
+        self.scheme = scheme
+        self.flatten = flatten
+        self.masks = masks
+
+    def _apply(self, swath: geoarray.GeoSwath) -> GeoArray:
+        dem = require_geoarray(self.dem, "TerrainCorrect", arg="dem")
+        if not isinstance(swath, geoarray.GeoSwath):
+            raise TypeError(
+                "TerrainCorrect expects a geoarray.GeoSwath of DN in radar "
+                f"geometry; got {type(swath).__name__}"
+            )
+        dn = np.asarray(swath.data)
+        if dn.ndim != 2 or np.ndim(swath.lat) != 2:
+            raise ValueError(
+                "TerrainCorrect corrects one (row, col) image; got a swath of "
+                f"shape {dn.shape}"
+            )
+        table = "beta0" if self.flatten else "sigma0"
+        if np.shape(getattr(self.calibration, table)) != dn.shape:
+            raise ValueError(
+                f"TerrainCorrect: calibration.{table} is "
+                f"{np.shape(getattr(self.calibration, table))} but the image is "
+                f"{dn.shape}"
+            )
+        if dem.ndim == 3 and dem.shape[0] != 1 or dem.ndim not in (2, 3):
+            raise ValueError(
+                f"TerrainCorrect: the DEM is one band of heights; got {dem.shape}"
+            )
+        ellipsoidal = ToEllipsoidal()(dem)
+        heights = as_float(np.asarray(ellipsoidal.data)).reshape(dem.shape[-2:])
+        heights = np.where(
+            invalid_values(ellipsoidal).reshape(heights.shape), np.nan, heights
+        ).astype(np.float64)
+        products = terrain_correct(
+            dn,
+            np.asarray(swath.lat),
+            np.asarray(swath.lon),
+            heights,
+            ellipsoidal.transform,
+            ellipsoidal.crs,
+            self.annotation,
+            self.calibration,
+            dn_fill=swath.fill_value,
+            scheme=self.scheme,
+            flatten=self.flatten,
+            masks=self.masks,
+        )
+        bands = [products.value, products.local_incidence]
+        names = ["gamma0" if self.flatten else "sigma0", _TERRAIN_BANDS[0]]
+        if products.mask is not None:
+            bands.append(products.mask)
+            names.append(_TERRAIN_BANDS[1])
+        attrs = {k: v for k, v in swath.attrs.items() if k != "units"}
+        return wrap_like(
+            ellipsoidal,
+            np.stack(bands),
+            fill_value=np.nan,
+            attrs=attrs,
+            band_names=names,
+            dims=("band", "y", "x"),
+        )

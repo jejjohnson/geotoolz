@@ -71,6 +71,7 @@ from geoops.geom._src.operators import (
     Stitch,
     Tile,
     ToEllipsoidal,
+    TerrainCorrect,
     Vectorize,
 )
 from geoops.geom._src.sampling import interp_at
@@ -117,6 +118,7 @@ __all__ = [
     "SlidingWindow",
     "Stitch",
     "Tile",
+    "TerrainCorrect",
     "ToEllipsoidal",
     "Vectorize",
     "adaptive_curl_2d",
