@@ -11,20 +11,22 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+
 pytest.importorskip("functax.interp")
 
-import _sar_scene as sar  # noqa: E402
-from geophysix.earth import geodetic_to_ecef  # noqa: E402
-from radiomax.sar import (  # noqa: E402
+import _sar_scene as sar
+from geophysix.earth import geodetic_to_ecef
+from radiomax.sar import (
     dn_to_backscatter,
     local_angles,
     orbit_state,
     radar_coordinates,
 )
 
-from geoops._src.geo import pixel_xy  # noqa: E402
-from geoops._src.scattered import x64  # noqa: E402
-from geoops.geom import TerrainCorrect, coordinate_plan  # noqa: E402
+from geoops._src.geo import pixel_xy
+from geoops._src.scattered import x64
+from geoops.geom import TerrainCorrect, coordinate_plan
+
 
 #: The flat scene's DEM spacing, 0.00005° (about 5.6 m): over five times finer
 #: than the 30 m radar grid, as area projection needs.
@@ -45,14 +47,17 @@ def _correct(scene: tuple, **kwargs: object) -> np.ndarray:
 
 
 def _cell_geometry(dem, annotation) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """The cells' ECEF centres on the ellipsoid, (ℓ, j), and ellipsoid incidence."""
+    """The cells' ECEF centres on the ellipsoid, (line, j), and ellipsoid incidence."""
     rows, cols = np.indices(dem.shape)
     lon, lat = pixel_xy(dem.transform, rows, cols)
     target = np.stack(geodetic_to_ecef(lon, lat, 0.0), axis=-1).reshape(-1, 3)
     line, column = radar_coordinates(target, annotation)
     time = annotation.first_line_time + line * annotation.azimuth_interval
     position, velocity, _ = orbit_state(
-        time, annotation.orbit_time, annotation.orbit_position, annotation.orbit_velocity
+        time,
+        annotation.orbit_time,
+        annotation.orbit_position,
+        annotation.orbit_velocity,
     )
     lam, phi = np.deg2rad(lon.ravel()), np.deg2rad(lat.ravel())
     up = np.stack(
@@ -68,11 +73,15 @@ def test_flat_scene_gives_beta0_tan_theta_and_no_mask() -> None:
 
     Measured on this scene: γ⁰_T within 1.43 % of β⁰ tan θ on the cells at
     least 10 from the DEM's edge (the outer ring sees radar pixels that only
-    half the DEM covers), and θ_loc within 2 × 10⁻⁸ degrees of θ.
+    half the DEM covers), and θ_loc within 2 x 10⁻⁸ degrees of θ.
     """
     scene = sar.scene(sar.dem_heights(200))
     out = _correct(scene)
-    assert out.attrs["band_names"] == ("gamma0", "local_incidence", "layover_shadow_mask")
+    assert out.attrs["band_names"] == (
+        "gamma0",
+        "local_incidence",
+        "layover_shadow_mask",
+    )
     gamma0, incidence, mask = np.asarray(out.data)
     _, _, theta = _cell_geometry(scene[0], scene[1])
     want = sar.BETA0 * np.tan(np.deg2rad(theta))
@@ -83,7 +92,7 @@ def test_flat_scene_gives_beta0_tan_theta_and_no_mask() -> None:
 
 
 def test_flatten_false_is_the_plan_applied_to_sigma0() -> None:
-    """``flatten=False``: σ⁰ from the calibration, read by the geocoding plan."""
+    """``flatten=False``: sigma⁰ from the calibration, read by the geocoding plan."""
     scene = sar.scene(sar.dem_heights(60))
     dem, annotation, calibration, swath = scene
     out = _correct(scene, flatten=False, masks=False)
@@ -103,12 +112,12 @@ def _mask_bits(hill: tuple[float, float]) -> tuple[np.ndarray, np.ndarray]:
 
 
 def test_steep_hill_has_layover_in_front_and_shadow_behind() -> None:
-    """A 600 m hill (σ 300 m, slopes to 50.5°) seen at about 40.6°.
+    """A 600 m hill (sigma 300 m, slopes to 50.5°) seen at about 40.6°.
 
     Its steepest slopes pass the incidence (layover) and the 49.4° that
     makes the back slope hide from the radar (shadow). The sensor is to the
     west, at lower column numbers: the layover is mostly in front of the
-    peak, the shadow behind it, and nothing beyond three σ is masked.
+    peak, the shadow behind it, and nothing beyond three sigma is masked.
     """
     layover, shadow = _mask_bits((600.0, 300.0))
     centre = (200 - 1) / 2.0
@@ -122,7 +131,7 @@ def test_steep_hill_has_layover_in_front_and_shadow_behind() -> None:
 
 
 def test_gentle_hill_has_no_mask() -> None:
-    """A 300 m hill with σ = 300 m (slopes to 31°) has neither layover nor shadow."""
+    """A 300 m hill, sigma 300 m (slopes to 31°): no layover and no shadow."""
     layover, shadow = _mask_bits((300.0, 300.0))
     assert not layover.any()
     assert not shadow.any()
@@ -131,7 +140,7 @@ def test_gentle_hill_has_no_mask() -> None:
 def test_refuses_a_plain_raster() -> None:
     dem, annotation, calibration, _ = sar.scene(sar.dem_heights(20))
     op = TerrainCorrect(dem=dem, annotation=annotation, calibration=calibration)
-    with pytest.raises(TypeError, match="TerrainCorrect expects a geoarray.GeoSwath"):
+    with pytest.raises(TypeError, match=r"TerrainCorrect expects a geoarray\.GeoSwath"):
         op(dem)
 
 

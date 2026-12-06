@@ -86,12 +86,12 @@ from geoops.geom._src.array import (
     valid_pixel_mask,
 )
 from geoops.geom._src.datum import ELLIPSOID_DATUM, GEOID_CRS, geoid_undulation
-from geoops.geom._src.sar import terrain_correct
 from geoops.geom._src.sampling import (
     check_args,
     interp_with_plan,
     plan_at,
 )
+from geoops.geom._src.sar import terrain_correct
 from geoops.geom._src.stencils import difference_offsets
 from geoops.geom._src.warp import target_coordinates, warp
 
@@ -4393,7 +4393,7 @@ class TerrainCorrect(Operator):
                 f"{np.shape(getattr(self.calibration, table))} but the image is "
                 f"{dn.shape}"
             )
-        if dem.ndim == 3 and dem.shape[0] != 1 or dem.ndim not in (2, 3):
+        if (dem.ndim == 3 and dem.shape[0] != 1) or dem.ndim not in (2, 3):
             raise ValueError(
                 f"TerrainCorrect: the DEM is one band of heights; got {dem.shape}"
             )

@@ -166,9 +166,9 @@ from geoops.geom import (
     SegmentStitch,
     SlidingWindow,
     Stitch,
+    TerrainCorrect,
     Tile,
     ToEllipsoidal,
-    TerrainCorrect,
     Vectorize,
 )
 from geoops.geom.coregister import (
@@ -651,9 +651,9 @@ __all__ = [
     "SwathToGrid",
     "Switch",
     "Tap",
+    "TerrainCorrect",
     "Threshold",
     "Tile",
-    "TerrainCorrect",
     "ToEllipsoidal",
     "ToFloat32",
     "TrueColor",

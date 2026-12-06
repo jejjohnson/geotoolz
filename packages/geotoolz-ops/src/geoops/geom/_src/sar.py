@@ -166,7 +166,10 @@ def terrain_correct(
     line, column = radar_coordinates(centre, annotation)
     time = annotation.first_line_time + line * annotation.azimuth_interval
     position, velocity, acceleration = orbit_state(
-        time, annotation.orbit_time, annotation.orbit_position, annotation.orbit_velocity
+        time,
+        annotation.orbit_time,
+        annotation.orbit_position,
+        annotation.orbit_velocity,
     )
     incidence, _ = local_angles(centre, position, velocity, normal.reshape(-1, 3))
 
@@ -212,7 +215,13 @@ def terrain_correct(
         if flatten:
             beta0 = dn_to_backscatter(dn_window, np.asarray(calibration.beta0[window]))
             weight = _projected_area(
-                centre, position, velocity, acceleration, time, area, incidence,
+                centre,
+                position,
+                velocity,
+                acceleration,
+                time,
+                area,
+                incidence,
                 annotation,
             )
             weight = np.where(ok & ~shadow & np.isfinite(weight), weight, 0.0)
@@ -222,7 +231,9 @@ def terrain_correct(
             np.divide(beta0.ravel(), ratio, out=flattened, where=ratio > 0.0)
             value = np.asarray(plan(flattened))
         else:
-            sigma0 = dn_to_backscatter(dn_window, np.asarray(calibration.sigma0[window]))
+            sigma0 = dn_to_backscatter(
+                dn_window, np.asarray(calibration.sigma0[window])
+            )
             value = np.asarray(plan(sigma0.ravel()))
 
     value = np.where(on_image, value, np.nan).reshape(rows, cols)
@@ -253,14 +264,16 @@ def _cell_lonlat(
     affine = affine_of(transform)
     rows, cols = shape
     # centres at (i + ½, j + ½) in pixel space, corners at (i, j)
-    centre = _pixel_to_lonlat(affine, crs, *np.indices((rows, cols)), 0.5)
-    corner = _pixel_to_lonlat(affine, crs, *np.indices((rows + 1, cols + 1)), 0.0)
+    centre = _pixel_to_lonlat(affine, crs, np.indices((rows, cols)), 0.5)
+    corner = _pixel_to_lonlat(affine, crs, np.indices((rows + 1, cols + 1)), 0.0)
     return centre, corner
 
 
 def _pixel_to_lonlat(
-    affine: Affine, crs: Any, rows: np.ndarray, cols: np.ndarray, offset: float
+    affine: Affine, crs: Any, index: np.ndarray, offset: float
 ) -> tuple[np.ndarray, np.ndarray]:
+    """Lon and lat of pixel-space points ``index + offset``, ``index`` (2, ...)."""
+    rows, cols = index
     r = rows.astype(np.float64) + offset
     c = cols.astype(np.float64) + offset
     x = affine.c + affine.a * c + affine.b * r
@@ -306,7 +319,9 @@ def _projected_area(
     slant = slant_range(target, position)
     sets = (annotation.srgr_time, annotation.srgr_origin, annotation.srgr_coefficients)
     # g′(r) by a central difference over ±1 m; δ_r = Δg / g′(r)
-    rate = (ground_range(slant + 1.0, time, *sets) - ground_range(slant - 1.0, time, *sets)) / 2.0
+    rate = (
+        ground_range(slant + 1.0, time, *sets) - ground_range(slant - 1.0, time, *sets)
+    ) / 2.0
     pixel_area = azimuth * annotation.ground_spacing / rate
     return gamma_area(area.ravel(), incidence) / pixel_area
 
@@ -364,9 +379,11 @@ def _radar_masks(
         coords = np.stack([np.nan_to_num(row), np.nan_to_num(col)])
         height = map_coordinates(filled, coords, order=1, mode="nearest")
         target = _ecef(lo, la, height)
-        time = annotation.first_line_time + (
-            line0 + np.arange(start, stop, dtype=np.float64)
-        ) * annotation.azimuth_interval
+        time = (
+            annotation.first_line_time
+            + (line0 + np.arange(start, stop, dtype=np.float64))
+            * annotation.azimuth_interval
+        )
         position, _, _ = orbit_state(
             time,
             annotation.orbit_time,

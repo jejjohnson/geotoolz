@@ -56,7 +56,7 @@ def _slant_of_angle(angle: np.ndarray) -> np.ndarray:
 
 
 def _srgr() -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
-    """g(r): arc length on the equator from a near edge, as a quintic in r − r₀."""
+    """g(r): arc length on the equator from a near edge, as a quintic in r - r₀."""
     angle = np.deg2rad(np.linspace(-0.2, 0.2, 401))
     slant = _slant_of_angle(angle)
     origin = float(slant[0])
@@ -67,7 +67,7 @@ def _srgr() -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
 
 def _footprint(line_time: np.ndarray, ground: np.ndarray) -> tuple[Any, Any]:
     """Lat and lon of the ellipsoid points at azimuth times and ground ranges."""
-    srgr_time, srgr_origin, coefficients, _ = _srgr()
+    _, srgr_origin, coefficients, _ = _srgr()
     # invert g(r) on a fine table of r
     table = np.linspace(srgr_origin[0] - 2e3, srgr_origin[0] + 6e4, 200_001)
     g_table = np.polynomial.polynomial.polyval(table - srgr_origin[0], coefficients[0])
@@ -75,7 +75,7 @@ def _footprint(line_time: np.ndarray, ground: np.ndarray) -> tuple[Any, Any]:
     z = SPEED * line_time
     a, b = WGS84.semi_major, WGS84.semi_minor
     rho = a * np.sqrt(1.0 - (z / b) ** 2)
-    # in the line's plane: |Q − P| = r with |P| = ρ; the solution east of Q
+    # in the line's plane: |Q - P| = r with |P| = rho; the solution east of Q
     qx, qy = SENSOR_XY
     d = np.hypot(qx, qy)
     along = (d**2 + rho**2 - slant**2) / (2.0 * d)
@@ -91,7 +91,7 @@ def _footprint(line_time: np.ndarray, ground: np.ndarray) -> tuple[Any, Any]:
 
 
 def dem_heights(size: int, hill: tuple[float, float] | None = None) -> np.ndarray:
-    """A ``(size, size)`` DEM: flat, or a Gaussian hill (height m, σ m) in the middle."""
+    """A ``(size, size)`` DEM: flat, or a Gaussian hill (height, sigma; m) centred."""
     if hill is None:
         return np.zeros((size, size))
     height, sigma = hill
@@ -101,7 +101,9 @@ def dem_heights(size: int, hill: tuple[float, float] | None = None) -> np.ndarra
     return height * np.exp(-(x**2 + y**2) / (2.0 * sigma**2))
 
 
-def scene(heights: np.ndarray) -> tuple[GeoArray, SimpleNamespace, SimpleNamespace, GeoSwath]:
+def scene(
+    heights: np.ndarray,
+) -> tuple[GeoArray, SimpleNamespace, SimpleNamespace, GeoSwath]:
     """The DEM, annotation, calibration and DN swath around ``heights``."""
     size = heights.shape[0]
     half = size * DEM_STEP / 2.0
@@ -139,7 +141,9 @@ def scene(heights: np.ndarray) -> tuple[GeoArray, SimpleNamespace, SimpleNamespa
     annotation.srgr_coefficients = coefficients.copy()
     annotation.srgr_coefficients[0, 0] -= first_column * SPACING
     annotation.shape = (lines, columns)
-    line_time = annotation.first_line_time + np.arange(lines) * annotation.azimuth_interval
+    line_time = (
+        annotation.first_line_time + np.arange(lines) * annotation.azimuth_interval
+    )
     ground = (first_column + np.arange(columns)) * SPACING
     lat, lon = _footprint(line_time[:, None], ground[None, :])
     calibration = SimpleNamespace(
