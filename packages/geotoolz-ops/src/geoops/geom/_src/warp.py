@@ -6,6 +6,11 @@ CRS, once on the host with pyproj, X_{*,k} = φ(c_k); a functax scheme then
 plans H on the source grid at X_*, and every frame and band is
 f̂(X_*) = H y. The source transform enters the plan as an array, so the
 plan and its apply trace under ``jit`` on a JAX carrier.
+
+The plan itself is `coordinate_plan` (#863): H on a source grid's index space,
+read at fractional (row, col) positions the caller gives. A warp computes
+those positions from the target grid through T⁻¹; SAR geocoding takes them
+from the radar geometry, and terrain flattening needs H's adjoint.
 """
 
 from __future__ import annotations
@@ -16,8 +21,14 @@ import numpy as np
 import pyproj
 from geoarray import GeoArray, Grid
 
+from geoops._src.optional import optional_module
+from geoops.geom._src.array import resolve_scheme
 
-__all__ = ["target_coordinates", "warp"]
+
+_OUTSIDE = ("nan", "fill", "clip", "extrapolate")
+
+
+__all__ = ["coordinate_plan", "target_coordinates", "warp"]
 
 
 def target_coordinates(target: Grid, source_crs: pyproj.CRS | None) -> np.ndarray:
@@ -68,16 +79,12 @@ def warp(
         The values ``(..., H′, W′)`` on JAX, and the output fill value.
     """
     import jax.numpy as jnp
-    from functax.interp import Linear, Nearest, Policies
+    from functax.interp import Nearest
 
-    policies = Policies(
-        outside="nan", missing="propagate", boundary=boundary, extent="cells"
+    row, col = _source_indices(gt, coordinates)
+    plan = coordinate_plan(
+        (gt.height, gt.width), row, col, scheme=scheme, boundary=boundary
     )
-    if isinstance(scheme, Nearest | Linear):
-        source, points = _affine_source(gt, coordinates)
-    else:
-        source, points = _index_source(gt, coordinates)
-    plan = scheme.plan(source, points, policies=policies)
     data = jnp.asarray(gt.data)
     # y: every frame and band flattened once, (..., H, W) -> (..., N)
     flat = data.reshape(*data.shape[:-2], gt.height * gt.width)
@@ -111,41 +118,121 @@ def warp(
     return out.reshape(*data.shape[:-2], *target.shape), fill
 
 
-def _affine_source(gt: GeoArray, coordinates: np.ndarray) -> tuple[Any, Any]:
-    """The source as its ``AffineGrid`` and X_* as points in its CRS."""
-    import jax.numpy as jnp
-    from functax.geometry import AffineGrid, Points
+def coordinate_plan(
+    source_shape: tuple[int, int],
+    row: Any,
+    col: Any,
+    *,
+    scheme: Any = "linear",
+    boundary: str | None = None,
+    outside: str = "nan",
+) -> Any:
+    """H: a functax plan reading an ``(H, W)`` grid at N fractional (row, col).
 
-    source = AffineGrid(jnp.asarray(gt.transform), (gt.height, gt.width))
-    return source, Points(jnp.asarray(coordinates))
+    Pixel (i, j) has its centre at (row, col) = (i, j) and its cell from
+    i − ½ to i + ½, so an integer position reads that pixel exactly and a
+    position is inside the grid when it lies in [−½, H − ½] × [−½, W − ½]
+    (functax's ``extent="cells"``). For a source image y, flattened row-major
+    to n = H·W values, the plan is the sparse matrix H ∈ ℝ^{N×n} with
+    (H y)ₖ = Σᵢ wₖᵢ yᵢ, the scheme's weights (bilinear: the four neighbours).
+    ``plan(y)`` is H y, ``(..., n) → (..., N)``, and ``plan.adjoint(z)`` is
+    Hᵀ z, ``(..., N) → (..., n)``: it scatters each point's value into the
+    pixels it reads with the same weights. Under ``outside="nan"`` a point
+    off the grid reads NaN forward and contributes nothing to the adjoint.
 
+    The positions may be NumPy or JAX, and the plan traces under ``jit``. The
+    plan's dtype follows JAX's: build and apply it under
+    ``jax.enable_x64(True)`` for float64 weights.
 
-def _index_source(gt: GeoArray, coordinates: np.ndarray) -> tuple[Any, Any]:
-    """The source in pixel-index space and X_* as fractional (row, col).
+    Args:
+        source_shape: The source grid's ``(H, W)``.
+        row: The fractional row of each point, ``(N,)``.
+        col: The fractional column of each point, ``(N,)``.
+        scheme: A ``resampling`` name of `Reproject(engine="interp")`
+            (``"nearest"``, ``"linear"`` / ``"bilinear"``, ``"cubic"`` /
+            ``"bicubic"``, ``"cubic_spline"``) or a functax scheme instance.
+        boundary: How taps past the edge read (functax's ``boundary``);
+            ``None`` takes the scheme's (``"edge"``, and ``"mirror"`` for the
+            B-spline, whose prefilter needs it).
+        outside: functax's ``outside`` policy for points off the grid.
 
-    The same read-out as on the ``AffineGrid``: pixel (i, j) has its centre at
-    (i + ½, j + ½) and its cell from i to i + 1, and a target x maps to
-    (row, col) through T⁻¹. functax's cubic and spline plans refuse an
-    ``AffineGrid`` source (an ``IndexError`` while checking its axes), so the
-    wider schemes read the equivalent ``RectilinearGrid`` instead.
+    Returns:
+        A ``functax.interp.Plan`` with ``N`` targets on the flat source.
+
+    Raises:
+        ValueError: The shapes or ``outside`` are wrong, or the scheme name is
+            unknown.
+        ImportError: functax's plans are missing (the ``[interp]`` extra).
+
+    Example:
+        >>> import numpy as np
+        >>> plan = coordinate_plan((2, 3), np.array([0.0, 0.5]), np.array([1.0, 1.5]))
+        >>> image = np.arange(6.0)  # [[0, 1, 2], [3, 4, 5]] flattened
+        >>> np.asarray(plan(image)).tolist()
+        [1.0, 3.0]
+        >>> np.asarray(plan.adjoint(np.ones(2))).tolist()
+        [0.0, 1.25, 0.25, 0.0, 0.25, 0.25]
     """
     import jax.numpy as jnp
-    from functax.geometry import Axis, Points, RectilinearGrid
+
+    if len(source_shape) != 2:
+        raise ValueError(
+            f"coordinate_plan: source_shape is (H, W), got {tuple(source_shape)!r}"
+        )
+    if outside not in _OUTSIDE:
+        raise ValueError(
+            f"coordinate_plan: outside is one of {_OUTSIDE}, got {outside!r}"
+        )
+    if isinstance(scheme, str):
+        scheme, default_boundary = resolve_scheme(scheme)
+    else:
+        default_boundary = "mirror" if type(scheme).__name__ == "BSpline" else "edge"
+    interp = optional_module(
+        "functax.interp", "interp", feature="geoops.geom.coordinate_plan"
+    )
+    geometry = optional_module(
+        "functax.geometry", "interp", feature="geoops.geom.coordinate_plan"
+    )
+    rows = jnp.asarray(row)
+    cols = jnp.asarray(col)
+    if rows.ndim != 1 or rows.shape != cols.shape:
+        raise ValueError(
+            "coordinate_plan: row and col are two (N,) arrays, got shapes "
+            f"{rows.shape} and {cols.shape}"
+        )
+    policies = interp.Policies(
+        outside=outside,
+        missing="propagate",
+        boundary=default_boundary if boundary is None else boundary,
+        extent="cells",
+    )
+
+    def axis(n: int) -> Any:
+        # nodes at the pixel centres 0 … n − 1, cells from −½ to n − ½
+        edges = jnp.arange(n + 1, dtype=rows.dtype) - 0.5
+        return geometry.Axis(edges[:-1] + 0.5, edges=edges)
+
+    height, width = (int(n) for n in source_shape)
+    source = geometry.RectilinearGrid((axis(height), axis(width)))
+    points = geometry.Points(jnp.stack([rows, cols], axis=-1))
+    return scheme.plan(source, points, policies=policies)
+
+
+def _source_indices(gt: GeoArray, coordinates: np.ndarray) -> tuple[Any, Any]:
+    """X_* as fractional (row, col) on ``gt``, pixel centres at the integers.
+
+    (col + ½, row + ½) = A⁻¹ (x − c, y − f), with A = [[a, b], [d, e]]. The
+    transform enters as an array, so the positions trace with a JAX carrier.
+    """
+    import jax.numpy as jnp
 
     a, b, c, d, e, f = (
         jnp.asarray(gt.transform, dtype=jnp.float64)[k] for k in range(6)
     )
     x = jnp.asarray(coordinates[:, 0])
     y = jnp.asarray(coordinates[:, 1])
-    # (col, row) = A⁻¹ (x − c, y − f), with A = [[a, b], [d, e]]
     determinant = a * e - b * d
     dx, dy = x - c, y - f
-    col = (e * dx - b * dy) / determinant
-    row = (a * dy - d * dx) / determinant
-
-    def axis(n: int) -> Any:
-        edges = jnp.arange(n + 1, dtype=jnp.float64)
-        return Axis(edges[:-1] + 0.5, edges=edges)
-
-    source = RectilinearGrid((axis(gt.height), axis(gt.width)))
-    return source, Points(jnp.stack([row, col], axis=-1))
+    col = (e * dx - b * dy) / determinant - 0.5
+    row = (a * dy - d * dx) / determinant - 0.5
+    return row, col
