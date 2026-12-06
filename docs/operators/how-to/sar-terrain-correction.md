@@ -11,8 +11,8 @@ Mountains move in that geometry (a 47 m height error alone moves a pixel by seve
 
 1. The DEM's heights become ellipsoidal (`ToEllipsoidal`), and each cell's centre an Earth-fixed position P.
 2. radiomax solves the zero-Doppler condition for each P and gives its radar line and column; `coordinate_plan` turns those into the plan H that reads the radar image at every DEM cell.
-3. Each DEM cell is a facet (its corners are the means of the cells that share them). radiomax gives its area a and local incidence θ_loc, so the area it shows the radar is a cos θ_loc, and none in shadow.
-4. The adjoint Hᵀ spreads those areas over the radar pixels, giving A_γ, the area each radar pixel actually sees. γ⁰_T = H(β⁰ A_β / A_γ), with A_β the radar pixel's own area; on flat ground it is β⁰ tan θ.
+3. Each DEM cell is split into facets no larger than the radar pixels (`upsample`, chosen for you by default), interpolated bilinearly, and each cell's value is the mean of its facets'. radiomax gives its area a and local incidence θ_loc, so the area it shows the radar is a cos θ_loc, and none in shadow.
+4. The adjoint Hᵀ spreads those areas over the radar pixels, giving A_γ, the area each radar pixel actually sees, in units of the radar pixel's own area A_β. The same adjoint spreads each facet's footprint in radar pixels, which sums to 1 per pixel where the facets tile the radar grid; dividing by it cancels the aliasing of point-sampled facets and the half-covered pixels at the DEM's edge. γ⁰_T = H(β⁰ A_β / A_γ), which on flat ground is β⁰ tan θ.
 5. Shadow and layover come from profiles along each radar line: the swath's ground positions, the DEM's height there, and each sample's slant range and look angle. The flagged samples mark the radar pixels they are imaged into, and the DEM cells read those through H.
 
 The output's bands are `gamma0` (or `sigma0` with `flatten=False`), `local_incidence` in degrees and `layover_shadow_mask` (0 clear, 1 shadow, 2 layover, 3 both, as OPERA's RTC mask), with NaN as the fill.
@@ -50,9 +50,9 @@ mask = out.data[2]                                             # (3600, 3600) 0 
 
 ## Choose the DEM
 
-- **Finer than the radar grid.** A radar pixel that no DEM cell falls into has no area A_γ, and γ⁰_T is NaN around it. On a synthetic flat scene with 30 m radar pixels, a DEM of about 11 m gave γ⁰_T within 4.9 % of β⁰ tan θ away from its edges, and one of about 5.6 m within 1.4 %; upsample a coarse DEM first (`gz.geom.Resample`).
-- **With a margin.** Radar pixels at the edge of the DEM's footprint collect area only from inside it, so γ⁰_T is too high in the outermost cells, and a shadow cast by terrain off the DEM, nearer the sensor, is not seen. Read the DEM a little larger than the area wanted and crop the output.
-- **One tile at a time for a full scene.** Only the radar window the DEM covers is read, but every array over the DEM cells is float64 and held at once. Correct a scene DEM tile by DEM tile, each with its margin, and mosaic the cropped tiles (`gz.geom.Mosaic`).
+- **Any spacing.** The DEM's cells are split into facets no coarser than the radar grid (`upsample=None`; a 1 arc-second DEM, about 31 m, against 10 m GRD pixels is split 4 × 4), and the footprint normalisation removes the ripple of spreading facets onto the radar grid. On a synthetic flat scene γ⁰_T matched β⁰ tan θ to within 2 × 10⁻⁵ at DEM spacings of about 5.6, 11, 22 and 30 m, against 10 m and 30 m radar pixels. What a finer DEM still buys is terrain detail, not a smaller flat-ground error.
+- **With a margin.** A shadow cast by terrain off the DEM, nearer the sensor, is not seen. Read the DEM a little larger than the area wanted and crop the output.
+- **One tile at a time for a full scene.** Only the radar window the DEM covers is read, but every array over the facets is float64 and held at once, `upsample`² facets per DEM cell. Correct a scene DEM tile by DEM tile, each with its margin, and mosaic the cropped tiles (`gz.geom.Mosaic`).
 
 ## What it leaves out
 

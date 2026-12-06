@@ -132,9 +132,9 @@ spread = plan.adjoint(np.ones(2)).reshape(image.shape)         # (2, 3) Hᵀ 1
 ## SAR terrain correction
 
 `TerrainCorrect(dem=..., annotation=..., calibration=...)` takes a Sentinel-1 GRD `GeoSwath` of digital numbers in radar geometry and returns a `GeoArray` on the DEM's grid with three bands: γ⁰_T, terrain-flattened by Small's area projection, the local incidence angle θ_loc in degrees, and the layover and shadow bitmask in ISCE3's convention (1 shadow, 2 layover, 3 both).
-It composes `ToEllipsoidal`, geophysix's `geodetic_to_ecef`, radiomax's SAR geometry and `coordinate_plan`: the plan H reads the radar image at each DEM cell's line and column, its adjoint Hᵀ spreads each facet's area a cos θ_loc over the radar pixels to give A_γ, and γ⁰_T = H(β⁰ A_β / A_γ), which is β⁰ tan θ on flat ground.
+It composes `ToEllipsoidal`, geophysix's `geodetic_to_ecef`, radiomax's SAR geometry and `coordinate_plan`: the plan H reads the radar image at each DEM cell's line and column, its adjoint Hᵀ spreads each facet's area a cos θ_loc over the radar pixels to give A_γ, normalised by the facets' footprints spread the same way so the aliasing of the spreading cancels, and γ⁰_T = H(β⁰ A_β / A_γ), which is β⁰ tan θ on flat ground.
 `flatten=False` returns σ⁰ geocoded instead, and `masks=False` drops the bitmask band.
-The DEM must be finer than the radar grid, and needs a margin around the area wanted; the [recipe](../how-to/sar-terrain-correction.md) has the steps and the limits.
+Each DEM cell is split into facets no coarser than the radar grid (`upsample`), and the DEM needs a margin around the area wanted; the [recipe](../how-to/sar-terrain-correction.md) has the steps and the limits.
 
 ::: geoops.geom
 

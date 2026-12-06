@@ -71,7 +71,7 @@ def test_flat_scene_gives_beta0_tan_theta_and_no_mask(
     The footprint reference cancels the aliasing of the facets on the radar
     grid and the partial cover at the DEM's edge. Measured on these scenes,
     every cell included: gamma0 within 1.7e-5 (11 m DEM, 30 m radar) and
-    1.2e-6 (30 m DEM, 10 m radar, upsampled 3 times) of beta0 tan(theta).
+    1.2e-6 (30 m DEM, 10 m radar, upsampled 4 times) of beta0 tan(theta).
     """
     monkeypatch.setattr(sar, "DEM_STEP", step)
     monkeypatch.setattr(sar, "SPACING", radar)

@@ -4298,8 +4298,8 @@ class TerrainCorrect(Operator):
       each DEM cell is split into the fewest facets, interpolated
       bilinearly, that are no larger than the radar grid's finer ground
       spacing (Small 2011 likewise upsamples the DEM), and a cell's value is
-      the mean of its facets'. A 30 m DEM against 10 m GRD pixels is split
-      3 × 3.
+      the mean of its facets'. A 1 arc-second DEM (about 31 m) against
+      10 m GRD pixels is split 4 × 4.
     - A shadow cast from terrain off the DEM, nearer the sensor, is not
       seen. Give the DEM a margin around the area wanted, and crop it off.
     - Only the radar window the DEM covers is read, and every array over
@@ -4334,7 +4334,8 @@ class TerrainCorrect(Operator):
     Raises:
         TypeError: The input is not a `geoarray.GeoSwath`, or the DEM is not
             a `GeoArray`.
-        ValueError: The swath is not one ``(row, col)`` image, the DEM has
+        ValueError: ``upsample`` is below 1, the swath is not one
+            ``(row, col)`` image, the DEM has
             more than one band or no vertical datum, or a calibration table
             does not match the image.
         ImportError: Without the ``[interp]`` extra (functax).
