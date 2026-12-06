@@ -25,6 +25,7 @@ def test_public_surface() -> None:
         "__version__",
         "goes",
         "himawari",
+        "sentinel1",
         "stack",
         "toy_sensor",
     }

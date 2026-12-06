@@ -209,6 +209,8 @@ project:
               title: "Himawari AHI"
             - file: products/carbonmapper.md
               title: "Carbon Mapper"
+            - file: products/sentinel1.md
+              title: "Sentinel-1 GRD"
         - title: "How-to"
           children:
             - file: products/product-readers.md

@@ -41,6 +41,12 @@ Himawari AHI HSD and L2 readers, NOAA bucket helpers, recipes and presets
 ::: geoproducts.himawari.presets
 ::: geoproducts.himawari.constants
 
+## `geoproducts.sentinel1`
+
+The Sentinel-1 GRD reader: annotation, calibration and noise as arrays, and the digital numbers as a `geoarray.GeoSwath` ([guide](sentinel1.md)).
+
+::: geoproducts.sentinel1
+
 ## `geoproducts.carbonmapper`
 
 The Carbon Mapper plume catalogue and STAC client, typed records and
