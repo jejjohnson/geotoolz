@@ -10,6 +10,7 @@ multi-source matchups live in the `geom.coregister` subnamespace
 - **Tiling:** `Tile`, `SlidingWindow`, `Stitch`, `Mosaic`
 - **Vector ↔ raster:** `Rasterize`, `RasterizeLike`, `Vectorize`
 - **Vertical datum:** `ToEllipsoidal`: heights above a geoid to heights above the WGS84 ellipsoid
+- **SAR terrain correction:** `TerrainCorrect`: a Sentinel-1 GRD scene in radar geometry to terrain-flattened γ⁰, the local incidence angle and a layover and shadow mask on a DEM's grid
 - **Swath / sensor geometry:** `Georeference` (GLT), `SegmentStitch`, `BowtieCorrection`,
   `AntimeridianSplit`, `GeostationaryParallaxCorrect`
 - **Sampling at points:** `interp_at` (function, under `jit` / `grad`), `InterpAt` (operator): H(x), a grid read at `GeoPoints`; `coordinate_plan`: H at fractional (row, col) the caller gives, with its adjoint
@@ -127,6 +128,13 @@ plan = gz.geom.coordinate_plan(image.shape, row, col, scheme="linear")
 values = plan(image.ravel())                                   # (2,) [1.0, 3.0]
 spread = plan.adjoint(np.ones(2)).reshape(image.shape)         # (2, 3) Hᵀ 1
 ```
+
+## SAR terrain correction
+
+`TerrainCorrect(dem=..., annotation=..., calibration=...)` takes a Sentinel-1 GRD `GeoSwath` of digital numbers in radar geometry and returns a `GeoArray` on the DEM's grid with three bands: γ⁰_T, terrain-flattened by Small's area projection, the local incidence angle θ_loc in degrees, and the layover and shadow bitmask in ISCE3's convention (1 shadow, 2 layover, 3 both).
+It composes `ToEllipsoidal`, geophysix's `geodetic_to_ecef`, radiomax's SAR geometry and `coordinate_plan`: the plan H reads the radar image at each DEM cell's line and column, its adjoint Hᵀ spreads each facet's area a cos θ_loc over the radar pixels to give A_γ, and γ⁰_T = H(β⁰ A_β / A_γ), which is β⁰ tan θ on flat ground.
+`flatten=False` returns σ⁰ geocoded instead, and `masks=False` drops the bitmask band.
+The DEM must be finer than the radar grid, and needs a margin around the area wanted; the [recipe](../how-to/sar-terrain-correction.md) has the steps and the limits.
 
 ::: geoops.geom
 

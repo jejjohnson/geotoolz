@@ -27,7 +27,7 @@ declare.
 | Class | Operators |
 |---|---|
 | pointwise | 93 |
-| spatial | 81 |
+| spatial | 82 |
 | spectral | 32 |
 | spectro-temporal | 13 |
 | spatio-temporal | 11 |
@@ -114,6 +114,7 @@ declare.
 | `geom` | `SlidingWindow` | pointwise | space split |  |  | fan-out |
 | `geom` | `Stitch` | pointwise | space join |  |  |  |
 | `geom` | `SwathToGrid` | spatial |  | global |  | conversion |
+| `geom` | `TerrainCorrect` | spatial |  | global |  | conversion |
 | `geom` | `Tile` | pointwise | space split |  |  | fan-out |
 | `geom` | `ToEllipsoidal` | pointwise |  |  |  |  |
 | `geom` | `VectorToRasterAgg` | spatial |  | global |  | conversion |

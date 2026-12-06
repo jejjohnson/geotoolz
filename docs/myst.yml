@@ -67,6 +67,8 @@ project:
               title: "Define an operator"
             - file: operators/how-to/branching-pipelines.md
               title: "Branching pipelines"
+            - file: operators/how-to/sar-terrain-correction.md
+              title: "SAR terrain correction"
             - file: operators/patch_ops.md
               title: "Tile → operate → stitch"
             - file: operators/normalization.md
