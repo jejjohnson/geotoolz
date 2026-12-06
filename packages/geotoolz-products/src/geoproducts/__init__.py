@@ -32,7 +32,7 @@ from geoproducts._src.base import ProductReader
 from geoproducts._src.stack import stack
 
 
-__version__ = "0.7.1"  # x-release-please-version
+__version__ = "0.7.2"  # x-release-please-version
 
 __all__ = [
     "ProductReader",
