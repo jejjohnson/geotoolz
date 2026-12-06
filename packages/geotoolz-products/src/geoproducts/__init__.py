@@ -20,12 +20,14 @@ Public surface:
   ``toy_sensor`` is the in-memory reference reader; ``goes`` reads
   GOES-R ABI L1b radiances and L2 products (``[goes]`` extra) and
   ``himawari`` Himawari-8 / -9 AHI HSD segments and L2 cloud products,
-  both finding them in NOAA's public buckets.
+  both finding them in NOAA's public buckets; ``sentinel1`` reads a
+  Sentinel-1 GRD SAFE product into its annotation and calibration arrays and
+  a `geoarray.GeoSwath` of digital numbers.
 """
 
 from __future__ import annotations
 
-from geoproducts import goes, himawari, toy_sensor
+from geoproducts import goes, himawari, sentinel1, toy_sensor
 from geoproducts._src.base import ProductReader
 from geoproducts._src.stack import stack
 
@@ -37,6 +39,7 @@ __all__ = [
     "__version__",
     "goes",
     "himawari",
+    "sentinel1",
     "stack",
     "toy_sensor",
 ]

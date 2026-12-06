@@ -1,0 +1,157 @@
+"""`read_grd`: a Sentinel-1 GRD SAFE product as arrays and a `GeoSwath`.
+
+The SAFE folder holds, per polarisation, a product annotation
+(``annotation/*.xml``), a calibration and a noise annotation
+(``annotation/calibration/calibration-*.xml``, ``noise-*.xml``) and the
+measurement GeoTIFF of digital numbers (``measurement/*.tiff``). Files are
+found by the polarisation in their names, so both ESA's long names
+(``s1a-iw-grd-vv-<start>-<stop>-…-001.xml``) and short ones (``iw-vv.xml``)
+work.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+from geoarray import GeoSwath
+
+from geoproducts.sentinel1._src.annotation import S1Annotation, read_annotation
+from geoproducts.sentinel1._src.calibration import (
+    S1Calibration,
+    interpolate_vectors,
+    read_calibration,
+    read_noise,
+)
+from geoproducts.sentinel1._src.xml import parse, text
+
+
+__all__ = ["POLARISATIONS", "read_grd"]
+
+#: The polarisations a GRD product can hold.
+POLARISATIONS = ("VV", "VH", "HH", "HV")
+
+
+def _safe_root(safe_path: str | Path) -> Path:
+    path = Path(safe_path)
+    if path.name == "manifest.safe":
+        path = path.parent
+    if not (path / "annotation").is_dir() or not (path / "measurement").is_dir():
+        raise FileNotFoundError(
+            f"sentinel1.read_grd: {path} is not a SAFE folder (it needs "
+            "annotation/ and measurement/)"
+        )
+    return path
+
+
+def _find(folder: Path, pol: str, suffixes: tuple[str, ...], prefix: str = "") -> Path:
+    """The one file in ``folder`` whose name has ``-<pol>-`` or ends ``-<pol>``."""
+    matches = sorted(
+        f
+        for f in folder.iterdir()
+        if f.is_file()
+        and f.suffix.lower() in suffixes
+        and f.name.lower().startswith(prefix)
+        and pol.lower() in f.stem.lower().split("-")
+    )
+    if len(matches) != 1:
+        raise FileNotFoundError(
+            f"sentinel1.read_grd: expected one {prefix or 'product'} file for "
+            f"{pol} in {folder}, found {[m.name for m in matches]}"
+        )
+    return matches[0]
+
+
+def _lonlat(annotation: S1Annotation) -> tuple[np.ndarray, np.ndarray]:
+    """Per-pixel lat and lon, bilinear between the geolocation tie points."""
+    tie = annotation.tie_points
+    lines = np.unique(tie["line"])
+    lon = tie["lon"]
+    # across the antimeridian, interpolate on 0…360 and wrap back
+    crosses = lon.max() - lon.min() > 180.0
+    lon = np.where(crosses & (lon < 0.0), lon + 360.0, lon)
+    rows = [np.flatnonzero(tie["line"] == line) for line in lines]
+    pixels = [tie["column"][r] for r in rows]
+    lat = interpolate_vectors(
+        lines, pixels, [tie["lat"][r] for r in rows], annotation.shape
+    )
+    lon_px = interpolate_vectors(
+        lines, pixels, [lon[r] for r in rows], annotation.shape
+    )
+    if crosses:
+        lon_px = (lon_px + 180.0) % 360.0 - 180.0
+    return lat, lon_px
+
+
+def read_grd(
+    safe_path: str | Path, pol: str = "VV"
+) -> tuple[S1Annotation, GeoSwath, S1Calibration]:
+    """One polarisation of a Sentinel-1 GRD product, as arrays.
+
+    The `GeoSwath` holds the digital numbers on ``row col`` (lines along
+    track, ground-range columns across), with lat and lon per pixel
+    interpolated bilinearly from the annotation's geolocation grid. Those
+    positions are on the ellipsoid at the tie points' heights, not on the
+    terrain: a pixel's true ground position needs a DEM and the geometry in
+    `S1Annotation`. Zero DN is nodata (``fill_value=0``).
+
+    The calibration and noise tables are interpolated to every pixel as
+    float32, so a full IW scene (about 25 000 by 22 000 pixels) needs about
+    2 GB per table.
+
+    Args:
+        safe_path: A ``.SAFE`` folder, or its ``manifest.safe``.
+        pol: ``"VV"``, ``"VH"``, ``"HH"`` or ``"HV"``.
+
+    Returns:
+        The annotation, the DN swath and the calibration tables.
+
+    Raises:
+        ValueError: ``pol`` is not a GRD polarisation, the files disagree on
+            the image shape, or an element is missing.
+        FileNotFoundError: The folder is not a SAFE product, or its files for
+            ``pol`` are not there.
+
+    Example:
+        >>> import geoproducts
+        >>> import radiomax as rmx
+        >>> annotation, dn, cal = geoproducts.sentinel1.read_grd(  # doctest: +SKIP
+        ...     "S1A_IW_GRDH_1SDV_….SAFE", pol="VV"
+        ... )
+        >>> beta0 = rmx.sar.dn_to_backscatter(dn.data, cal.beta0)  # doctest: +SKIP
+    """
+    import rasterio
+
+    pol = pol.upper()
+    if pol not in POLARISATIONS:
+        raise ValueError(
+            f"sentinel1.read_grd: pol is one of {POLARISATIONS}, got {pol!r}"
+        )
+    root = _safe_root(safe_path)
+    annotation_path = _find(root / "annotation", pol, (".xml",))
+    calibration_dir = root / "annotation" / "calibration"
+    calibration_path = _find(calibration_dir, pol, (".xml",), "calibration")
+    noise_path = _find(calibration_dir, pol, (".xml",), "noise")
+    measurement_path = _find(root / "measurement", pol, (".tiff", ".tif"))
+
+    annotation = read_annotation(annotation_path)
+    with rasterio.open(measurement_path) as src:
+        dn = src.read(1)
+    if dn.shape != annotation.shape:
+        raise ValueError(
+            f"sentinel1.read_grd: the measurement is {dn.shape} but the annotation "
+            f"says {annotation.shape}"
+        )
+    sigma0, beta0, gamma0 = read_calibration(str(calibration_path), annotation.shape)
+    noise = read_noise(str(noise_path), annotation.shape)
+    header = parse(annotation_path)
+    attrs = {
+        "mission": text(header, "adsHeader/missionId"),
+        "product_type": text(header, "adsHeader/productType"),
+        "mode": text(header, "adsHeader/mode"),
+        "polarisation": pol,
+        "units": "DN",
+    }
+    lat, lon = _lonlat(annotation)
+    swath = GeoSwath(dn, lat, lon, dims="row col", fill_value=0, attrs=attrs)
+    return annotation, swath, S1Calibration(sigma0, beta0, gamma0, noise)
