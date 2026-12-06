@@ -82,7 +82,7 @@ def _time(seconds: float) -> str:
     return str(stamp)
 
 
-def annotation_xml(lon: np.ndarray = TIE_LON) -> str:
+def annotation_xml(lon: np.ndarray = TIE_LON, *, conversion: bool = True) -> str:
     orbit = "".join(
         f"<orbit><time>{t}</time><frame>Earth Fixed</frame>"
         f"<position><x>{float(p[0])!r}</x><y>{float(p[1])!r}</y><z>{float(p[2])!r}</z></position>"
@@ -95,6 +95,7 @@ def annotation_xml(lon: np.ndarray = TIE_LON) -> str:
         f"<srgrCoefficients {_list(c)}</srgrCoefficients><gr0>0.0</gr0>"
         f'<grsrCoefficients count="1">1.0</grsrCoefficients></coordinateConversion>'
         for t, r0, c in zip(SRGR_TIMES, SRGR_ORIGIN, SRGR_COEFFICIENTS, strict=True)
+        if conversion
     )
     points = "".join(
         "<geolocationGridPoint>"
@@ -199,6 +200,7 @@ def write_safe(
     azimuth_noise: bool = True,
     legacy_noise: bool = False,
     measurement_shape: tuple[int, int] = (LINES, COLUMNS),
+    conversion: bool = True,
 ) -> Safe:
     """Write the synthetic product as a SAFE folder under ``root``."""
     import rasterio
@@ -222,7 +224,7 @@ def write_safe(
         "noise": safe / "annotation" / "calibration" / f"noise-{stem}.xml",
         "measurement": safe / "measurement" / f"{stem}.tiff",
     }
-    files["annotation"].write_text(annotation_xml(lon))
+    files["annotation"].write_text(annotation_xml(lon, conversion=conversion))
     files["calibration"].write_text(calibration_xml())
     files["noise"].write_text(noise_xml(azimuth=azimuth_noise, legacy=legacy_noise))
     rng = np.random.default_rng(0)

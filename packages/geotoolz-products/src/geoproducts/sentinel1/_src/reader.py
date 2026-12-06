@@ -63,7 +63,12 @@ def _find(folder: Path, pol: str, suffixes: tuple[str, ...], prefix: str = "") -
 
 
 def _lonlat(annotation: S1Annotation) -> tuple[np.ndarray, np.ndarray]:
-    """Per-pixel lat and lon, bilinear between the geolocation tie points."""
+    """Per-pixel lat and lon, bilinear between the geolocation tie points.
+
+    float64, because `GeoSwath` stores lat and lon as float64 (a float32
+    array would be copied up to float64 there); built in place, with no
+    full-size temporaries.
+    """
     tie = annotation.tie_points
     lines = np.unique(tie["line"])
     lon = tie["lon"]
@@ -79,7 +84,10 @@ def _lonlat(annotation: S1Annotation) -> tuple[np.ndarray, np.ndarray]:
         lines, pixels, [lon[r] for r in rows], annotation.shape
     )
     if crosses:
-        lon_px = (lon_px + 180.0) % 360.0 - 180.0
+        # back to -180…180 in place: (λ + 180) mod 360 - 180
+        np.add(lon_px, 180.0, out=lon_px)
+        np.mod(lon_px, 360.0, out=lon_px)
+        np.subtract(lon_px, 180.0, out=lon_px)
     return lat, lon_px
 
 
@@ -96,8 +104,12 @@ def read_grd(
     `S1Annotation`. Zero DN is nodata (``fill_value=0``).
 
     The calibration and noise tables are interpolated to every pixel as
-    float32, so a full IW scene (about 25 000 by 22 000 pixels) needs about
-    2 GB per table.
+    float32: H·W·4 bytes each, 2.3 GB for a 22 541 by 25 900 IW scene.
+    Building one peaks about 0.16 GB above its output (measured on a
+    4 000 by 25 900 image), since the interpolation runs a block of lines
+    at a time. Lat and lon are float64, as `GeoSwath` stores them, so the
+    outputs of a full scene (the DN, four tables, lat and lon) add up to
+    about 20 GB.
 
     Args:
         safe_path: A ``.SAFE`` folder, or its ``manifest.safe``.

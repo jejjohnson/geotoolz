@@ -189,3 +189,59 @@ def test_bad_inputs_are_refused(tmp_path: Path, safe: fx.Safe) -> None:
     other = fx.write_safe(tmp_path / "bad", measurement_shape=(5, 9))
     with pytest.raises(ValueError, match="the annotation says"):
         sentinel1.read_grd(other.path)
+
+
+def test_the_noise_follows_the_azimuth_lut_between_its_entries(safe: fx.Safe) -> None:
+    _, _, cal = sentinel1.read_grd(safe.path)
+    # line 2 of the first block: N_a = 1 + (2 - 1) x 2 / 5 = 1.4, between the
+    # LUT's entries on lines 0 and 5; N_r at column 0 = 100 + 20 x 2 / 5 = 108
+    assert cal.noise[2, 0] == pytest.approx(108.0 * 1.4, rel=1e-6)
+    # column 2 of that block: N_r between pixels 0 and 8 on lines 0 and 5
+    n_r = (100.0 + 80.0 * 2 / 8) * 3 / 5 + (120.0 + 80.0 * 2 / 8) * 2 / 5
+    assert cal.noise[2, 2] == pytest.approx(n_r * 1.4, rel=1e-6)
+
+
+def test_blocked_interpolation_is_float32_and_unchanged() -> None:
+    from geoproducts.sentinel1._src import calibration
+
+    rng = np.random.default_rng(1)
+    shape = (3 * calibration._BLOCK_LINES + 17, 50)  # several blocks and a tail
+    lines = np.array([0.0, 100.0, 400.0, 900.0])
+    pixels = [np.array([0, 13, 49])] * lines.size
+    values = [rng.uniform(400.0, 600.0, 3) for _ in lines]
+    out = calibration.interpolate_vectors(lines, pixels, values, shape, np.float32)
+    assert out.dtype == np.float32 and out.shape == shape
+    # the whole image at once in float64, then cast: the reference
+    columns = np.arange(shape[1], dtype=np.float64)
+    across = np.stack(
+        [np.interp(columns, p, v) for p, v in zip(pixels, values, strict=True)]
+    )
+    rows = np.clip(np.arange(shape[0], dtype=np.float64), lines[0], lines[-1])
+    upper = np.clip(np.searchsorted(lines, rows, side="right"), 1, lines.size - 1)
+    lower = upper - 1
+    weight = (rows - lines[lower]) / (lines[upper] - lines[lower])
+    reference = (
+        across[lower] * (1.0 - weight)[:, None] + across[upper] * weight[:, None]
+    )
+    np.testing.assert_array_equal(out, reference.astype(np.float32))
+    as64 = calibration.interpolate_vectors(lines, pixels, values, shape)
+    assert as64.dtype == np.float64
+    np.testing.assert_array_equal(as64, reference)
+
+
+def test_the_reader_outputs_are_float32_tables_and_float64_positions(
+    safe: fx.Safe,
+) -> None:
+    _, swath, cal = sentinel1.read_grd(safe.path)
+    for table in (cal.sigma0, cal.beta0, cal.gamma0, cal.noise):
+        assert table.dtype == np.float32
+    assert np.asarray(swath.lat).dtype == np.float64
+    assert np.asarray(swath.lon).dtype == np.float64
+
+
+def test_an_annotation_without_slant_to_ground_polynomials_is_refused(
+    tmp_path: Path,
+) -> None:
+    safe = fx.write_safe(tmp_path, conversion=False)
+    with pytest.raises(ValueError, match="no coordinateConversion"):
+        sentinel1.read_grd(safe.path)

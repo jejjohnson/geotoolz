@@ -12,7 +12,7 @@ It needs no extra: the XML is read with the standard library and the measurement
 - An `S1Calibration`: the σ⁰, β⁰ and γ⁰ tables and the thermal noise, each interpolated bilinearly from the product's sparse vectors to every pixel as float32. The noise is the range noise times the azimuth noise where the product has both (IPF 2.9 and later), and the range noise alone otherwise.
 
 The files are found by the polarisation in their names, so ESA's long names and the short names some archives use (`iw-vv.xml`) both work.
-A full IW scene holds about 25,000 by 22,000 pixels, so each per-pixel table takes about 2 GB.
+Each per-pixel table is float32, so it takes H·W·4 bytes: 2.3 GB for a 22,541 by 25,900 IW scene. The interpolation runs a block of lines at a time into that output, and building one table peaked 0.16 GB above its output when measured on a 4,000 by 25,900 image. Lat and lon are float64, as `GeoSwath` stores them, so the outputs of a full scene (the DN, four tables, lat and lon) add up to about 20 GB.
 
 ## What is left to radiomax
 

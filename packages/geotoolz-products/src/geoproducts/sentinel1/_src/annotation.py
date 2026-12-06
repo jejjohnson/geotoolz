@@ -134,6 +134,11 @@ def read_annotation(path: str | Path) -> S1Annotation:
     conversions = root.findall(
         "coordinateConversion/coordinateConversionList/coordinateConversion"
     )
+    if not conversions:
+        raise ValueError(
+            "sentinel1: no coordinateConversion/coordinateConversionList/"
+            f"coordinateConversion in {path}"
+        )
     points = root.findall(
         "geolocationGrid/geolocationGridPointList/geolocationGridPoint"
     )

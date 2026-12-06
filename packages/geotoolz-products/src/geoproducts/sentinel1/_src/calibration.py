@@ -29,6 +29,10 @@ from geoproducts.sentinel1._src.xml import floats, ints, parse, required
 
 __all__ = ["S1Calibration", "interpolate_vectors", "read_calibration", "read_noise"]
 
+#: Lines interpolated at once: the float64 temporaries are a few blocks of
+#: this many lines (about 50 MB each for a 25 900-column IW scene).
+_BLOCK_LINES = 256
+
 
 @dataclasses.dataclass(frozen=True)
 class S1Calibration:
@@ -81,7 +85,8 @@ def interpolate_vectors(
         pixels: pₖ, K arrays of increasing columns.
         values: vₖ, K arrays, each the length of its pₖ.
         shape: The ``(lines, columns)`` of the image.
-        dtype: The output dtype.
+        dtype: The output dtype. The output is allocated once in it, and
+            the interpolation runs in float64 a block of lines at a time.
 
     Returns:
         The table at every pixel, ``shape``.
@@ -118,15 +123,22 @@ def interpolate_vectors(
             for p, v in zip(pixels, values, strict=True)
         ]
     )
+    out = np.empty((n_lines, n_columns), dtype=dtype)
     if lines.size == 1:
-        return np.broadcast_to(across, (n_lines, n_columns)).astype(dtype)
-    # between the two vectors around each line, held at the ends
-    rows = np.clip(np.arange(n_lines, dtype=np.float64), lines[0], lines[-1])
-    upper = np.clip(np.searchsorted(lines, rows, side="right"), 1, lines.size - 1)
-    lower = upper - 1
-    weight = (rows - lines[lower]) / (lines[upper] - lines[lower])
-    out = across[lower] * (1.0 - weight)[:, None] + across[upper] * weight[:, None]
-    return out.astype(dtype)
+        out[...] = across[0]
+        return out
+    # between the two vectors around each line, held at the ends, a block of
+    # lines at a time so the float64 temporaries stay a block, not the image
+    for start in range(0, n_lines, _BLOCK_LINES):
+        stop = min(start + _BLOCK_LINES, n_lines)
+        rows = np.clip(np.arange(start, stop, dtype=np.float64), lines[0], lines[-1])
+        upper = np.clip(np.searchsorted(lines, rows, side="right"), 1, lines.size - 1)
+        lower = upper - 1
+        weight = ((rows - lines[lower]) / (lines[upper] - lines[lower]))[:, None]
+        block = across[lower] * (1.0 - weight)
+        block += across[upper] * weight
+        out[start:stop] = block
+    return out
 
 
 def _vectors(
@@ -187,7 +199,7 @@ def read_noise(path: str, shape: tuple[int, int]) -> np.ndarray:
     ):
         if root.findall(vector):
             lines, pixels, values = _vectors(root, vector, lut)
-            noise = interpolate_vectors(lines, pixels, values, shape)
+            noise = interpolate_vectors(lines, pixels, values, shape, np.float32)
             break
     else:
         raise ValueError(f"sentinel1: no range noise vectors in {path}")
@@ -203,8 +215,8 @@ def read_noise(path: str, shape: tuple[int, int]) -> np.ndarray:
         if rows.size == 0:
             continue  # the block lies past the image's last line
         # N_a along the block's lines, the same on each of its range samples
-        azimuth = np.interp(rows, block_lines, lut)
+        azimuth = np.interp(rows, block_lines, lut).astype(np.float32)
         noise[rows[0] : rows[-1] + 1, first_sample : last_sample + 1] *= azimuth[
             :, None
         ]
-    return noise.astype(np.float32)
+    return noise
