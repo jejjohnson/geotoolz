@@ -31,7 +31,6 @@ physics lives here.
 | [CRS & Reprojection](geo/crs.md) | CRS assignment, reprojection, lon/lat ↔ projected coordinates |
 | [Climatology & Anomalies](geo/climatology.md) | Climatologies, seasonal cycles, anomalies, detrending |
 | [Wavelet Analysis](geo/wavelet.md) | 1-D / 2-D continuous wavelet transforms, scalograms, significance |
-| [Extremes](geo/extremes.md) | Block extrema and peaks-over-threshold diagnostics |
 
 ## Numerics
 

@@ -108,17 +108,6 @@ functax = [
     "functax[jax,scipy]>=0.0.16",
 ]
 
-# ``pip install xrtoolz-ops[extremes]`` — pyrox-xtreme, the extraction behind
-# :mod:`xrops.extremes` (block maxima and minima, threshold, exceedance
-# counts and statistics). It runs on JAX and NumPyro, so the extra brings
-# both; imported when a function is called, so the base install stays without
-# JAX, and ``xrops.extremes`` raises an ImportError that names this extra when
-# it is missing. pyrox-xtreme is pre-PyPI: uv resolves it from the git tag in
-# the root [tool.uv.sources], and a pip install names that git URL as well.
-extremes = [
-    "pyrox-xtreme>=0.0.2",
-]
-
 # ``pip install xrtoolz-ops[maps]`` — cartopy for projected map panels
 # (``SpatialMapPanel(projection=...)``, ``make_axes(projection=...)``,
 # coastlines in ``EventVerificationPanel``). Imported lazily so

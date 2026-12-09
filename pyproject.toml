@@ -59,9 +59,6 @@ radiomax = { git = "https://github.com/jejjohnson/radiomax", tag = "v0.0.18" }
 # above: they move with it.
 gridax = { git = "https://github.com/jejjohnson/gridax", subdirectory = "packages/gridax", tag = "gridax-v0.4.6" }
 diagnostix = { git = "https://github.com/jejjohnson/diagnostix", tag = "v0.0.13" }
-# pyrox-xtreme (extreme-value extraction on xarray, JAX and NumPyro) lives in the
-# pyrox monorepo and is not on PyPI either. It is the `extremes` extra of xrtoolz-ops.
-pyrox-xtreme = { git = "https://github.com/jejjohnson/pyrox", subdirectory = "packages/pyrox-xtreme", tag = "pyrox-xtreme-v0.0.2" }
 
 [tool.uv]
 # radiomax v0.0.18 needs pipekit-array 0.3.4 (cumulative_max), at the tag
@@ -127,8 +124,6 @@ dev = [
     "scikit-learn>=1.4",
     "jax>=0.4",
     "functax[jax,scipy]>=0.0.16",
-    # The xrops.extremes extraction ([extremes] extra of xrtoolz-ops).
-    "pyrox-xtreme>=0.0.2",
     # xrtoolz test fixtures (HTTP mocks, vector IO, Zarr round-trips).
     "httpx>=0.28.1",
     "geopandas>=1.1.3",

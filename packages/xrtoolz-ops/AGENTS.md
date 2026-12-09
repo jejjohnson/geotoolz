@@ -38,7 +38,6 @@ Each package lives in `packages/<distribution>/src/<import name>/` with its own 
 | `xrops.geom` | Geometry — subsetting (bbox, time, region, variables), CRS and reprojection, local frames, mosaics, vector↔raster bridge, footprints, region registry |
 | `xrops.mask` | Land/ocean/country masks, mask application, canonical regimes |
 | `xrops.anomaly` | Climatologies, anomalies, mean removal |
-| `xrops.extremes` | Block maxima/minima, peaks-over-threshold, point-process statistics |
 | `xrops.wavelets` | Along-track band-pass, 1-D/2-D wavelet spectra, scalograms, significance |
 | `xrops.cf` | CF conventions — coordinate validation, time decoding, coordinate/variable renaming |
 | `xrops.ocn` | Oceanography physics — kinematics (vorticity, divergence, strain, Okubo–Weiss, streamfunction, geostrophic velocities, KE), SSH diagnostics, CF metadata validation |
@@ -55,7 +54,7 @@ Each package lives in `packages/<distribution>/src/<import name>/` with its own 
 
 Design rules:
 
-- Anything domain-agnostic lives in `geom`/`mask`/`anomaly`/`extremes`/`wavelets`/`cf`/`interpolate`/`transforms`/`utils` (the einx and scikit-learn bridges are pipekit-array's, with `xrops.learn` on top); only true physics lives in the domain submodules (`ocn`, `budgets`, `atm`, …). The composition primitives themselves live in `pipekit`; their xarray-aware base is `xrops.Operator`.
+- Anything domain-agnostic lives in `geom`/`mask`/`anomaly`/`wavelets`/`cf`/`interpolate`/`transforms`/`utils` (the einx and scikit-learn bridges are pipekit-array's, with `xrops.learn` on top); only true physics lives in the domain submodules (`ocn`, `budgets`, `atm`, …). The composition primitives themselves live in `pipekit`; their xarray-aware base is `xrops.Operator`.
 - Implementation lives in each submodule's `_src/` directory; public names are re-exported through the submodule `__init__.py` (and, for `metrics`, per-family facade modules like `metrics.pixel`). **Every** public Operator class is importable from its domain package (`xrops.ocn.Streamfunction`, not just `xrops.ocn.operators.Streamfunction`).
 - Operator constructor conventions: `variable=` (not `var=`) for a single variable name, `variables=` for lists; singular `dim=` (accepting `str | Sequence[str]`) for reduce-style "dimension(s) to act over" parameters, plural `dims=` only when the value is inherently a fixed collection of axes (image-plane pairs, FFT axes).
 
@@ -80,7 +79,7 @@ Design rules:
 | `regionmask` | Land/ocean/country masks |
 | `gridax` / `diagnostix` | Collocated grids and their calculus, and the diagnostics, spectra and scores built on them (`xrops._src.collocated.on_grid` runs a kernel of theirs on a DataArray) |
 
-xrops's calculus is `xrops.grad`, on geoops's difference kernels (`geotoolz-ops`, which also brings einx); no xrtoolz base install depends on JAX. JAX arrives only with the `xrtoolz-ops[functax]` extra, behind the gap fills and IDW, and with the `xrtoolz-ops[extremes]` extra (pyrox-xtreme, behind `xrops.extremes`, which raises an `ImportError` naming it when missing); AGENTS.md ("JAX and `jax.jit`") says where a jit is allowed. PyTorch and sklearn *models* remain non-dependencies — `ModelOp` uses duck typing so the user installs only what they need.
+xrops's calculus is `xrops.grad`, on geoops's difference kernels (`geotoolz-ops`, which also brings einx); no xrtoolz base install depends on JAX. JAX arrives only with the `xrtoolz-ops[functax]` extra, behind the gap fills and IDW; AGENTS.md ("JAX and `jax.jit`") says where a jit is allowed. PyTorch and sklearn *models* remain non-dependencies — `ModelOp` uses duck typing so the user installs only what they need.
 
 ## Common Commands
 
