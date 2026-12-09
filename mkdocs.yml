@@ -187,7 +187,6 @@ nav:
           - CRS & Reprojection: xarray/api/geo/crs.md
           - Climatology & Anomalies: xarray/api/geo/climatology.md
           - Wavelet Analysis: xarray/api/geo/wavelet.md
-          - Extremes: xarray/api/geo/extremes.md
       - Numerics:
           - Calculus (xrops.grad): xarray/api/calc.md
           - Transforms: xarray/api/transforms.md

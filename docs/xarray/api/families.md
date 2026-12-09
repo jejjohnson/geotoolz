@@ -17,7 +17,6 @@ geoops and xrops are organised in families. A family name used by both means the
 | `cf` |  | — | CF conventions — coordinate validation, time decoding, and renaming |
 | `compositing` |  | Compositing operators for co-registered GeoArray stacks, and the | — |
 | `einx` |  | `geoops.einx` — universal tensor notation over GeoArray carriers | — |
-| `extremes` |  | — | Extreme-value helpers — block maxima/minima, peaks-over-threshold, point processes |
 | `feature` |  | Sparse feature, edge, texture, and Hough operators | — |
 | `grad` |  | — | Finite-difference calculus on labeled xarray grids |
 | `indices` |  | Spectral indices for remote sensing | — |

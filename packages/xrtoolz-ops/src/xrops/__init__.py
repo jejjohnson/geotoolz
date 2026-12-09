@@ -2,9 +2,9 @@
 
 The operator package of the xrtoolz family (``pip install xrtoolz-ops``).
 Each family is a subpackage: :mod:`xrops.anomaly`, :mod:`xrops.atm`,
-:mod:`xrops.budgets`, :mod:`xrops.cf`, :mod:`xrops.extremes`,
-:mod:`xrops.geom`, :mod:`xrops.inference`, :mod:`xrops.interpolate`,
-:mod:`xrops.mask`, :mod:`xrops.metrics`, :mod:`xrops.ocn`,
+:mod:`xrops.budgets`, :mod:`xrops.cf`, :mod:`xrops.geom`,
+:mod:`xrops.inference`, :mod:`xrops.interpolate`, :mod:`xrops.mask`,
+:mod:`xrops.metrics`, :mod:`xrops.ocn`,
 :mod:`xrops.transforms`, :mod:`xrops.utils`, :mod:`xrops.viz` and
 :mod:`xrops.wavelets`. The composition layer
 (``Sequential``, ``Graph``, ``Input``, ``Tap``) and ``Signature`` are
