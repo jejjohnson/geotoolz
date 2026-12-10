@@ -1196,7 +1196,7 @@ class WriteZarr(SinkOperator):
         └── spatial_ref   # 0-d: crs_wkt, GeoTransform
 
     The target group is replaced whole; other groups in the store are kept.
-    At the root, only the arrays this write names are replaced. Requires
+    At the root, the root's arrays are replaced and its groups kept. Requires
     the optional ``zarr`` extra (``pip install 'geotoolz-ops[zarr]'``:
     zarr-python >= 3 and xarray).
 
@@ -1207,8 +1207,8 @@ class WriteZarr(SinkOperator):
             Icechunk session's ``store``), written as it is. A store object
             is runtime-only: the config records ``store`` as ``None``, so
             ``from_state`` refuses to rebuild the operator.
-        group: Optional sub-group inside the store. ``None`` writes at
-            the root.
+        group: Optional sub-group inside the store. ``None`` (or ``"/"``)
+            writes at the root.
         chunks: Optional per-dim chunk size, keyed by the carrier's dim
             names (``"time"``, ``"band"``, ``"y"``, ``"x"`` by default).
             Dims not named keep their full size.
