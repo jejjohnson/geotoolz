@@ -270,10 +270,11 @@ def _container_credentials(prefix: str) -> Any:
     ic = _icechunk()
     if prefix.startswith("file://") or local_path(prefix) is not None:
         return ic.credentials.LocalFileSystemAccess
-    scheme = urlsplit(prefix).scheme.lower()
-    if scheme in ("http", "https"):
-        return ic.credentials.HttpAccess
     loc = _locate(prefix)
+    if loc.backend == "http":
+        # A plain HTTP(S) origin; an Azure blob URL resolves to "azure" above
+        # and takes the container's registered credentials.
+        return ic.credentials.HttpAccess
     if loc.backend not in _CREDENTIAL_ONLY:
         raise ValueError(
             f"geocloud.icechunk: no virtual chunk credentials for {redact(prefix)!r}."
