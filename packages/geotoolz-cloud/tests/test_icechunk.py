@@ -321,6 +321,10 @@ def test_virtual_prefixes_take_their_roots_credentials(
     )
     access = recorder.access
     assert set(access) == {"s3://public-cogs/", "https://host/data/", "file:///data/"}
+    credentials.set_credentials("az://acct/raw", sas_token="sv=1&sig=abc&sr=c")
+    blob = "https://acct.blob.core.windows.net/raw/"
+    open_repo("s3://bkt/site", virtual_prefixes=(blob,))
+    assert type(recorder.access[blob]).__name__ == "Static"
     assert type(access["s3://public-cogs/"]).__name__ == "Anonymous"
     assert access["https://host/data/"] is icechunk.credentials.HttpAccess
     assert access["file:///data/"] is icechunk.credentials.LocalFileSystemAccess
