@@ -23,6 +23,7 @@ def test_public_surface() -> None:
     assert set(geoproducts.__all__) == {
         "ProductReader",
         "__version__",
+        "emit",
         "goes",
         "himawari",
         "sentinel1",

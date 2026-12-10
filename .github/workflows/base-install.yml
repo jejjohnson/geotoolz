@@ -339,7 +339,7 @@ jobs:
 
           # The extras (and geotoolz itself) really are absent; pipekit core and
           # pipekit-array come with geoarray.
-          absent = ("geotoolz", "geopatcher", "obstore", "pipekit_train", "jax", "coordax", "requests", "pydantic", "h5py")
+          absent = ("geotoolz", "geopatcher", "obstore", "pipekit_train", "jax", "coordax", "requests", "pydantic", "h5py", "h5netcdf")
           for module in absent:
               assert importlib.util.find_spec(module) is None, f"{module} installed"
 
@@ -389,6 +389,12 @@ jobs:
               assert "geotoolz-products[himawari]" in str(exc), exc
           else:
               raise AssertionError("himawari.L2Reader ran without h5py")
+          try:
+              geoproducts.emit.read_l1b("granule.nc")
+          except ImportError as exc:
+              assert "geotoolz-products[emit]" in str(exc), exc
+          else:
+              raise AssertionError("emit.read_l1b ran without xarray")
           from datetime import datetime
 
           try:

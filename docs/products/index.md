@@ -30,6 +30,7 @@ pip install geotoolz-products                    # readers (geoarray; georeader 
 pip install 'geotoolz-products[goes]'            # GOES-R ABI reader + goes.aws
 pip install 'geotoolz-products[himawari]'        # Himawari L2 products + himawari.aws
 pip install 'geotoolz-products[carbonmapper]'    # Carbon Mapper plume catalogue + STAC
+pip install 'geotoolz-products[emit]'            # EMIT L1B radiance swath
 pip install 'geotoolz-products[operators]'       # sensor presets (geotoolz operators)
 ```
 
@@ -39,6 +40,7 @@ pip install 'geotoolz-products[operators]'       # sensor presets (geotoolz oper
 | `[goes]` | geotoolz-cloud with h5py | `goes.Reader`, `goes.L2Reader` (local or `s3://`, ranged reads) and the `goes.aws` bucket helpers |
 | `[himawari]` | geotoolz-cloud with h5py | `himawari.L2Reader` and the `himawari.aws` bucket helpers |
 | `[carbonmapper]` | requests, pydantic, shapely, geopandas, pandas | `geoproducts.carbonmapper` |
+| `[emit]` | xarray, dask, h5netcdf | `emit.read_l1b`, `emit.open_l1b` |
 | `[operators]` | geotoolz | every sensor's `presets` (RGB recipes, NDVI, cloud masks, parallax) |
 
 ## Quickstart
@@ -73,6 +75,7 @@ window without loading the scene.
 | [GOES-R ABI](goes.md) (GOES-16 … 19) | L1b radiances, every L2 product, RGB recipes | `[goes]` | NOAA `noaa-goes16` … `noaa-goes19` (public S3) |
 | [Himawari AHI](himawari.md) (Himawari-8 / 9) | L1b HSD segments, NOAA L2 cloud products, RGB recipes | none (HSD) · `[himawari]` (L2, buckets) | NOAA `noaa-himawari8` / `noaa-himawari9` (public S3) |
 | [Carbon Mapper](carbonmapper.md) | plume and source catalogue, L3A plume and L2B scene rasters | `[carbonmapper]` | Carbon Mapper REST + STAC API (account) |
+| [EMIT](emit.md) | L1B radiance as a swath in sensor geometry, with its GLT and angles | `[emit]` | local L1B RAD, LOC and OBS granules |
 | `toy_sensor` | in-memory reference reader | none | — |
 
 ## What's inside
