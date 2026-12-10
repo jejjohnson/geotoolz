@@ -40,7 +40,7 @@ pip install 'geotoolz-products[operators]'       # sensor presets (geotoolz oper
 | `[goes]` | geotoolz-cloud with h5py | `goes.Reader`, `goes.L2Reader` (local or `s3://`, ranged reads) and the `goes.aws` bucket helpers |
 | `[himawari]` | geotoolz-cloud with h5py | `himawari.L2Reader` and the `himawari.aws` bucket helpers |
 | `[carbonmapper]` | requests, pydantic, shapely, geopandas, pandas | `geoproducts.carbonmapper` |
-| `[emit]` | xarray, dask, h5netcdf | `emit.read_l1b`, `emit.open_l1b` |
+| `[emit]` | geotoolz-cloud with h5py, xarray, dask | `emit.read_l1b`, `emit.open_l1b` |
 | `[operators]` | geotoolz | every sensor's `presets` (RGB recipes, NDVI, cloud masks, parallax) |
 
 ## Quickstart

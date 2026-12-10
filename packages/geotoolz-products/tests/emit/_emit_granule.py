@@ -49,11 +49,27 @@ class Granule:
     angles: np.ndarray  # (H, W, 5) OBS bands
 
 
+def _write(path: Path, variables: dict[str, np.ndarray], attrs: dict) -> None:
+    """An HDF5 (NetCDF-4) file of ``variables`` by path, with root ``attrs``."""
+    h5py = pytest.importorskip("h5py")
+    with h5py.File(path, "w") as f:
+        for key, value in attrs.items():
+            f.attrs[key] = value
+        for name, values in variables.items():
+            if values.dtype.kind == "U":
+                f.create_dataset(name, data=values.astype(h5py.string_dtype()))
+                continue
+            var = f.create_dataset(name, data=values)
+            if name in ("radiance", "obs"):
+                var.attrs["_FillValue"] = np.array([-9999.0], dtype=np.float32)
+            if name == "radiance":
+                var.attrs["units"] = "uW/cm^2/SR/nm"
+
+
 def write_granule(folder: Path) -> Granule:
-    """Write the three files with h5netcdf and return what is in them."""
-    xr = pytest.importorskip("xarray")
-    pytest.importorskip("h5netcdf")
-    pytest.importorskip("dask")
+    """Write the three files with h5py and return what is in them."""
+    for module in ("h5py", "xarray", "dask", "geocloud"):
+        pytest.importorskip(module)
     rng = np.random.default_rng(0)
     radiance = rng.uniform(0.0, 10.0, (H, W, WAVELENGTHS.size)).astype(np.float32)
     for r, c in BAD:
@@ -73,37 +89,30 @@ def write_granule(folder: Path) -> Granule:
         "time_coverage_start": START,
         "time_coverage_end": "2026-10-14T17:15:24+0000",
     }
-    swath = ("downtrack", "crosstrack")
-    location = xr.Dataset(
-        {
-            "lat": (swath, rad_lat),
-            "lon": (swath, lon),
-            "glt_x": (("ortho_y", "ortho_x"), glt_x),
-            "glt_y": (("ortho_y", "ortho_x"), glt_y),
-        }
-    )
     stem = "EMIT_L1B_{}_001_20261014T171512_2428711_004.nc"
     rad = folder / stem.format("RAD")
-    root = xr.Dataset({"radiance": ((*swath, "bands"), radiance)}, attrs=attrs)
-    root["radiance"].encoding["_FillValue"] = np.float32(-9999.0)
-    root["radiance"].attrs["units"] = "uW/cm^2/SR/nm"
-    root.to_netcdf(rad, engine="h5netcdf")
-    params = xr.Dataset(
-        {"wavelengths": ("bands", WAVELENGTHS), "fwhm": ("bands", FWHM)}
+    _write(
+        rad,
+        {
+            "radiance": radiance,
+            "sensor_band_parameters/wavelengths": WAVELENGTHS,
+            "sensor_band_parameters/fwhm": FWHM,
+            "location/lat": rad_lat,
+            "location/lon": lon,
+            "location/glt_x": glt_x,
+            "location/glt_y": glt_y,
+        },
+        attrs,
     )
-    params.to_netcdf(rad, mode="a", group="sensor_band_parameters", engine="h5netcdf")
-    location.to_netcdf(rad, mode="a", group="location", engine="h5netcdf")
-
     loc = folder / stem.format("LOC")
-    xr.Dataset({"lat": (swath, lat), "lon": (swath, lon)}, attrs=attrs).to_netcdf(
-        loc, engine="h5netcdf"
-    )
-
+    _write(loc, {"lat": lat, "lon": lon}, attrs)
     obs = folder / stem.format("OBS")
-    obs_root = xr.Dataset({"obs": ((*swath, "bands"), angles)}, attrs=attrs)
-    obs_root["obs"].encoding["_FillValue"] = np.float32(-9999.0)
-    obs_root.to_netcdf(obs, engine="h5netcdf")
-    xr.Dataset({"observation_bands": ("bands", list(OBS_BANDS))}).to_netcdf(
-        obs, mode="a", group="sensor_band_parameters", engine="h5netcdf"
+    _write(
+        obs,
+        {
+            "obs": angles,
+            "sensor_band_parameters/observation_bands": np.array(OBS_BANDS),
+        },
+        attrs,
     )
     return Granule(rad, loc, obs, radiance, lat, lon, rad_lat, glt_x, glt_y, angles)

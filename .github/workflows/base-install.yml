@@ -339,7 +339,7 @@ jobs:
 
           # The extras (and geotoolz itself) really are absent; pipekit core and
           # pipekit-array come with geoarray.
-          absent = ("geotoolz", "geopatcher", "obstore", "pipekit_train", "jax", "coordax", "requests", "pydantic", "h5py", "h5netcdf")
+          absent = ("geotoolz", "geopatcher", "obstore", "pipekit_train", "jax", "coordax", "requests", "pydantic", "h5py")
           for module in absent:
               assert importlib.util.find_spec(module) is None, f"{module} installed"
 

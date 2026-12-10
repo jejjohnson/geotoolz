@@ -162,14 +162,53 @@ def test_missing_files_and_variables_are_named(
 def test_a_loc_file_of_another_swath_is_refused(
     granule: fx.Granule, tmp_path: Path
 ) -> None:
-    xr = pytest.importorskip("xarray")
     other = tmp_path / "other_loc.nc"
-    shape = ("downtrack", "crosstrack")
-    xr.Dataset(
-        {"lat": (shape, np.zeros((2, 2))), "lon": (shape, np.zeros((2, 2)))}
-    ).to_netcdf(other, engine="h5netcdf")
+    fx._write(other, {"lat": np.zeros((2, 2)), "lon": np.zeros((2, 2))}, {})
     with pytest.raises(ValueError, match="lat/lon are"):
         emit.read_l1b(granule.rad, loc=other)
+
+
+def test_a_loc_file_without_lat_lon_is_named(
+    granule: fx.Granule, tmp_path: Path
+) -> None:
+    other = tmp_path / "empty_loc.nc"
+    fx._write(other, {"elev": np.zeros((fx.H, fx.W))}, {})
+    fallback = emit.open_l1b(granule.rad, loc=other)  # the RAD file's lat
+    np.testing.assert_array_equal(fallback["lat"].values, granule.rad_lat)
+    bare = tmp_path / "bare_rad.nc"
+    fx._write(
+        bare,
+        {
+            "radiance": granule.radiance,
+            "sensor_band_parameters/wavelengths": fx.WAVELENGTHS,
+            "sensor_band_parameters/fwhm": fx.FWHM,
+        },
+        {"time_coverage_start": fx.START},
+    )
+    with pytest.raises(KeyError, match="no group holds"):
+        emit.open_l1b(bare)
+
+
+def test_blocks_read_only_the_selected_bands(
+    granule: fx.Granule, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import geocloud.hdf
+
+    reads: list[str] = []
+    opener = geocloud.hdf.open_hdf5
+
+    def counting(source: object, **kwargs: object) -> object:
+        reads.append(str(source))
+        return opener(source, **kwargs)  # type: ignore[arg-type]
+
+    ds = emit.open_l1b(granule.rad, bands=[2, 0])
+    monkeypatch.setattr(geocloud.hdf, "open_hdf5", counting)
+    assert reads == []  # opening read metadata only, before the patch
+    values = ds["radiance"].values
+    assert reads  # computing reads through geocloud.hdf
+    np.testing.assert_array_equal(
+        values, granule.radiance[:, :, [2, 0]].transpose(2, 0, 1)
+    )
 
 
 def test_without_the_extra_the_error_names_it(
@@ -177,7 +216,7 @@ def test_without_the_extra_the_error_names_it(
 ) -> None:
     import sys
 
-    monkeypatch.setitem(sys.modules, "h5netcdf", None)
+    monkeypatch.setitem(sys.modules, "h5py", None)
     with pytest.raises(ImportError, match=r"geotoolz-products\[emit\]"):
         emit.read_l1b(granule.rad)
 

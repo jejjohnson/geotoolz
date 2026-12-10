@@ -2,7 +2,7 @@
 
 `geoproducts.emit.read_l1b` reads one EMIT L1B radiance granule into a `geoarray.GeoSwath` in sensor geometry: rows along track, columns across, lat and lon per pixel, nothing resampled.
 The methane matched filter runs on this swath, column by column along the detector, and only its outputs are orthorectified, so the reader carries EMIT's geometric lookup table (GLT) instead of applying it.
-It needs the `[emit]` extra (xarray, dask and h5netcdf).
+It needs the `[emit]` extra (geotoolz-cloud with h5py, xarray and dask), and reads the files through `geocloud.hdf`: a local path, or any URI geocloud reads, in byte ranges.
 
 ## What is read
 
@@ -20,7 +20,7 @@ The GLT maps a map cell (i, j) to the swath pixel (r, s) = (glt_y(i, j) − 1, g
 ## Bands and laziness
 
 `bands=` takes band positions (a slice or a list of ints) or a `(low, high)` tuple, a wavelength window in nm with both ends included.
-A `GeoSwath` holds NumPy or JAX data, so the lazy form of a granule is `open_l1b`, which returns the same content as an xarray `Dataset` of dask arrays.
+A `GeoSwath` holds NumPy or JAX data, so the lazy form of a granule is `open_l1b`, which returns the same content as an xarray `Dataset` of dask arrays; each block is read through `geocloud.hdf.open_hdf5` when it is computed.
 Both select the bands before anything is read, so a CH₄ window of 2,100 to 2,450 nm reads about 50 of the 285 bands of a granule (about 1.8 GB of float32 radiance in full).
 
 ```python
@@ -46,4 +46,3 @@ first_rows = lazy["radiance"].isel(row=slice(0, 64)).load()  # (C, 64, W)
 
 Orthorectification is left to the caller, who applies the GLT carried here to the swath or to an output computed on it.
 `attrs["fwhm"]` is not one of geoarray's per-band attrs keys, so a later band selection on the swath slices the `SpectralAxis` but leaves `attrs["fwhm"]` whole; read the FWHM from `scene.coords[0].fwhm_nm` after selecting bands.
-Files are read from local paths only.

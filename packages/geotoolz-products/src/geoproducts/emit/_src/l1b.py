@@ -17,6 +17,7 @@ labels in ``sensor_band_parameters/observation_bands``.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -39,50 +40,89 @@ ANGLES: tuple[tuple[str, str], ...] = (
     ("sensor_zenith", "to-sensor zenith"),
     ("sensor_azimuth", "to-sensor azimuth"),
 )
-_SWATH_DIMS = {"downtrack": "row", "crosstrack": "col", "bands": "band"}
 _FEATURE = "emit.read_l1b"
 
 
-def _xarray() -> Any:
-    """xarray, with the dask and h5netcdf it opens granules with ([emit] extra)."""
+def _modules() -> tuple[Any, Any, Any]:
+    """xarray, dask.array and geocloud.hdf (with h5py): the ``[emit]`` extra."""
     xr = require("xarray", _FEATURE, "emit")
-    require("dask.array", _FEATURE, "emit")
-    require("h5netcdf", _FEATURE, "emit")
-    return xr
+    dask_array = require("dask.array", _FEATURE, "emit")
+    require("h5py", _FEATURE, "emit")
+    hdf = require("geocloud.hdf", _FEATURE, "emit")
+    return xr, dask_array, hdf
 
 
-def _open(xr: Any, path: str | Path, group: str | None = None) -> Any:
-    """One group of a granule, lazily and as stored (no masking or scaling)."""
-    return xr.open_dataset(
-        path,
-        group=group,
-        engine="h5netcdf",
-        chunks="auto",
-        mask_and_scale=False,
-        decode_times=False,
+@dataclass(frozen=True)
+class _Lazy:
+    """One HDF5 variable that dask reads block by block through `geocloud.hdf`.
+
+    Each read opens the file with ``geocloud.hdf.open_hdf5`` (local or
+    ranged remote reads), so nothing stays open between reads and the
+    graph pickles. ``bands``, when given, are the file positions the last
+    axis selects, read in one fancy index per block.
+    """
+
+    source: str
+    name: str
+    shape: tuple[int, ...]
+    dtype: np.dtype
+    bands: tuple[int, ...] | None = None
+
+    @property
+    def ndim(self) -> int:
+        return len(self.shape)
+
+    def __getitem__(self, key: Any) -> np.ndarray:
+        from geocloud.hdf import open_hdf5
+
+        key = key if isinstance(key, tuple) else (key,)
+        key = key + (slice(None),) * (self.ndim - len(key))
+        with open_hdf5(self.source) as f:
+            var = f[self.name]
+            if self.bands is None:
+                return np.asarray(var[key])
+            wanted = np.asarray(self.bands)[key[-1]]
+            # h5py's fancy index takes unique, increasing positions only
+            unique, inverse = np.unique(wanted, return_inverse=True)
+            block = np.asarray(var[(*key[:-1], unique.tolist())])
+            return block[..., inverse]
+
+
+def _lazy(dask_array: Any, source: str, var: Any, name: str, bands: Any = None) -> Any:
+    """``var`` of ``source`` as a dask array (bands: positions on the last axis)."""
+    shape = tuple(int(n) for n in var.shape)
+    if bands is not None:
+        bands = tuple(int(b) for b in bands)
+        shape = (*shape[:-1], len(bands))
+    lazy = _Lazy(source, name, shape, np.dtype(var.dtype), bands)
+    return dask_array.from_array(
+        lazy, chunks="auto", meta=np.empty((0,) * len(shape), dtype=var.dtype)
     )
 
 
-def _existing(path: str | Path, what: str) -> Path:
-    path = Path(path)
-    if not path.is_file():
-        raise FileNotFoundError(f"emit.open_l1b: no {what} file at {path}")
-    return path
+def _source(location: str | Path, what: str) -> str:
+    """``location`` as the string `geocloud.hdf` opens; a missing local file raises."""
+    from geocloud.store import local_path
+
+    local = local_path(location)
+    if local is not None and not local.is_file():
+        raise FileNotFoundError(f"emit.open_l1b: no {what} file at {location}")
+    return str(location)
+
+
+def _name(source: str) -> str:
+    return source.rstrip("/").rsplit("/", 1)[-1]
 
 
 def _first_with(
-    xr: Any, names: tuple[str, ...], candidates: Sequence[tuple[Path, str | None]]
-) -> tuple[Any, Path]:
+    hdf: Any, names: tuple[str, ...], candidates: Sequence[tuple[str, str]]
+) -> tuple[str, str]:
     """The first ``(file, group)`` that holds every one of ``names``."""
-    for path, group in candidates:
-        try:
-            ds = _open(xr, path, group)
-        except OSError:
-            # h5netcdf raises OSError for a group the file does not have
-            continue
-        if all(name in ds.variables for name in names):
-            return ds, path
-    where = ", ".join(f"{p.name}:{g or '/'}" for p, g in candidates)
+    for source, group in candidates:
+        with hdf.open_hdf5(source) as f:
+            if all(f"{group}/{name}".lstrip("/") in f for name in names):
+                return source, group
+    where = ", ".join(f"{_name(s)}:{g or '/'}" for s, g in candidates)
     raise KeyError(f"emit.open_l1b: no group holds {names} (looked in {where})")
 
 
@@ -115,11 +155,11 @@ def _band_index(bands: Any, wavelengths: np.ndarray) -> np.ndarray:
     return np.arange(n)[index]
 
 
-def _acquired_at(attrs: Any, path: Path) -> str:
+def _acquired_at(hdf: Any, root: Any, source: str) -> str:
     """``time_coverage_start`` as an ISO 8601 string in UTC."""
-    if "time_coverage_start" not in attrs:
-        raise KeyError(f"emit.open_l1b: {path.name} has no time_coverage_start")
-    stamp = datetime.fromisoformat(str(attrs["time_coverage_start"]))
+    stamp = hdf.time_attr(root, "time_coverage_start")
+    if stamp is None:
+        raise KeyError(f"emit.open_l1b: {_name(source)} has no time_coverage_start")
     if stamp.tzinfo is None:
         stamp = stamp.replace(tzinfo=UTC)
     return stamp.astimezone(UTC).isoformat()
@@ -131,36 +171,40 @@ def _transform(gdal: Any) -> tuple[float, ...]:
     return (a, b, c, d, e, f)
 
 
-def _angles(xr: Any, obs: Path, shape: tuple[int, int]) -> Any:
+def _fill(hdf: Any, var: Any) -> float:
+    return float(np.asarray(hdf.attr(var, "_FillValue", FILL_VALUE)).reshape(-1)[0])
+
+
+def _angles(
+    xr: Any, dask_array: Any, hdf: Any, source: str, shape: tuple[int, int]
+) -> Any:
     """The four angle bands of the OBS file as ``(angle, row, col)``, lazily."""
-    root = _open(xr, obs)
-    if "obs" not in root.variables:
-        raise KeyError(f"emit.open_l1b: {obs.name} has no obs variable")
-    labels = [
-        str(v.decode() if isinstance(v, bytes) else v).strip().lower()
-        for v in _open(xr, obs, "sensor_band_parameters")["observation_bands"].values
-    ]
-    index = []
-    for name, prefix in ANGLES:
-        hits = [i for i, label in enumerate(labels) if label.startswith(prefix)]
-        if len(hits) != 1:
-            raise KeyError(
-                f"emit.open_l1b: {obs.name} has {len(hits)} observation bands "
-                f"starting {prefix!r} (for {name}); expected one"
+    with hdf.open_hdf5(source) as f:
+        if "obs" not in f:
+            raise KeyError(f"emit.open_l1b: {_name(source)} has no obs variable")
+        var = f["obs"]
+        labels = [
+            str(v.decode() if isinstance(v, bytes) else v).strip().lower()
+            for v in f["sensor_band_parameters/observation_bands"][()]
+        ]
+        index = []
+        for name, prefix in ANGLES:
+            hits = [i for i, label in enumerate(labels) if label.startswith(prefix)]
+            if len(hits) != 1:
+                raise KeyError(
+                    f"emit.open_l1b: {_name(source)} has {len(hits)} observation "
+                    f"bands starting {prefix!r} (for {name}); expected one"
+                )
+            index.append(hits[0])
+        if tuple(var.shape[:2]) != shape:
+            raise ValueError(
+                f"emit.open_l1b: {_name(source)} is {tuple(var.shape[:2])} pixels, "
+                f"the radiance {shape}"
             )
-        index.append(hits[0])
-    var = root["obs"].variable
-    if tuple(var.shape[:2]) != shape:
-        raise ValueError(
-            f"emit.open_l1b: {obs.name} is {tuple(var.shape[:2])} pixels, the "
-            f"radiance {shape}"
-        )
-    angles = var.isel(bands=index).transpose("bands", "downtrack", "crosstrack")
-    fill = var.attrs.get("_FillValue", FILL_VALUE)
+        data = _lazy(dask_array, source, var, "obs", index).transpose(2, 0, 1)
+        fill = _fill(hdf, var)
     return xr.Variable(
-        ("angle", "row", "col"),
-        angles.data,
-        attrs={"units": "degree", "fill_value": float(np.asarray(fill).item())},
+        ("angle", "row", "col"), data, attrs={"units": "degree", "fill_value": fill}
     )
 
 
@@ -174,14 +218,18 @@ def open_l1b(
     """Open an EMIT L1B radiance granule lazily, as an xarray ``Dataset``.
 
     Nothing is read until the data is used: every variable is a dask array
-    (``chunks="auto"``), and ``bands`` selects before any read, so a CH₄
+    (``chunks="auto"``) whose blocks are read through `geocloud.hdf` (h5py,
+    ranged reads for a remote file), and ``bands`` selects before any
+    read, so a CH₄
     window of 2,100–2,450 nm reads about 50 of the 285 bands. Values are as
     stored: −9999 marks bad radiance (``fill_value`` in the variable's
     attrs), and the GLT keeps EMIT's 1-based indices with 0 for no pixel.
     `read_l1b` turns the result into a `geoarray.GeoSwath`.
 
     Args:
-        radiance: The L1B RAD NetCDF file (local path).
+        radiance: The L1B RAD NetCDF file: a local path or any URI
+            `geocloud.hdf` reads (``s3://``, ``https://``, …), read in byte
+            ranges.
         loc: The L1B LOC file. Its ``lat`` / ``lon`` (at its root or in its
             ``location`` group) replace those of the RAD file's ``location``
             group, and its GLT is used when the RAD file has none.
@@ -201,8 +249,8 @@ def open_l1b(
         (WKT).
 
     Raises:
-        ImportError: The ``[emit]`` extra (xarray, dask, h5netcdf) is not
-            installed.
+        ImportError: The ``[emit]`` extra (xarray, dask, geotoolz-cloud with
+            h5py) is not installed.
         FileNotFoundError: A file does not exist.
         KeyError: A variable or attribute the granule needs is missing.
         ValueError: ``bands`` selects nothing, or the files disagree on the
@@ -218,65 +266,78 @@ def open_l1b(
         >>> ds["radiance"].dims  # doctest: +SKIP
         ('band', 'row', 'col')
     """
-    xr = _xarray()
-    rad_path = _existing(radiance, "radiance")
-    loc_path = None if loc is None else _existing(loc, "LOC")
-    obs_path = None if obs is None else _existing(obs, "OBS")
+    xr, dask_array, hdf = _modules()
+    rad = _source(radiance, "radiance")
+    loc_src = None if loc is None else _source(loc, "LOC")
+    obs_src = None if obs is None else _source(obs, "OBS")
 
-    root = _open(xr, rad_path)
-    if "radiance" not in root.variables:
-        raise KeyError(f"emit.open_l1b: {rad_path.name} has no radiance variable")
-    params = _open(xr, rad_path, "sensor_band_parameters")
-    wavelengths = np.asarray(params["wavelengths"].values, dtype=np.float64)
-    fwhm = np.asarray(params["fwhm"].values, dtype=np.float64)
-    index = _band_index(bands, wavelengths)
-
-    var = root["radiance"].variable
-    shape = (int(var.sizes["downtrack"]), int(var.sizes["crosstrack"]))
-    data = var.isel(bands=index).transpose("bands", "downtrack", "crosstrack").data
-    fill = float(np.asarray(var.attrs.get("_FillValue", FILL_VALUE)).item())
-    rad_attrs = {"units": var.attrs.get("units", "uW cm-2 sr-1 nm-1")}
-    rad_attrs["fill_value"] = fill
-
-    geo_candidates: list[tuple[Path, str | None]] = [(rad_path, "location")]
-    if loc_path is not None:
-        geo_candidates = [(loc_path, None), (loc_path, "location"), *geo_candidates]
-    geo, _ = _first_with(xr, ("lat", "lon"), geo_candidates)
-    glt_candidates: list[tuple[Path, str | None]] = [(rad_path, "location")]
-    if loc_path is not None:
-        glt_candidates += [(loc_path, "location"), (loc_path, None)]
-    glt, glt_path = _first_with(xr, ("glt_x", "glt_y"), glt_candidates)
-    glt_root = root if glt_path == rad_path else _open(xr, glt_path)
-
-    lat = geo["lat"].variable
-    if tuple(lat.shape) != shape:
-        raise ValueError(
-            f"emit.open_l1b: lat/lon are {tuple(lat.shape)} pixels, the radiance "
-            f"{shape}"
+    geo_candidates = [(rad, "location")]
+    glt_candidates = [(rad, "location")]
+    if loc_src is not None:
+        geo_candidates = [(loc_src, ""), (loc_src, "location"), *geo_candidates]
+        glt_candidates += [(loc_src, "location"), (loc_src, "")]
+    with hdf.open_hdf5(rad) as f:
+        if "radiance" not in f:
+            raise KeyError(f"emit.open_l1b: {_name(rad)} has no radiance variable")
+        var = f["radiance"]
+        wavelengths = np.asarray(
+            f["sensor_band_parameters/wavelengths"][()], dtype=np.float64
         )
+        fwhm = np.asarray(f["sensor_band_parameters/fwhm"][()], dtype=np.float64)
+        index = _band_index(bands, wavelengths)
+        shape = (int(var.shape[0]), int(var.shape[1]))
+        data = _lazy(dask_array, rad, var, "radiance", index).transpose(2, 0, 1)
+        rad_attrs = {
+            "units": hdf.attr(var, "units", "uW cm-2 sr-1 nm-1"),
+            "fill_value": _fill(hdf, var),
+        }
+        acquired_at = _acquired_at(hdf, f, rad)
+
+    geo_src, geo_group = _first_with(hdf, ("lat", "lon"), geo_candidates)
+    glt_src, glt_group = _first_with(hdf, ("glt_x", "glt_y"), glt_candidates)
+
+    with hdf.open_hdf5(geo_src) as f:
+        prefix = f"{geo_group}/".lstrip("/")
+        lat_var, lon_var = f[f"{prefix}lat"], f[f"{prefix}lon"]
+        if tuple(lat_var.shape) != shape:
+            raise ValueError(
+                f"emit.open_l1b: lat/lon are {tuple(lat_var.shape)} pixels, the "
+                f"radiance {shape}"
+            )
+        lat = _lazy(dask_array, geo_src, lat_var, f"{prefix}lat")
+        lon = _lazy(dask_array, geo_src, lon_var, f"{prefix}lon")
+
+    with hdf.open_hdf5(glt_src) as f:
+        prefix = f"{glt_group}/".lstrip("/")
+        glt_x = _lazy(dask_array, glt_src, f[f"{prefix}glt_x"], f"{prefix}glt_x")
+        glt_y = _lazy(dask_array, glt_src, f[f"{prefix}glt_y"], f"{prefix}glt_y")
+        for key in ("geotransform", "spatial_ref"):
+            if key not in f.attrs:
+                raise KeyError(f"emit.open_l1b: {_name(glt_src)} has no {key}")
+        glt_transform = _transform(f.attrs["geotransform"])
+        glt_crs = str(hdf.attr(f, "spatial_ref"))
+
     swath = ("row", "col")
     variables: dict[str, Any] = {
         "radiance": xr.Variable(("band", *swath), data, attrs=rad_attrs),
-        "glt_x": xr.Variable(("ortho_y", "ortho_x"), glt["glt_x"].data),
-        "glt_y": xr.Variable(("ortho_y", "ortho_x"), glt["glt_y"].data),
+        "glt_x": xr.Variable(("ortho_y", "ortho_x"), glt_x),
+        "glt_y": xr.Variable(("ortho_y", "ortho_x"), glt_y),
     }
-    if obs_path is not None:
-        variables["angles"] = _angles(xr, obs_path, shape)
-    names = [f"B{i + 1:03d}" for i in index]
     coords: dict[str, Any] = {
-        "band": ("band", names),
+        "band": ("band", [f"B{i + 1:03d}" for i in index]),
         "wavelength": ("band", wavelengths[index], {"units": "nm"}),
         "fwhm": ("band", fwhm[index], {"units": "nm"}),
-        "lat": (swath, lat.data, {"units": "degrees_north"}),
-        "lon": (swath, geo["lon"].data, {"units": "degrees_east"}),
+        "lat": (swath, lat, {"units": "degrees_north"}),
+        "lon": (swath, lon, {"units": "degrees_east"}),
     }
-    if obs_path is not None:
+    if obs_src is not None:
+        variables["angles"] = _angles(xr, dask_array, hdf, obs_src, shape)
         coords["angle"] = ("angle", [name for name, _ in ANGLES])
     attrs = {
-        "granule_id": rad_path.stem,
-        "acquired_at": _acquired_at(root.attrs, rad_path),
-        "glt_transform": _transform(glt_root.attrs["geotransform"]),
-        "glt_crs": str(glt_root.attrs["spatial_ref"]),
+        "granule_id": _name(rad).rsplit(".", 1)[0],
+        "acquired_at": acquired_at,
+        "glt_transform": glt_transform,
+        "glt_crs": glt_crs,
     }
     return xr.Dataset(variables, coords=coords, attrs=attrs)
 
@@ -299,7 +360,7 @@ def read_l1b(
     ``Dataset``).
 
     Args:
-        radiance: The L1B RAD NetCDF file (local path).
+        radiance: The L1B RAD NetCDF file (a local path or a URI).
         loc: The L1B LOC file, for lat / lon (see `open_l1b`).
         obs: The L1B OBS file, for ``attrs["angles"]``.
         bands: Band positions, or a ``(low, high)`` wavelength window in nm.
