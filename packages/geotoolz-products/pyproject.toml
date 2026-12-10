@@ -65,6 +65,10 @@ goes = ["geotoolz-cloud[hdf5]>=0.6"]
 # (NetCDF-4), and geotoolz-cloud serves the bucket helpers
 # (``himawari.aws``).
 himawari = ["geotoolz-cloud[hdf5]>=0.6"]
+# EMIT L1B radiance (``geoproducts.emit``): granules are NetCDF-4 opened
+# lazily through xarray (h5netcdf engine, dask chunks), so a band window is
+# selected before anything is read.
+emit = ["xarray>=2024.10", "dask[array]>=2024.8", "h5netcdf>=1.3"]
 carbonmapper = [
     "requests>=2",
     "pydantic>=2",
@@ -110,6 +114,8 @@ ignore = ["E402", "E721", "E731", "E741"]
 # here (same relaxation as the geotoolz operator families).
 "src/geoproducts/carbonmapper/**/*.py" = ["RUF001", "RUF002", "RUF003"]
 "tests/carbonmapper/*.py" = ["RUF001", "RUF002", "RUF003"]
+"src/geoproducts/emit/**/*.py" = ["RUF001", "RUF002", "RUF003"]
+"tests/emit/*.py" = ["RUF001", "RUF002", "RUF003"]
 
 # Reuse guard rails (see AGENTS.md, "Reuse before you write"): other
 # packages are used through their public API, and object-store clients

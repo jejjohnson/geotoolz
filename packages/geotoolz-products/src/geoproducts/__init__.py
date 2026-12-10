@@ -22,12 +22,14 @@ Public surface:
   ``himawari`` Himawari-8 / -9 AHI HSD segments and L2 cloud products,
   both finding them in NOAA's public buckets; ``sentinel1`` reads a
   Sentinel-1 GRD SAFE product into its annotation and calibration arrays and
-  a `geoarray.GeoSwath` of digital numbers.
+  a `geoarray.GeoSwath` of digital numbers; ``emit`` reads an EMIT L1B
+  radiance granule into a `geoarray.GeoSwath` in sensor geometry, with its
+  GLT (``[emit]`` extra).
 """
 
 from __future__ import annotations
 
-from geoproducts import goes, himawari, sentinel1, toy_sensor
+from geoproducts import emit, goes, himawari, sentinel1, toy_sensor
 from geoproducts._src.base import ProductReader
 from geoproducts._src.stack import stack
 
@@ -37,6 +39,7 @@ __version__ = "0.7.1"  # x-release-please-version
 __all__ = [
     "ProductReader",
     "__version__",
+    "emit",
     "goes",
     "himawari",
     "sentinel1",
