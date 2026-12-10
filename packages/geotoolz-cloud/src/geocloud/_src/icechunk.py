@@ -321,7 +321,9 @@ def open_repo(
             one with `parse_uri` first).
         virtual_prefixes: URL prefixes of virtual chunk containers to
             authorise, e.g. ``("s3://public-cogs/",)``.
-        create: Create the repository when it does not exist.
+        create: Create the repository when it does not exist, with its
+            root group committed, so that writers of disjoint groups can
+            rebase onto each other.
 
     Returns:
         The ``icechunk.Repository``.
@@ -348,8 +350,26 @@ def open_repo(
         if virtual_prefixes
         else None
     )
-    opener = ic.Repository.open_or_create if create else ic.Repository.open
-    return opener(storage, authorize_virtual_chunk_access=access)
+    if create and not ic.Repository.exists(storage):
+        repo = ic.Repository.create(storage, authorize_virtual_chunk_access=access)
+        _commit_root_group(repo)
+        return repo
+    return ic.Repository.open(storage, authorize_virtual_chunk_access=access)
+
+
+def _commit_root_group(repo: icechunk.Repository) -> None:
+    """Give a new repository its root group, in a commit of its own.
+
+    A new Icechunk repository has no root group, so two writers that each
+    add a group to it would both create the root and their commits could
+    never rebase. With the root committed once, writers of disjoint groups
+    rebase cleanly.
+    """
+    import zarr
+
+    session = repo.writable_session(_DEFAULT_BRANCH)
+    zarr.open_group(session.store, mode="a")
+    session.commit("Create the root group")
 
 
 def resolve(repo: icechunk.Repository, ref: str | None) -> str:
