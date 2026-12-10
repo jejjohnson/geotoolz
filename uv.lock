@@ -2101,7 +2101,7 @@ all = [
     { name = "functax", extra = ["jax", "scipy"] },
     { name = "geopandas" },
     { name = "georeader-spaceml" },
-    { name = "geotoolz-array", extra = ["georeader"] },
+    { name = "geotoolz-array", extra = ["georeader", "xarray"] },
     { name = "geotoolz-cloud", extra = ["hdf4", "hdf5", "netcdf"] },
     { name = "geotoolz-patcher", extra = ["pipekit"] },
     { name = "hydra-zen" },
@@ -2162,6 +2162,7 @@ viz = [
     { name = "matplotlib" },
 ]
 zarr = [
+    { name = "geotoolz-array", extra = ["xarray"] },
     { name = "zarr" },
 ]
 
@@ -2200,6 +2201,7 @@ requires-dist = [
     { name = "georeader-spaceml", marker = "extra == 'sensors'", specifier = ">=2.1" },
     { name = "geotoolz-array", editable = "packages/geotoolz-array" },
     { name = "geotoolz-array", extras = ["georeader"], marker = "extra == 'sensors'", editable = "packages/geotoolz-array" },
+    { name = "geotoolz-array", extras = ["xarray"], marker = "extra == 'zarr'", editable = "packages/geotoolz-array" },
     { name = "geotoolz-cloud", marker = "extra == 'cloud'", editable = "packages/geotoolz-cloud" },
     { name = "geotoolz-cloud", extras = ["hdf4"], marker = "extra == 'hdf4'", editable = "packages/geotoolz-cloud" },
     { name = "geotoolz-cloud", extras = ["hdf5"], marker = "extra == 'hdf5'", editable = "packages/geotoolz-cloud" },

@@ -315,7 +315,7 @@ current).
 | `SourceOperator` | class | Operator that produces a `GeoArray` without an input carrier. |
 | `WriteCOG` | class | Write a `GeoArray` as a validated Cloud-Optimized GeoTIFF. |
 | `WriteGeoTIFF` | class | Write a `GeoArray` as a tiled GeoTIFF (no overviews). |
-| `WriteZarr` | class | Write a `GeoArray` to a Zarr store with spatial metadata. |
+| `WriteZarr` | class | Write a `GeoArray` to a Zarr group in the CF convention. |
 
 ### `geoops.learn`
 

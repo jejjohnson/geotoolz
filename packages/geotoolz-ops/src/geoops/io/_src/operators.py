@@ -42,14 +42,12 @@ from os import PathLike
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
-import numpy as np
 from geoarray import GeoArray, RasterSource
 from geoarray.interop.georeader import source_from_georeader
 from pipekit_ops import Operator
 
 from geoops._src.config import (
     as_tuple,
-    jsonable,
     mapping_from_pairs,
     mapping_to_pairs,
 )
@@ -57,6 +55,7 @@ from geoops._src.coupling import Coupling
 from geoops._src.engine import from_engine, to_engine
 from geoops._src.geo import reject_georeader, require_geoarray
 from geoops._src.optional import optional_name, optional_root
+from geoops.io._src.cf import DEFAULT_NAME, write_cf_group
 from geoops.io._src.errors import GeoToolzIOError
 
 
@@ -1179,32 +1178,45 @@ class WriteGeoTIFF(SinkOperator):
 
 
 class WriteZarr(SinkOperator):
-    """Write a `GeoArray` to a Zarr store with spatial metadata.
+    """Write a `GeoArray` to a Zarr group in the CF convention.
 
-    Stores the array under ``values`` and the spatial metadata as group
-    attributes: ``crs`` (a string), ``transform`` (the six affine
-    coefficients ``(a, b, c, d, e, f)``) and ``fill_value`` (stores written
-    before the GeoArray switch call it ``fill_value_default`` and hold the
-    nine coefficients of an ``Affine``; a reader should accept both). The
-    store is opened in append mode: other groups already in it are kept,
-    while an existing ``values`` array in the target group is overwritten.
-    Requires the optional ``zarr`` extra (``pip install
-    geotoolz-ops[zarr]``, zarr-python >= 3).
+    The group holds the Dataset `GeoArray.to_xarray` builds: the data
+    variable ``values`` with the carrier's dims (``(band, y, x)`` for a
+    ``(C, H, W)`` carrier), ``x`` and ``y`` centre coordinates and the
+    carrier's other 1-D coordinates, and a 0-d ``spatial_ref`` coordinate
+    with ``crs_wkt`` and ``GeoTransform`` (GDAL order ``c a b f d e``) that
+    the variable's ``grid_mapping`` names. The fill is the ``_FillValue``
+    encoding and ``attrs["fill_value"]``. ``xr.open_zarr`` shows
+    ``spatial_ref`` as a coordinate, and ``GeoArray.from_xarray`` reads the
+    variable back on the same grid::
+
+        products/mf/S2A_20260601/
+        ├── values        # (band, y, x), grid_mapping = "spatial_ref"
+        ├── y, x          # 1-D centre coordinates (band too, with band names)
+        └── spatial_ref   # 0-d: crs_wkt, GeoTransform
+
+    The target group is replaced whole; other groups in the store are kept.
+    At the root, only the arrays this write names are replaced. Requires
+    the optional ``zarr`` extra (``pip install 'geotoolz-ops[zarr]'``:
+    zarr-python >= 3 and xarray).
 
     Args:
-        store: Zarr store URI (``"/path/to/output.zarr"``,
-            ``"s3://bucket/output.zarr"``, etc.).
+        store: A Zarr store URI (``"/path/to/output.zarr"``,
+            ``"s3://bucket/output.zarr"``), opened as plain Zarr, or any Zarr
+            store object (a mapping, a ``zarr.abc.store.Store`` such as an
+            Icechunk session's ``store``), written as it is. A store object
+            is runtime-only: the config records ``store`` as ``None``, so
+            ``from_state`` refuses to rebuild the operator.
         group: Optional sub-group inside the store. ``None`` writes at
             the root.
-        chunks: Optional per-axis chunk size, keyed by axis name. Axes
-            are named ``("time", "band", "y", "x")`` right-aligned to the
-            array, so a 3-D array has ``"band"``, ``"y"``, ``"x"``.
-            Missing axes inherit the array shape.
+        chunks: Optional per-dim chunk size, keyed by the carrier's dim
+            names (``"time"``, ``"band"``, ``"y"``, ``"x"`` by default).
+            Dims not named keep their full size.
 
     Raises:
-        TypeError: If ``gt`` is not a `GeoArray`.
-        GeoToolzIOError: If ``zarr`` is not installed or ``gt`` is not
-            2-D to 4-D (a batched carrier).
+        TypeError: If ``gt`` is not a `GeoArray`, or ``store`` is ``None``.
+        GeoToolzIOError: If the ``zarr`` extra is not installed or ``gt`` is
+            not 2-D to 4-D (a batched carrier).
 
     Examples:
         Write a time-series result to a chunked Zarr store::
@@ -1216,58 +1228,53 @@ class WriteZarr(SinkOperator):
                 store="/out/ndvi.zarr",
                 chunks={"y": 256, "x": 256},
             )(ndvi)
+
+        Write into an Icechunk transaction's store, then read it back::
+
+            import xarray as xr
+            from geoarray import GeoArray
+
+            # enhancement: GeoArray (1, H, W) float32
+            io.WriteZarr(store=session.store, group="products/mf/S2A")(enhancement)
+            back = GeoArray.from_xarray(
+                xr.open_zarr(session.store, group="products/mf/S2A")["values"]
+            )
     """
 
     def __init__(
         self,
         *,
-        store: str,
+        store: str | Any,
         group: str | None = None,
         chunks: dict[str, int] | list[list[Any]] | None = None,
     ) -> None:
-        self.store = store
+        if store is None:
+            raise TypeError(
+                "WriteZarr needs a store. A WriteZarr built on a runtime store "
+                "object records store=None in its config and cannot be rebuilt "
+                "from it: build it in code with the store."
+            )
+        self.store = os.fspath(store) if isinstance(store, PathLike) else store
         self.group = group
         self.chunks = mapping_from_pairs(chunks)
 
     def get_config(self) -> dict[str, Any]:
-        # ``from_state`` rejects dict leaves; emit ``chunks`` as pairs.
-        return {**super().get_config(), "chunks": mapping_to_pairs(self.chunks)}
+        # ``from_state`` rejects dict leaves; emit ``chunks`` as pairs. A
+        # store object is runtime-only and stays out of the JSON config.
+        return {
+            **super().get_config(),
+            "store": self.store if isinstance(self.store, str) else None,
+            "chunks": mapping_to_pairs(self.chunks),
+        }
 
     def _apply(self, gt: GeoArray) -> None:
-        require_geoarray(gt, "WriteZarr")
-        try:
-            import zarr
-        except ImportError as exc:
-            # GeoToolzIOError (not ImportError) is WriteZarr's documented
-            # contract; the message still names the extra to install.
-            raise GeoToolzIOError(
-                "WriteZarr requires the optional zarr dependency; install it "
-                "with `pip install 'geotoolz-ops[zarr]'`."
-            ) from exc
-
-        values = np.asarray(gt)
-        all_axes = ("time", "band", "y", "x")
-        if not 2 <= values.ndim <= len(all_axes):
-            raise GeoToolzIOError(
-                f"Zarr output expects 2D to 4D data, found shape {values.shape!r}."
-            )
-        # Append mode: never truncate other groups already in the store.
-        root = zarr.open_group(self.store, mode="a")
-        group = root if self.group is None else root.require_group(self.group)
-        if self.chunks is not None:
-            axis_names = all_axes[-values.ndim :]
-            chunk_shape: tuple[int, ...] = tuple(
-                self.chunks.get(name, size)
-                for name, size in zip(axis_names, values.shape, strict=True)
-            )
-            group.create_array(
-                "values", data=values, chunks=chunk_shape, overwrite=True
-            )
-        else:
-            group.create_array("values", data=values, overwrite=True)
-        group.attrs["crs"] = str(gt.crs)
-        group.attrs["transform"] = np.asarray(gt.transform).tolist()
-        group.attrs["fill_value"] = jsonable(gt.fill_value)
+        write_cf_group(
+            self.store,
+            self.group,
+            {DEFAULT_NAME: gt},
+            chunks=self.chunks,
+            feature="WriteZarr",
+        )
         return None
 
 
