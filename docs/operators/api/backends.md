@@ -10,7 +10,7 @@ returns JAX; `pipekit_ops.guard` reports the copies, and under
 `jax.jit` for same-shape inputs on different grids (the contract test
 checks both).
 
-56 of 253 operators run on JAX today.
+56 of 254 operators run on JAX today.
 
 | Family | Operator | Backends |
 |---|---|---|
@@ -130,6 +130,7 @@ checks both).
 | `io` | `ReadWindow` | numpy |
 | `io` | `WriteCOG` | numpy |
 | `io` | `WriteGeoTIFF` | numpy |
+| `io` | `WriteIcechunk` | numpy |
 | `io` | `WriteZarr` | numpy |
 | `learn` | `ModelOp` | numpy |
 | `learn` | `PixelwiseGMM` | numpy |

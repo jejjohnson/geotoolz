@@ -218,6 +218,7 @@ from geoops.io import (
     ReadWindow,
     WriteCOG,
     WriteGeoTIFF,
+    WriteIcechunk,
     WriteZarr,
 )
 from geoops.learn import (
@@ -662,6 +663,7 @@ __all__ = [
     "Watershed",
     "WriteCOG",
     "WriteGeoTIFF",
+    "WriteIcechunk",
     "WriteZarr",
     "ZeroOne",
     "__version__",

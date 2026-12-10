@@ -107,6 +107,13 @@ jobs:
               assert "geotoolz-ops[interp]" in str(exc), exc
           else:
               raise AssertionError("interp_at ran without functax[jax]")
+          write = gz.WriteIcechunk(repo="memory://base", group="g")
+          try:
+              write(gt)
+          except gz.io.GeoToolzIOError as exc:
+              assert "geotoolz-ops[icechunk]" in str(exc), exc
+          else:
+              raise AssertionError("WriteIcechunk ran without icechunk")
           print("geotoolz-ops base install OK")
           EOF
 
