@@ -80,6 +80,21 @@ def test_local_repository_opens_by_path(tmp_path: Path) -> None:
     assert open_repo(path.as_uri()).lookup_branch("main") == written
 
 
+def test_a_created_repository_has_its_root_group() -> None:
+    repo = open_repo("memory://test-root-group", create=True)
+    root = zarr.open_group(repo.readonly_session("main").store, mode="r")
+    assert list(root.members()) == []
+    # Writers of disjoint groups from one head rebase onto each other.
+    first, second = repo.writable_session("main"), repo.writable_session("main")
+    for session, group in ((first, "a"), (second, "b")):
+        xr.Dataset({"v": ("x", np.arange(3.0))}).to_zarr(
+            session.store, group=group, consolidated=False
+        )
+    second.commit("b")
+    first.commit("a", rebase_with=icechunk.ConflictDetector())
+    assert set(open_dataset("memory://test-root-group")[0].children) == {"a", "b"}
+
+
 def test_open_repo_without_create_needs_a_repository(tmp_path: Path) -> None:
     with pytest.raises(icechunk.IcechunkError):
         open_repo(str(tmp_path / "missing"))
@@ -231,8 +246,6 @@ class _Recorder:
             def open(storage: Any, authorize_virtual_chunk_access: Any = None) -> Any:
                 recorder.access = authorize_virtual_chunk_access
                 return storage
-
-            open_or_create = open
 
         monkeypatch.setattr(icechunk, "Repository", Repository)
 
