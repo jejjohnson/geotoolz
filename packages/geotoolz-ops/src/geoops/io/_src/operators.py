@@ -1196,7 +1196,7 @@ class WriteZarr(SinkOperator):
         └── spatial_ref   # 0-d: crs_wkt, GeoTransform
 
     The target group is replaced whole; other groups in the store are kept.
-    At the root, only the arrays this write names are replaced. Requires
+    At the root, the root's arrays are replaced and its groups kept. Requires
     the optional ``zarr`` extra (``pip install 'geotoolz-ops[zarr]'``:
     zarr-python >= 3 and xarray).
 
@@ -1207,8 +1207,8 @@ class WriteZarr(SinkOperator):
             Icechunk session's ``store``), written as it is. A store object
             is runtime-only: the config records ``store`` as ``None``, so
             ``from_state`` refuses to rebuild the operator.
-        group: Optional sub-group inside the store. ``None`` writes at
-            the root.
+        group: Optional sub-group inside the store. ``None`` (or ``"/"``)
+            writes at the root.
         chunks: Optional per-dim chunk size, keyed by the carrier's dim
             names (``"time"``, ``"band"``, ``"y"``, ``"x"`` by default).
             Dims not named keep their full size.
@@ -1450,12 +1450,15 @@ class WriteIcechunk(SinkOperator):
             last commit.
 
         Raises:
-            GeoToolzIOError: A commit conflict remains after one rebase.
+            GeoToolzIOError: A commit conflict remains after one rebase. The
+                pending writes are kept, as after any failed commit, so a
+                later call can retry them.
         """
-        session, self._session = self._session, None
-        if session is None:
+        if self._session is None:
             return None
-        return self._commit(session, message)
+        snapshot_id = self._commit(self._session, message)
+        self._session = None
+        return snapshot_id
 
     def _commit(self, session: Any, message: str | None = None) -> str:
         import icechunk
