@@ -29,6 +29,7 @@ and its COG readers are `geoarray.RasterSource`s.
 pip install geotoolz-cloud            # the client pool, file verbs, credentials, write_cog
 pip install 'geotoolz-cloud[cog]'     # + COG reads (async-geotiff)
 pip install 'geotoolz-cloud[fsspec]'  # + geocloud.fs, for xarray / zarr / pyarrow
+pip install 'geotoolz-cloud[icechunk]'  # + geocloud.icechunk, Icechunk repositories by URI
 ```
 
 | Extra | Pulls in | Needed for |
@@ -37,6 +38,7 @@ pip install 'geotoolz-cloud[fsspec]'  # + geocloud.fs, for xarray / zarr / pyarr
 | `[cog]` | async-geotiff | `geocloud.cog.CogSource`, `AsyncCogReader` and the async `read_*` functions |
 | `[fsspec]` | fsspec (no s3fs / gcsfs / adlfs) | `geocloud.fs`, the fsspec filesystem on the pool |
 | `[hdf5]` / `[netcdf]` / `[hdf4]` | h5py / netCDF4 / pyhdf | `geocloud.hdf` readers for HDF5 + NetCDF-4 / NetCDF-3 / HDF4 |
+| `[icechunk]` | icechunk, xarray, zarr | `geocloud.icechunk`: open a repository by URI, resolve refs, read at a snapshot |
 
 The other packages reach geocloud through their own extras; see
 [How the packages interlock](../geostack.md).
@@ -75,6 +77,7 @@ chips: list[GeoArray] = src.read_windows([
 | `geocloud.hdf` | read HDF5, NetCDF and HDF4 from any location; decode CF packing | [Read HDF and NetCDF](how-to/hdf.md) |
 | `geocloud.cache` | get a local file for any URI, downloaded once (`localize`, `LocalCache`) | [Cache remote files](how-to/cache.md) |
 | `geocloud.fs` | hand xarray, zarr, pyarrow or geopandas an fsspec filesystem on the pool | [Use fsspec libraries](how-to/fsspec.md) |
+| `geocloud.icechunk` | open an Icechunk repository by URI with the registered credentials, resolve a branch or tag to a snapshot, read a Dataset at it | [Open Icechunk repositories](how-to/icechunk.md) |
 | `geocloud.cog` | read COG windows in batches, sync or async (`CogSource`, `AsyncCogReader`) | [Read COGs](how-to/read-cogs.md) |
 | `geocloud.cog.write_cog` | write a validated COG locally or to a bucket | [Write COGs](how-to/write-cogs.md) |
 

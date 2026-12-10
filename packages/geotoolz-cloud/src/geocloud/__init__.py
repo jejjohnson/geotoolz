@@ -1,6 +1,6 @@
 """`geocloud` — cloud object storage for the geotoolz stack.
 
-Seven modules, each the one home of its names:
+Eight modules, each the one home of its names:
 
 - `geocloud.store` — the process-wide ``obstore`` client pool:
   `get_obstore` / `object_key` for ``s3://``, ``gs://``, ``az://``,
@@ -18,6 +18,9 @@ Seven modules, each the one home of its names:
 - `geocloud.hdf` — HDF5 / NetCDF / HDF4 reads from any location and the
   CF decoders the product readers share (``[hdf5]``, ``[netcdf]``,
   ``[hdf4]``).
+- `geocloud.icechunk` — Icechunk repositories by URI with the registered
+  credentials, the ``icechunk://<repository>@<ref>/<group>`` URI, and
+  Datasets read at a snapshot (``[icechunk]``).
 - `geocloud.cog` — Cloud-Optimized GeoTIFF reads on that pool:
   `CogSource` (batched window reads, each tile fetched once) and
   `AsyncCogReader` with the async ``read_*`` mirrors of
@@ -32,9 +35,19 @@ geopatcher's `CogField` and geoproducts' cloud byte reads (its
 
 from __future__ import annotations
 
-from geocloud import cache, cog, credentials, files, fs, hdf, store
+from geocloud import cache, cog, credentials, files, fs, hdf, icechunk, store
 
 
 __version__ = "0.7.1"  # x-release-please-version
 
-__all__ = ["__version__", "cache", "cog", "credentials", "files", "fs", "hdf", "store"]
+__all__ = [
+    "__version__",
+    "cache",
+    "cog",
+    "credentials",
+    "files",
+    "fs",
+    "hdf",
+    "icechunk",
+    "store",
+]

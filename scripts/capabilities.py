@@ -81,6 +81,12 @@ ALLOWED_SHARED_NAMES: dict[str, str] = {
         "grid along a new axis; geoproducts.stack reads several product readers "
         "onto one grid first"
     ),
+    "parse_uri": (
+        "one verb at two levels: geocatalog.utils.parse_uri splits any path or "
+        "URI into scheme, netloc and path; geocloud.icechunk.parse_uri splits an "
+        "icechunk://<repository>@<ref>/<group> URI into a RepoRef and a group "
+        "(the name the Icechunk collections design, D9, gives it)"
+    ),
 }
 
 

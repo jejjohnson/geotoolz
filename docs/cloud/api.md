@@ -65,6 +65,16 @@ An fsspec filesystem on the pool (``[fsspec]`` extra).
 ::: geocloud.fs.filesystem
 ::: geocloud.fs.GeoCloudFileSystem
 
+## `geocloud.icechunk`
+
+Icechunk repositories by URI, with the registered credentials (``[icechunk]`` extra).
+
+::: geocloud.icechunk.open_repo
+::: geocloud.icechunk.parse_uri
+::: geocloud.icechunk.RepoRef
+::: geocloud.icechunk.resolve
+::: geocloud.icechunk.open_dataset
+
 ## `geocloud.credentials`
 
 Credentials per store root, for the pool and GDAL.

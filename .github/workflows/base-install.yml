@@ -421,7 +421,7 @@ jobs:
           from geocloud.cog import CogSource
           from geocloud.store import clear_obstore_pool, get_obstore, object_key
 
-          for module in ("async_geotiff", "geopatcher", "geoops", "geotoolz"):
+          for module in ("async_geotiff", "icechunk", "geopatcher", "geoops", "geotoolz"):
               assert importlib.util.find_spec(module) is None, f"{module} installed"
           # The carrier (and its georeader adapter) come with the base install.
           from geoarray.interop.georeader import from_georeader  # noqa: F401
@@ -436,6 +436,15 @@ jobs:
               assert "geotoolz-cloud[cog]" in str(exc), exc
           else:
               raise AssertionError("CogSource opened without async-geotiff")
+          from geocloud.icechunk import open_repo, parse_uri
+
+          assert parse_uri("icechunk://s3://bkt/repo@main/g")[1] == "g"
+          try:
+              open_repo("memory://base", create=True)
+          except ImportError as exc:
+              assert "geotoolz-cloud[icechunk]" in str(exc), exc
+          else:
+              raise AssertionError("open_repo ran without icechunk")
           print("geotoolz-cloud base install OK", geocloud.__version__)
           PY
       - name: Test geotoolz-cloud (base install)
