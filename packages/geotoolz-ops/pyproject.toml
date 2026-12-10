@@ -126,9 +126,9 @@ cloud = ["geotoolz-cloud>=0.6"]
 hdf5 = ["geotoolz-cloud[hdf5]>=0.6"]
 hdf4 = ["geotoolz-cloud[hdf4]>=0.6"]
 netcdf = ["geotoolz-cloud[netcdf]>=0.6"]
-# Zarr sink (`io.WriteZarr`); targets the zarr-python 3 API
-# (`Group.create_array`).
-zarr = ["zarr>=3"]
+# Zarr sink (`io.WriteZarr`): the CF group `GeoArray.to_xarray` builds,
+# written with xarray's zarr-python 3 backend.
+zarr = ["zarr>=3", "geotoolz-array[xarray]>=0.6"]
 # functax plans (JAX; SciPy for the k-d tree that `InverseDistance.plan`
 # builds on the host): `geom.interp_at` / `InterpAt` read a grid at points
 # through a plan, which brings H and its adjoint; `geom.coregister.SwathToGrid`,

@@ -49,7 +49,7 @@ import without it and raise an `ImportError` naming the extra when called.
 | `sensors` | `georeader` (which brings `rasterio`, `geopandas`, `shapely`) | the engine behind `geom.Reproject` / `ReprojectLike` / `Mosaic` / `Vectorize` / `Resize` / `Resample` (which also need `morph`), `viz.AnnotatePolygons`, `io.LoadFromEE`, `io` reads, `mask` rasterising, `radiometry` solar geometry |
 | `viz` | `matplotlib` | `viz.ApplyColormap` (named matplotlib colormaps) |
 | `learn` | `scikit-learn`, `joblib` | `learn.SklearnOp` / `Pixelwise*` imputer NaN strategies and `save_state` / `load_state` / `state_path=` |
-| `zarr` | `zarr>=3` | `io.WriteZarr` |
+| `zarr` | `zarr>=3`, `xarray` | `io.WriteZarr` (CF `spatial_ref` groups) |
 | `cloud` | geotoolz-cloud | `io.WriteCOG` (validated COGs, local or to a bucket) |
 | `hdf5` | geotoolz-cloud with `h5py` | `io.ReadHDF` on HDF5, local or remote |
 | `hdf4` | geotoolz-cloud with `pyhdf` | `io.ReadHDF` on HDF4 |
