@@ -106,6 +106,31 @@ def test_commit_none_batches_writes_into_one_snapshot() -> None:
     _assert_bitwise(back["values"], _scene(1)["labels"])
 
 
+def test_a_failed_commit_keeps_the_pending_writes() -> None:
+    repo = "memory://test-write-icechunk-retry"
+    pending = io.WriteIcechunk(repo=repo, group="a", commit="none")
+    pending(_scene(0)["prob"])
+
+    class FailsOnce:
+        """The pending session, whose first commit fails as storage might."""
+
+        def __init__(self, session: object) -> None:
+            self.session, self.failed = session, False
+
+        def commit(self, *args: object, **kwargs: object) -> str:
+            if not self.failed:
+                self.failed = True
+                raise OSError("storage unavailable")
+            return self.session.commit(*args, **kwargs)  # type: ignore[attr-defined]
+
+    pending._session = FailsOnce(pending._session)
+    with pytest.raises(OSError, match="storage unavailable"):
+        pending.commit_pending()
+    snapshot = pending.commit_pending()
+    assert snapshot is not None
+    _assert_bitwise(_read(repo, "a", snapshot)["values"], _scene(0)["prob"])
+
+
 def test_disjoint_concurrent_commits_rebase() -> None:
     repo = "memory://test-write-icechunk-rebase"
     pending = io.WriteIcechunk(repo=repo, group="a", commit="none")
@@ -144,19 +169,19 @@ def test_icechunk_uri_and_mismatched_refs(tmp_path: Path) -> None:
 def test_arrays_that_cannot_share_a_group_are_refused() -> None:
     small = GeoArray(np.zeros((2, 2)), UTM, "EPSG:32612", dims="y x")
     large = GeoArray(np.zeros((3, 3)), UTM, "EPSG:32612", dims="y x")
-    with pytest.raises(io.GeoToolzIOError, match="share their dims"):
+    with pytest.raises(io.GeoToolzIOError, match="into one group"):
         io.WriteIcechunk(repo="memory://test-write-icechunk-refused", group="g")(
             {"a": small, "b": large}
         )
     shifted = GeoArray(
         np.zeros((2, 2)), (60.0, 0, 0, 0, -60.0, 0), "EPSG:32612", dims="y x"
     )
-    with pytest.raises(io.GeoToolzIOError, match="share their dims"):
+    with pytest.raises(io.GeoToolzIOError, match="into one group"):
         io.WriteIcechunk(repo="memory://test-write-icechunk-refused", group="g")(
             {"a": small, "b": shifted}
         )
     other_crs = GeoArray(np.zeros((2, 2)), UTM, "EPSG:32613", dims="y x")
-    with pytest.raises(io.GeoToolzIOError, match="share their dims"):
+    with pytest.raises(io.GeoToolzIOError, match="into one group"):
         io.WriteIcechunk(repo="memory://test-write-icechunk-refused", group="g")(
             {"a": small, "b": other_crs}
         )

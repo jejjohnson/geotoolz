@@ -1450,12 +1450,15 @@ class WriteIcechunk(SinkOperator):
             last commit.
 
         Raises:
-            GeoToolzIOError: A commit conflict remains after one rebase.
+            GeoToolzIOError: A commit conflict remains after one rebase. The
+                pending writes are kept, as after any failed commit, so a
+                later call can retry them.
         """
-        session, self._session = self._session, None
-        if session is None:
+        if self._session is None:
             return None
-        return self._commit(session, message)
+        snapshot_id = self._commit(self._session, message)
+        self._session = None
+        return snapshot_id
 
     def _commit(self, session: Any, message: str | None = None) -> str:
         import icechunk
