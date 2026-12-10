@@ -37,10 +37,10 @@ from __future__ import annotations
 
 import os
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from os import PathLike
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, NamedTuple
 
 from geoarray import GeoArray, RasterSource
 from geoarray.interop.georeader import source_from_georeader
@@ -1276,6 +1276,193 @@ class WriteZarr(SinkOperator):
             feature="WriteZarr",
         )
         return None
+
+
+_ICECHUNK_EXTRA = (
+    "WriteIcechunk requires the optional icechunk dependency; install it with "
+    "`pip install 'geotoolz-ops[icechunk]'`."
+)
+
+
+def _icechunk_module() -> Any:
+    """`geocloud.icechunk`, or `GeoToolzIOError` naming the ``icechunk`` extra."""
+    try:
+        from geocloud import icechunk
+    except ImportError as exc:
+        raise GeoToolzIOError(_ICECHUNK_EXTRA) from exc
+    return icechunk
+
+
+class IcechunkWrite(NamedTuple):
+    """Where a `WriteIcechunk` call wrote, and the snapshot that holds it.
+
+    Attributes:
+        repo: The repository, as the operator was given it.
+        group: The group path inside the repository.
+        snapshot_id: The snapshot the commit made, or ``None`` when the
+            operator does not commit (``commit="none"``).
+    """
+
+    repo: str
+    group: str
+    snapshot_id: str | None
+
+
+class WriteIcechunk(SinkOperator):
+    """Write one `GeoArray` (or several) as a group of an Icechunk repository.
+
+    The group is written in the CF convention of `WriteZarr` (the same
+    writer: dims, ``x`` / ``y`` coordinates and the ``spatial_ref``
+    coordinate), one data variable per array, then committed, and the
+    call returns the snapshot id. Opening group ``group`` at that snapshot
+    returns the arrays bit for bit, whatever is committed to the branch
+    afterwards::
+
+        written = WriteIcechunk(repo=r, group=g)(x)
+        xr.open_zarr(<r at written.snapshot_id>, group=g)  # x, unchanged
+
+    Writing a group that already exists on the branch replaces it in a new
+    snapshot; older snapshots keep the old bytes. If another writer
+    committed to the branch meanwhile, the commit is rebased once
+    (``icechunk.ConflictDetector``: disjoint groups rebase), and a conflict
+    that remains raises `GeoToolzIOError` naming the branch.
+
+    The repository is opened through `geocloud.icechunk.open_repo`, with
+    the credentials registered in `geocloud.credentials`, and created when
+    it does not exist. Requires the ``icechunk`` extra
+    (``pip install 'geotoolz-ops[icechunk]'``).
+
+    Args:
+        repo: The repository: ``s3://``, ``gs://``, ``az://``, a local path,
+            ``memory://<name>``, or the same behind ``icechunk://`` (an
+            ``@<ref>`` there must be ``branch``).
+        group: The group path the arrays are written to.
+        branch: The branch to commit to.
+        message: The commit message; ``None`` writes
+            ``"WriteIcechunk <group>"``.
+        chunks: Optional per-dim chunk size, as in `WriteZarr`.
+        commit: ``"each"`` commits every call; ``"none"`` writes into one
+            pending session that `commit` commits later, so several calls
+            land in one snapshot (the call returns ``snapshot_id=None``).
+
+    Raises:
+        TypeError: An array is not a `GeoArray`.
+        GeoToolzIOError: The extra is missing, the arrays cannot share one
+            group, or a commit conflict remains after one rebase.
+
+    Examples:
+        One scene's evidence arrays, committed as one snapshot::
+
+            from geoops import io
+
+            # delta_x, quality, prob, labels: GeoArray (H, W) on one grid
+            written = io.WriteIcechunk(
+                repo="s3://mars/emit-products",
+                group=f"{scene_id}/{recipe_id}",
+                message=f"scene {scene_id}",
+            )({"delta_x": delta_x, "quality": quality, "prob": prob, "labels": labels})
+            written.snapshot_id  # recorded beside the plume rows
+    """
+
+    def __init__(
+        self,
+        *,
+        repo: str,
+        group: str,
+        branch: str = "main",
+        message: str | None = None,
+        chunks: dict[str, int] | list[list[Any]] | None = None,
+        commit: Literal["each", "none"] = "each",
+    ) -> None:
+        if commit not in ("each", "none"):
+            raise ValueError(f"commit must be 'each' or 'none', got {commit!r}")
+        self.repo = repo
+        self.group = group
+        self.branch = branch
+        self.message = message
+        self.chunks = mapping_from_pairs(chunks)
+        self.commit = commit
+        self._session: Any = None
+
+    def get_config(self) -> dict[str, Any]:
+        # ``from_state`` rejects dict leaves; emit ``chunks`` as pairs.
+        return {**super().get_config(), "chunks": mapping_to_pairs(self.chunks)}
+
+    def _location(self) -> str:
+        """The repository URI ``geocloud.icechunk.open_repo`` takes."""
+        if not self.repo.startswith("icechunk://"):
+            return self.repo
+        body = self.repo.removeprefix("icechunk://")
+        if "@" not in body:
+            return body
+        icechunk = _icechunk_module()
+        ref, group = icechunk.parse_uri(self.repo)
+        if group or ref.ref != self.branch:
+            raise ValueError(
+                f"WriteIcechunk: {self.repo!r} names a ref or a group; give the "
+                f"repository, write to branch={self.branch!r} and group=…"
+            )
+        return ref.uri
+
+    def _open_session(self) -> Any:
+        icechunk = _icechunk_module()
+        try:
+            repo = icechunk.open_repo(self._location(), create=True)
+            return repo.writable_session(self.branch)
+        except ImportError as exc:
+            raise GeoToolzIOError(_ICECHUNK_EXTRA) from exc
+
+    def _apply(self, arrays: GeoArray | Mapping[str, GeoArray]) -> IcechunkWrite:
+        named = dict(arrays) if isinstance(arrays, Mapping) else {DEFAULT_NAME: arrays}
+        for gt in named.values():
+            require_geoarray(gt, "WriteIcechunk")
+        session = self._session if self.commit == "none" else None
+        if session is None:
+            session = self._open_session()
+        write_cf_group(
+            session.store,
+            self.group,
+            named,
+            chunks=self.chunks,
+            feature="WriteIcechunk",
+        )
+        if self.commit == "none":
+            self._session = session
+            return IcechunkWrite(self.repo, self.group, None)
+        return IcechunkWrite(self.repo, self.group, self._commit(session))
+
+    def commit_pending(self, message: str | None = None) -> str | None:
+        """Commit the writes of ``commit="none"`` calls as one snapshot.
+
+        Args:
+            message: The commit message; ``None`` uses the operator's.
+
+        Returns:
+            The snapshot id, or ``None`` when nothing was written since the
+            last commit.
+
+        Raises:
+            GeoToolzIOError: A commit conflict remains after one rebase.
+        """
+        session, self._session = self._session, None
+        if session is None:
+            return None
+        return self._commit(session, message)
+
+    def _commit(self, session: Any, message: str | None = None) -> str:
+        import icechunk
+
+        text = message or self.message or f"WriteIcechunk {self.group}"
+        try:
+            return session.commit(
+                text, rebase_with=icechunk.ConflictDetector(), rebase_tries=1
+            )
+        except (icechunk.ConflictError, icechunk.RebaseFailedError) as exc:
+            raise GeoToolzIOError(
+                f"WriteIcechunk: another writer committed a conflicting change "
+                f"to branch {self.branch!r} of {self.repo!r}, and rebasing onto "
+                f"it failed: {exc}"
+            ) from exc
 
 
 class LoadFromSTAC(SourceOperator):

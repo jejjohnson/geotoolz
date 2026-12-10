@@ -1,4 +1,4 @@
-"""The CF Zarr group writer behind the Zarr sinks (`WriteZarr`).
+"""The CF Zarr group writer the Zarr sinks share (`WriteZarr`, `WriteIcechunk`).
 
 A group holds the Dataset that `GeoArray.to_xarray` builds, one data
 variable per carrier: named dims, ``x`` and ``y`` centre coordinates, the

@@ -8,6 +8,7 @@ from geoops.io._src.operators import (
     LoadFromSTAC,
     ReadBounds,
     ReadCenterCoords,
+    IcechunkWrite,
     ReadHDF,
     ReadNetCDF,
     ReadPolygon,
@@ -19,12 +20,14 @@ from geoops.io._src.operators import (
     SourceOperator,
     WriteCOG,
     WriteGeoTIFF,
+    WriteIcechunk,
     WriteZarr,
 )
 
 
 __all__ = [
     "GeoToolzIOError",
+    "IcechunkWrite",
     "LoadFromEE",
     "LoadFromSTAC",
     "ReadBounds",
@@ -40,5 +43,6 @@ __all__ = [
     "SourceOperator",
     "WriteCOG",
     "WriteGeoTIFF",
+    "WriteIcechunk",
     "WriteZarr",
 ]

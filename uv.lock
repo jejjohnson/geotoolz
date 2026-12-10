@@ -2102,7 +2102,7 @@ all = [
     { name = "geopandas" },
     { name = "georeader-spaceml" },
     { name = "geotoolz-array", extra = ["georeader", "xarray"] },
-    { name = "geotoolz-cloud", extra = ["hdf4", "hdf5", "netcdf"] },
+    { name = "geotoolz-cloud", extra = ["hdf4", "hdf5", "icechunk", "netcdf"] },
     { name = "geotoolz-patcher", extra = ["pipekit"] },
     { name = "hydra-zen" },
     { name = "joblib" },
@@ -2126,6 +2126,10 @@ hdf5 = [
 ]
 hydra = [
     { name = "hydra-zen" },
+]
+icechunk = [
+    { name = "geotoolz-array", extra = ["xarray"] },
+    { name = "geotoolz-cloud", extra = ["icechunk"] },
 ]
 interp = [
     { name = "functax", extra = ["jax", "scipy"] },
@@ -2201,12 +2205,14 @@ requires-dist = [
     { name = "georeader-spaceml", marker = "extra == 'sensors'", specifier = ">=2.1" },
     { name = "geotoolz-array", editable = "packages/geotoolz-array" },
     { name = "geotoolz-array", extras = ["georeader"], marker = "extra == 'sensors'", editable = "packages/geotoolz-array" },
+    { name = "geotoolz-array", extras = ["xarray"], marker = "extra == 'icechunk'", editable = "packages/geotoolz-array" },
     { name = "geotoolz-array", extras = ["xarray"], marker = "extra == 'zarr'", editable = "packages/geotoolz-array" },
     { name = "geotoolz-cloud", marker = "extra == 'cloud'", editable = "packages/geotoolz-cloud" },
     { name = "geotoolz-cloud", extras = ["hdf4"], marker = "extra == 'hdf4'", editable = "packages/geotoolz-cloud" },
     { name = "geotoolz-cloud", extras = ["hdf5"], marker = "extra == 'hdf5'", editable = "packages/geotoolz-cloud" },
+    { name = "geotoolz-cloud", extras = ["icechunk"], marker = "extra == 'icechunk'", editable = "packages/geotoolz-cloud" },
     { name = "geotoolz-cloud", extras = ["netcdf"], marker = "extra == 'netcdf'", editable = "packages/geotoolz-cloud" },
-    { name = "geotoolz-ops", extras = ["raster", "vector", "morph", "sensors", "viz", "learn", "hydra", "patch", "vector-cube", "cloud", "hdf5", "hdf4", "netcdf", "zarr", "interp"], marker = "extra == 'all'", editable = "packages/geotoolz-ops" },
+    { name = "geotoolz-ops", extras = ["raster", "vector", "morph", "sensors", "viz", "learn", "hydra", "patch", "vector-cube", "cloud", "hdf5", "hdf4", "netcdf", "zarr", "icechunk", "interp"], marker = "extra == 'all'", editable = "packages/geotoolz-ops" },
     { name = "geotoolz-patcher", extras = ["pipekit"], marker = "extra == 'patch'", editable = "packages/geotoolz-patcher" },
     { name = "hydra-zen", marker = "extra == 'hydra'", specifier = ">=0.14" },
     { name = "jaxtyping", specifier = ">=0.2.36" },
@@ -2227,7 +2233,7 @@ requires-dist = [
     { name = "xvec", marker = "extra == 'vector-cube'", specifier = ">=0.4" },
     { name = "zarr", marker = "extra == 'zarr'", specifier = ">=3" },
 ]
-provides-extras = ["raster", "vector", "morph", "sensors", "viz", "learn", "hydra", "patch", "vector-cube", "cloud", "hdf5", "hdf4", "netcdf", "zarr", "interp", "all"]
+provides-extras = ["raster", "vector", "morph", "sensors", "viz", "learn", "hydra", "patch", "vector-cube", "cloud", "hdf5", "hdf4", "netcdf", "zarr", "icechunk", "interp", "all"]
 
 [package.metadata.requires-dev]
 dev = [
