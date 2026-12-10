@@ -58,6 +58,10 @@ fsspec = ["fsspec>=2024.12"]
 hdf5 = ["h5py>=3.10"]
 netcdf = ["netCDF4>=1.6.5"]
 hdf4 = ["pyhdf>=0.11.4"]
+# `geocloud.icechunk`: Icechunk repositories by URI (transactional Zarr on
+# object storage), with the registry's credentials, and Datasets read from
+# them at a snapshot. Capped below the next major, whose API is untested.
+icechunk = ["icechunk>=2.4,<3", "xarray>=2025.1", "zarr>=3"]
 
 [project.urls]
 Repository = "https://github.com/jejjohnson/geotoolz"

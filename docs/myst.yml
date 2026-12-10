@@ -189,6 +189,8 @@ project:
               title: "Write COGs"
             - file: cloud/how-to/fsspec.md
               title: "Use fsspec libraries"
+            - file: cloud/how-to/icechunk.md
+              title: "Open Icechunk repositories"
             - file: cloud/how-to/cache.md
               title: "Cache remote files"
             - file: cloud/how-to/hdf.md
