@@ -4,8 +4,9 @@ A group holds the Dataset that `GeoArray.to_xarray` builds, one data
 variable per carrier: named dims, ``x`` and ``y`` centre coordinates, the
 carrier's 1-D coordinates, and a 0-d ``spatial_ref`` coordinate (``crs_wkt``,
 ``GeoTransform`` in GDAL order) that each variable's ``grid_mapping``
-names. geoarray's converter is the one source of that georeference; this
-module only turns the carriers into one Dataset and writes it.
+names. geoarray's converters (`GeoArray.to_xarray`, `to_dataset`) are the
+one source of that georeference and of the one-grid check; this module
+only sets the Zarr encodings and writes the Dataset.
 
 ``spatial_ref`` is also listed in each variable's ``coordinates`` attribute,
 so ``xr.open_zarr`` decodes it as a coordinate (not a data variable) with
@@ -60,37 +61,40 @@ def cf_dataset(
         GeoToolzIOError: The zarr extra is missing, a carrier is not 2-D to
             4-D, or the carriers disagree on a shared dim or coordinate.
     """
-    xr = _xarray(feature)
-    variables: dict[str, Any] = {}
-    for name, gt in arrays.items():
+    _xarray(feature)
+    from geoarray.interop.xarray import to_dataset
+
+    for gt in arrays.values():
         require_geoarray(gt, feature)
         if not 2 <= len(gt.shape) <= 4:
             raise GeoToolzIOError(
                 f"Zarr output expects 2D to 4D data, found shape {gt.shape!r}."
             )
-        da = gt.to_xarray()
-        fill = da.attrs.get("fill_value")
+    try:
+        # one grid, and shared dims with equal coordinates (never aligned)
+        ds = to_dataset(arrays)
+    except ValueError as exc:
+        raise GeoToolzIOError(
+            f"{feature} writes its arrays into one group, so they must share "
+            f"one grid, their dims and their coordinates: {exc}"
+        ) from exc
+    for name in arrays:
+        var = ds[name]
+        fill = var.attrs.get("fill_value")
         if isinstance(fill, float | np.floating) and not np.isfinite(fill):
             # Zarr metadata is strict JSON in Icechunk, which rejects NaN;
             # the `_FillValue` encoding (base64 in Zarr v3) carries this
             # fill, and `GeoArray.from_xarray` reads it from there.
-            del da.attrs["fill_value"]
+            del var.attrs["fill_value"]
+        encoding = dict(var.encoding)
         if chunks:
-            da.encoding["chunks"] = tuple(
+            encoding["chunks"] = tuple(
                 int(chunks.get(str(dim), size))
-                for dim, size in zip(da.dims, da.shape, strict=True)
+                for dim, size in zip(var.dims, var.shape, strict=True)
             )
-        variables[name] = da
-    try:
-        ds = xr.Dataset(variables)
-    except ValueError as exc:
-        raise GeoToolzIOError(
-            f"{feature} writes its arrays into one group, so they must share "
-            f"their dims and coordinates: {exc}"
-        ) from exc
-    for name, da in variables.items():
-        extra = [str(c) for c in da.coords if c not in da.dims]
-        ds[name].encoding = {**da.encoding, "coordinates": " ".join(sorted(extra))}
+        extra = [str(c) for c in var.coords if c not in var.dims]
+        encoding["coordinates"] = " ".join(sorted(extra))
+        ds[name].encoding = encoding
     return ds
 
 
@@ -105,25 +109,28 @@ def write_cf_group(
     """Write ``arrays`` as one CF group of ``store``, replacing that group.
 
     Other groups of the store are kept. A named group is replaced whole; at
-    the root, only the arrays this write names are replaced, so the
-    store's groups survive.
+    the root (``None``, ``""`` or ``"/"``), every array of the root is
+    replaced and its child groups are kept.
 
     Args:
         store: A Zarr store URI or a Zarr store object (a mapping or a
             ``zarr.abc.store.Store``, e.g. an Icechunk session's store).
-        group: The group path; ``None`` writes at the root.
+        group: The group path; ``None``, ``""`` or ``"/"`` writes at the root.
         arrays: Carriers by variable name; all on one grid.
         chunks: Chunk size per dim name.
         feature: The operator's name, for error messages.
     """
     ds = cf_dataset(arrays, chunks=chunks, feature=feature)
-    if group:
-        ds.to_zarr(store, group=group, mode="w", consolidated=False)
+    path = (group or "").strip("/")
+    if path:
+        ds.to_zarr(store, group=path, mode="w", consolidated=False)
         return
     import zarr
 
+    # mode="w" at the root would delete the child groups too: drop the
+    # root's own arrays (the previous root Dataset, its coordinates
+    # included) and append the new one
     root = zarr.open_group(store, mode="a")
-    for name in ds.variables:
-        if str(name) in root:
-            del root[str(name)]
+    for name in list(root.array_keys()):
+        del root[name]
     ds.to_zarr(store, mode="a", consolidated=False)

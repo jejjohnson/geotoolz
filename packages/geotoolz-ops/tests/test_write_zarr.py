@@ -121,6 +121,44 @@ def test_writing_the_root_again_keeps_the_groups(tmp_path: Path) -> None:
     assert _read(store, "g").shape == (1, 2, 2)
 
 
+def test_a_slash_group_is_the_root_and_keeps_the_groups(tmp_path: Path) -> None:
+    store = str(tmp_path / "out.zarr")
+    io.WriteZarr(store=store, group="g")(_carrier((1, 2, 2), UTM, "EPSG:32631"))
+    gt = _carrier((2, 3, 4), UTM, "EPSG:32631")
+    io.WriteZarr(store=store, group="/")(gt)
+    _assert_same_grid(_read(store), gt)
+    assert _read(store, "g").shape == (1, 2, 2)
+
+
+def test_a_root_rewrite_leaves_no_coordinate_of_the_last_one(tmp_path: Path) -> None:
+    from geoarray.coords import SpectralAxis
+
+    store = str(tmp_path / "out.zarr")
+    base = _carrier((2, 3, 4), UTM, "EPSG:32631")
+    labelled = base.with_data(
+        np.asarray(base),
+        coords=(SpectralAxis(("red", "nir"), wavelength_nm=(665.0, 842.0)),),
+    )
+    io.WriteZarr(store=store)(labelled)
+    plain = _carrier((2, 3, 4), UTM, "EPSG:32631")
+    io.WriteZarr(store=store)(plain)
+    ds = xr.open_zarr(store, consolidated=False)
+    assert "band" not in ds.coords and "wavelength" not in ds.coords
+    assert _read(store).coords == ()
+
+
+def test_the_shared_writer_refuses_arrays_on_two_grids() -> None:
+    from geoops.io._src.cf import write_cf_group
+    from geoops.io._src.errors import GeoToolzIOError
+
+    a = _carrier((1, 2, 2), UTM, "EPSG:32631")
+    b = _carrier((1, 2, 2), LONLAT, "EPSG:4326")
+    with pytest.raises(GeoToolzIOError, match="one grid"):
+        write_cf_group(
+            zarr.storage.MemoryStore(), "g", {"a": a, "b": b}, feature="WriteZarr"
+        )
+
+
 def test_rejects_a_batched_carrier(tmp_path: Path) -> None:
     store = tmp_path / "bad.zarr"
     invalid = GeoArray(
