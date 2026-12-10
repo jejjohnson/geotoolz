@@ -26,7 +26,7 @@ declare.
 
 | Class | Operators |
 |---|---|
-| pointwise | 93 |
+| pointwise | 94 |
 | spatial | 82 |
 | spectral | 32 |
 | spectro-temporal | 13 |
@@ -154,6 +154,7 @@ declare.
 | `io` | `ReadWindow` | pointwise |  |  |  | source |
 | `io` | `WriteCOG` | pointwise |  |  |  | sink |
 | `io` | `WriteGeoTIFF` | pointwise |  |  |  | sink |
+| `io` | `WriteIcechunk` | pointwise |  |  |  | sink |
 | `io` | `WriteZarr` | pointwise |  |  |  | sink |
 | `learn` | `ModelOp` | spatio-spectro-temporal |  | global |  |  |
 | `learn` | `PixelwiseGMM` | spectro-temporal | band mix, time reduce |  | space |  |

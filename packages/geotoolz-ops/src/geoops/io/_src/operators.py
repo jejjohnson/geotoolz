@@ -1319,7 +1319,15 @@ class WriteIcechunk(SinkOperator):
     afterwards::
 
         written = WriteIcechunk(repo=r, group=g)(x)
-        xr.open_zarr(<r at written.snapshot_id>, group=g)  # x, unchanged
+        session = geocloud.icechunk.open_repo(r).readonly_session(
+            snapshot_id=written.snapshot_id
+        )
+        ds = xr.open_zarr(session.store, group=g, mask_and_scale=False)
+        GeoArray.from_xarray(ds["values"])  # x, unchanged
+
+    (xarray's default decoding turns each array's fill into NaN, and an
+    integer array into floats; ``mask_and_scale=False`` keeps the values
+    as stored.)
 
     Writing a group that already exists on the branch replaces it in a new
     snapshot; older snapshots keep the old bytes. If another writer

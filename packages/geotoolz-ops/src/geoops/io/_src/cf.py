@@ -20,7 +20,7 @@ from typing import Any
 import numpy as np
 from geoarray import GeoArray
 
-from geoops._src.geo import require_geoarray
+from geoops._src.geo import require_geoarray, require_grid_match
 from geoops.io._src.errors import GeoToolzIOError
 
 
@@ -81,7 +81,20 @@ def cf_dataset(
                 for dim, size in zip(da.dims, da.shape, strict=True)
             )
         variables[name] = da
+    first = next(iter(arrays.items()), None)
+    for name, gt in arrays.items():
+        if first is not None and name != first[0]:
+            try:
+                require_grid_match(first[1], gt, feature, names=(first[0], name))
+            except ValueError as exc:
+                raise GeoToolzIOError(
+                    f"{feature} writes its arrays into one group, so they must "
+                    f"share their dims and grid: {exc}"
+                ) from exc
     try:
+        # `join="exact"`: carriers on different grids are refused, never
+        # padded onto the union of their coordinates.
+        xr.align(*variables.values(), join="exact")
         ds = xr.Dataset(variables)
     except ValueError as exc:
         raise GeoToolzIOError(

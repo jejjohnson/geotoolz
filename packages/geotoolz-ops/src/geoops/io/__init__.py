@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from geoops.io._src.errors import GeoToolzIOError
 from geoops.io._src.operators import (
+    IcechunkWrite,
     LoadFromEE,
     LoadFromSTAC,
     ReadBounds,
     ReadCenterCoords,
-    IcechunkWrite,
     ReadHDF,
     ReadNetCDF,
     ReadPolygon,

@@ -1,4 +1,4 @@
-"""`io.WriteIcechunk`: a scene's arrays as one group, committed, with its snapshot id."""
+"""`io.WriteIcechunk`: a scene's arrays as one group, committed, with a snapshot id."""
 
 from __future__ import annotations
 
@@ -38,8 +38,10 @@ def _scene(seed: int = 0) -> dict[str, GeoArray]:
 
 
 def _read(repo_uri: str, group: str, snapshot_id: str) -> dict[str, GeoArray]:
-    ds, read_at = geocloud_icechunk.open_dataset(repo_uri, snapshot_id, group=group)
-    assert read_at == snapshot_id
+    """The group at a snapshot, values as stored (no fill masking to NaN)."""
+    repo = geocloud_icechunk.open_repo(repo_uri)
+    store = repo.readonly_session(snapshot_id=snapshot_id).store
+    ds = xr.open_zarr(store, group=group, consolidated=False, mask_and_scale=False)
     return {str(name): GeoArray.from_xarray(ds[name]) for name in ds.data_vars}
 
 
@@ -77,6 +79,7 @@ def test_a_rewrite_keeps_the_first_snapshot(tmp_path: Path) -> None:
 
 def test_a_dict_lands_as_siblings_in_one_commit(tmp_path: Path) -> None:
     repo = str(tmp_path / "products.icechunk")
+    head = geocloud_icechunk.open_repo(repo, create=True).lookup_branch("main")
     scene = _scene()
     written = io.WriteIcechunk(repo=repo, group="S1/mf")(scene)
 
@@ -84,8 +87,9 @@ def test_a_dict_lands_as_siblings_in_one_commit(tmp_path: Path) -> None:
     assert set(back) == set(scene)
     for name, gt in scene.items():
         _assert_bitwise(back[name], gt)
-    ancestry = list(geocloud_icechunk.open_repo(repo).ancestry(branch="main"))
-    assert len(ancestry) == 2  # the repository's first snapshot and this commit
+    # One commit on top of the head the write started from.
+    snapshot = geocloud_icechunk.open_repo(repo).lookup_snapshot(written.snapshot_id)
+    assert snapshot.parent_id == head
 
 
 def test_commit_none_batches_writes_into_one_snapshot() -> None:
@@ -143,6 +147,18 @@ def test_arrays_that_cannot_share_a_group_are_refused() -> None:
     with pytest.raises(io.GeoToolzIOError, match="share their dims"):
         io.WriteIcechunk(repo="memory://test-write-icechunk-refused", group="g")(
             {"a": small, "b": large}
+        )
+    shifted = GeoArray(
+        np.zeros((2, 2)), (60.0, 0, 0, 0, -60.0, 0), "EPSG:32612", dims="y x"
+    )
+    with pytest.raises(io.GeoToolzIOError, match="share their dims"):
+        io.WriteIcechunk(repo="memory://test-write-icechunk-refused", group="g")(
+            {"a": small, "b": shifted}
+        )
+    other_crs = GeoArray(np.zeros((2, 2)), UTM, "EPSG:32613", dims="y x")
+    with pytest.raises(io.GeoToolzIOError, match="share their dims"):
+        io.WriteIcechunk(repo="memory://test-write-icechunk-refused", group="g")(
+            {"a": small, "b": other_crs}
         )
     with pytest.raises(TypeError):
         io.WriteIcechunk(repo="memory://test-write-icechunk-refused", group="g")(

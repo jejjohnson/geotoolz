@@ -186,6 +186,7 @@ CTOR_KWARGS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "io._src.operators.WriteCOG": {"path": "out.tif"},
     "io._src.operators.WriteGeoTIFF": {"path": "out.tif"},
     "io._src.operators.WriteZarr": {"store": "out.zarr"},
+    "io._src.operators.WriteIcechunk": {"repo": "out.icechunk", "group": "g"},
     **{
         f"learn._src.operators.Pixelwise{name}": _sklearn(name)
         for name in (

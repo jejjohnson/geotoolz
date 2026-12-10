@@ -52,11 +52,12 @@ an object-store client — look it up:
 | read a sensor product (GOES, Himawari, …) | `geotoolz-products` | `geoproducts.<sensor>.Reader`, `.aws` download helpers, `geoproducts.stack` |
 | tile, process, stitch with overlap blending | `geotoolz-patcher` | `geopatcher.SpatialPatcher` + `spatial.geometry/sampler/window/aggregation` |
 | band math, masks, radiometry, ML on rasters | `geoops` | operator families (`gz.NDVI`, `gz.DNToReflectance`, `gz.qa.*`, `gz.learn.*`, …) |
-| write COG / GeoTIFF / Zarr | `geoops` | `gz.WriteCOG`, `gz.WriteGeoTIFF`, `gz.WriteZarr` |
+| write COG / GeoTIFF / Zarr, or a committed Icechunk group with its snapshot id | `geoops` | `gz.WriteCOG`, `gz.WriteGeoTIFF`, `gz.WriteZarr`, `gz.WriteIcechunk` |
 | write a validated COG to disk or a bucket from code | `geotoolz-cloud` | `geocloud.cog.write_cog` |
 | s3:// gs:// az:// https:// reads, COG windows | `geotoolz-cloud` | `geocloud.store.get_obstore`, `geocloud.cog.CogSource` |
 | list, download, upload, copy, sync, sign objects | `geotoolz-cloud` | `geocloud.files` (`ls`, `download`, `upload`, `copy`, `sync`, `sign`) |
 | credentials per bucket / container (SAS, keys, anonymous), GDAL options for them | `geotoolz-cloud` | `geocloud.credentials` (`set_credentials`, `load_credentials`, `gdal_access`) |
+| open an Icechunk repository by URI, read a Dataset at a snapshot | `geotoolz-cloud` | `geocloud.icechunk` (`open_repo`, `parse_uri`, `resolve`, `open_dataset`) |
 
 Everything is `geoarray.GeoArray` in and out, and every operator is a
 `pipekit_ops.Operator`, so steps chain with `gz.Sequential([...])` or `|`.
