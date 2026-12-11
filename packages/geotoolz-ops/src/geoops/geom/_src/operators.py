@@ -289,18 +289,25 @@ def _nan_masked(gt: GeoArray) -> GeoArray:
     return gt.with_data(arr, fill_value=np.nan)
 
 
-def _cast_like_gdal(values: np.ndarray, dtype: np.dtype) -> np.ndarray:
-    """``values`` in ``dtype``, an integer rounded half up and clamped as GDAL does.
+def _cast_like_gdal(values: np.ndarray, dtype: np.dtype, fill: Any) -> np.ndarray:
+    """``values`` (NaN where no input contributes) in ``dtype``, as GDAL writes it.
 
-    The stacked mosaic path warps floating copies, so its integer output is
-    converted here the way GDAL's warper writes an integer band (instead of
-    truncating with ``astype``).
+    The stacked mosaic path warps floating copies, so its output is
+    converted here the way GDAL's warper writes a band: NaN becomes
+    ``fill``; an integer is rounded half up and clamped to the dtype's
+    range (instead of truncated by ``astype``), and a covered pixel whose
+    value lands on an integer ``fill`` is moved off it by one, towards the
+    dtype's range, so it is not read as nodata.
     """
     dtype = np.dtype(dtype)
+    valid = ~np.isnan(values)
     if np.issubdtype(dtype, np.integer):
         info = np.iinfo(dtype.type)
-        values = np.clip(np.floor(values + 0.5), info.min, info.max)
-    return values.astype(dtype, copy=False)
+        values = np.clip(np.floor(np.where(valid, values, 0) + 0.5), info.min, info.max)
+        if fill is not None and info.min <= fill <= info.max:
+            off_fill = fill + 1 if fill == info.min else fill - 1
+            values = np.where(valid & (values == fill), off_fill, values)
+    return np.where(valid, values, fill).astype(dtype, copy=False)
 
 
 def _nan_first(stack: np.ndarray, axis: int = 0) -> np.ndarray:
@@ -2184,10 +2191,9 @@ class Mosaic(Operator):
         fill = first.fill_value
         if fill is None:
             fill = np.nan if np.issubdtype(first.dtype, np.floating) else 0
-        values = np.where(np.isnan(values), fill, values)
         return wrap_like(
             first,
-            _cast_like_gdal(values, first.dtype),
+            _cast_like_gdal(values, first.dtype, fill),
             transform=transform,
             fill_value=fill,
         )
