@@ -38,3 +38,14 @@ def test_a_broken_module_keeps_its_own_error(
     monkeypatch.syspath_prepend(str(tmp_path))
     with pytest.raises(ImportError, match=r"^wrong version$"):
         optional_module("gt_broken", "base", feature="doc")
+
+
+def test_an_installed_module_without_the_name_names_the_name() -> None:
+    # json is installed, so an install hint would be wrong: the name is missing.
+    with pytest.raises(ImportError) as caught:
+        optional_name("json", "absent_name", "base", feature="doc")
+    message = str(caught.value)
+    assert message == (
+        "doc needs 'absent_name' from 'json', which is installed but has no such name"
+    )
+    assert "pip install" not in message

@@ -923,6 +923,59 @@ def test_read_window_open_dataset_source(
     np.testing.assert_array_equal(np.asarray(out), expected[:, :2, :2])
 
 
+def test_read_window_without_rasterio_base_class(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A rasterio-compatible backend need not have rasterio's private
+    # DatasetReaderBase: a path and an open dataset are read all the same.
+    import rasterio
+    import rasterio.io
+
+    gt = _sample_geotensor()
+    path = tmp_path / "sample.tif"
+    io.WriteGeoTIFF(path=path)(gt)
+    monkeypatch.delattr(rasterio.io, "DatasetReaderBase", raising=False)
+
+    expected = np.asarray(gt)[:, :2, :2]
+    from_path = io.ReadWindow(src=path, window=Window(0, 0, 2, 2))()
+    np.testing.assert_array_equal(np.asarray(from_path), expected)
+    with rasterio.open(path) as dataset:
+        from_dataset = io.ReadWindow(src=dataset, window=Window(0, 0, 2, 2))()
+    np.testing.assert_array_equal(np.asarray(from_dataset), expected)
+
+
+def test_read_window_dataset_opened_for_update(tmp_path: Path) -> None:
+    import rasterio
+
+    gt = _sample_geotensor()
+    path = tmp_path / "sample.tif"
+    io.WriteGeoTIFF(path=path)(gt)
+
+    with rasterio.open(path, "r+") as dataset:
+        out = io.ReadWindow(src=dataset, window=Window(0, 0, 2, 2))()
+
+    np.testing.assert_array_equal(np.asarray(out), np.asarray(gt)[:, :2, :2])
+
+
+def test_read_window_dataset_of_another_backend(tmp_path: Path) -> None:
+    # Any object with the rasterio dataset API (name, read, transform, crs)
+    # is an open dataset, whatever class defines it.
+    gt = _sample_geotensor()
+    path = tmp_path / "sample.tif"
+    io.WriteGeoTIFF(path=path)(gt)
+
+    class Dataset:
+        name = str(path)
+        transform = gt.transform
+        crs = gt.crs
+
+        def read(self, *args: Any, **kwargs: Any) -> np.ndarray:
+            raise AssertionError("the reader reopens the dataset by name")
+
+    out = io.ReadWindow(src=Dataset(), window=Window(0, 0, 2, 2))()
+    np.testing.assert_array_equal(np.asarray(out), np.asarray(gt)[:, :2, :2])
+
+
 def test_read_reproject_like_path(tmp_path: Path) -> None:
     gt = _sample_geotensor()
     path = tmp_path / "sample.tif"
