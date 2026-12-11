@@ -1993,3 +1993,23 @@ def test_mosaic_first_rounds_integer_tiles_as_gdal(method: str) -> None:
     second = _gdal_onto(tile, shifted, frame, shape, method, 0)
     assert out.dtype == np.uint16
     np.testing.assert_array_equal(np.asarray(out), np.where(first > 0, first, second))
+
+
+def test_mosaic_first_keeps_a_covered_pixel_that_interpolates_onto_the_fill() -> None:
+    # Halfway between -10000 and -9998 is the fill, -9999: GDAL's integer warp
+    # writes -10000 there, so the covered pixel is not read as nodata.
+    base = np.full((1, 6, 6), 7, np.int16)
+    tile = np.tile(np.array([-10000, -9998] * 3, np.int16), (6, 1))[None]
+    shifted = Affine(10, 0, 500065, 0, -10, 4000000)  # 6.5 px right of base
+    out = gz.geom.Mosaic(method="first", resampling="bilinear")(
+        [
+            GeoArray(base, _SNAP_GRID, _SNAP_CRS, fill_value=-9999, dims=_SNAP_DIMS),
+            GeoArray(tile, shifted, _SNAP_CRS, fill_value=-9999, dims=_SNAP_DIMS),
+        ]
+    )
+    frame, shape = affine_of(out), out.shape[-2:]
+    first = _gdal_onto(base, _SNAP_GRID, frame, shape, "bilinear", -9999)
+    second = _gdal_onto(tile, shifted, frame, shape, "bilinear", -9999)
+    expected = np.where(first != -9999, first, second)
+    assert (second == -10000).sum() > (tile == -10000).sum()  # GDAL moved some
+    np.testing.assert_array_equal(np.asarray(out), expected)
