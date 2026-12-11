@@ -1948,3 +1948,28 @@ def test_reproject_like_warps_a_float16_subpixel_source(method: str) -> None:
     )
     assert out.dtype == np.float16
     np.testing.assert_array_equal(np.asarray(out), expected.astype(np.float16))
+
+
+@pytest.mark.parametrize("dtype", [np.uint16, np.float32])
+def test_reproject_like_warps_a_fill_less_subpixel_source(
+    dtype: type[np.generic],
+) -> None:
+    ramp = np.arange(1, 37, dtype=dtype).reshape(1, 6, 6)
+    moved = Affine(10, 0, 500003, 0, -10, 4000000)
+    scene = GeoArray(ramp, moved, _SNAP_CRS, fill_value=None, dims=_SNAP_DIMS)
+    like = GeoArray(np.zeros((1, 6, 6), dtype), _SNAP_GRID, _SNAP_CRS, dims=_SNAP_DIMS)
+    out = gz.geom.ReprojectLike(like=like, resampling="nearest")(scene)
+    import rasterio.warp
+
+    expected = np.zeros((1, 6, 6), dtype)
+    rasterio.warp.reproject(
+        ramp,
+        expected,
+        src_transform=moved,
+        dst_transform=_SNAP_GRID,
+        src_crs=_SNAP_CRS,
+        dst_crs=_SNAP_CRS,
+        resampling=Resampling.nearest,
+    )
+    assert out.dtype == dtype
+    np.testing.assert_array_equal(np.asarray(out), expected)

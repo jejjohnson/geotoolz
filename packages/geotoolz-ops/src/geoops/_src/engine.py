@@ -187,9 +187,12 @@ def _warp(
     src_nodata = engine_gt.fill_value_default
     # georeader's own default: a falsy dst_nodata falls back to the source fill.
     nodata = dst_nodata or src_nodata
-    if is_bool:
+    if is_bool and nodata is not None:
         nodata = bool(nodata)
-    out = np.full((*values.shape[:-2], *shape), nodata, dtype=values.dtype)
+    # A fill-less source has no nodata; pixels no source pixel covers start at 0.
+    out = np.full(
+        (*values.shape[:-2], *shape), 0 if nodata is None else nodata, values.dtype
+    )
     source = values.astype(np.float32) if promote else values
     crs = engine_gt.crs if dst_crs is None else dst_crs
     for index in np.ndindex(values.shape[:-2]):
@@ -202,7 +205,7 @@ def _warp(
             dst_transform=dst_transform,
             dst_crs=crs,
             src_nodata=src_nodata,
-            dst_nodata=float(nodata) if promote else nodata,
+            dst_nodata=float(nodata) if promote and nodata is not None else nodata,
             resampling=resampling,
         )
         if is_bool:
