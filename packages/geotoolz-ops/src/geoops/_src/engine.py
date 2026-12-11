@@ -234,6 +234,7 @@ def _warp(
     nodata = dst_nodata
     if is_bool and nodata is not None:
         nodata = bool(nodata)
+    # With no nodata, pixels no source pixel covers start at 0.
     out = np.full(
         (*values.shape[:-2], *shape), 0 if nodata is None else nodata, values.dtype
     )
