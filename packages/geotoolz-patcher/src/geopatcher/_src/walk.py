@@ -30,13 +30,14 @@ from __future__ import annotations
 import asyncio
 import inspect
 import traceback
+import warnings
 from collections.abc import AsyncIterator, Callable, Iterable, Iterator
 from dataclasses import dataclass
 from functools import partial
 from time import perf_counter
 from typing import Any, Literal
 
-from geopatcher._src._serialize import qualified_name
+from geopatcher._src._serialize import qualified_name, resolve_qualified_name
 from geopatcher._src.hooks import PatcherHook, _as_hooks, _dispatch, _nbytes
 
 
@@ -77,12 +78,24 @@ def _validate_error_policy(on_error: str, max_retries: int) -> None:
 def _validate_retry_on(
     retry_on: Iterable[type[BaseException] | str],
 ) -> tuple[type[BaseException] | str, ...]:
-    """Coerce ``retry_on`` to a tuple, rejecting entries that never match."""
+    """Coerce ``retry_on`` to a tuple, rejecting entries that never match.
+
+    A dotted name whose module cannot be imported is kept (it still matches
+    an exception by name), with a warning that names it: on this
+    installation no exception will come from that module.
+    """
     out = tuple(retry_on)
     for candidate in out:
-        if isinstance(candidate, str) or (
-            isinstance(candidate, type) and issubclass(candidate, BaseException)
-        ):
+        if isinstance(candidate, str):
+            if "." in candidate and _resolve_exception(candidate) is None:
+                warnings.warn(
+                    f"retry_on entry {candidate!r} does not name an exception "
+                    "class that can be imported here; it matches only an "
+                    "exception whose class has that exact name.",
+                    stacklevel=4,
+                )
+            continue
+        if isinstance(candidate, type) and issubclass(candidate, BaseException):
             continue
         raise TypeError(
             "retry_on entries must be exception classes or their names, got "
@@ -91,20 +104,31 @@ def _validate_retry_on(
     return out
 
 
+def _resolve_exception(name: str) -> type[BaseException] | None:
+    """The exception class a dotted ``retry_on`` name imports as, if any."""
+    cls = resolve_qualified_name(name)
+    return cls if cls is not None and issubclass(cls, BaseException) else None
+
+
 def _matches_retry_on(
     exc: BaseException, retry_on: tuple[type[BaseException] | str, ...]
 ) -> bool:
     """Whether ``exc`` should be retried.
 
-    A class matches by ``isinstance``. A string matches any class in the
-    exception's MRO by bare ``__name__`` (``"OSError"``) or by
-    ``module.qualname`` (``"rasterio.errors.RasterioIOError"``) — so a
-    name keeps the subclass semantics of the class it names, and the
+    A class matches by ``isinstance``. A dotted string is first imported
+    (``"rasterio.errors.RasterioIOError"`` is whatever class
+    ``rasterio.errors`` holds in this process, on any backend) and matches
+    by ``isinstance``. Any string also matches a class in the exception's
+    MRO by bare ``__name__`` (``"OSError"``) or by ``module.qualname`` — so
+    a name keeps the subclass semantics of the class it names, and the
     qualified names `get_config` emits reload with unchanged behaviour.
     """
     names: set[str] | None = None
     for candidate in retry_on:
         if isinstance(candidate, str):
+            resolved = _resolve_exception(candidate) if "." in candidate else None
+            if resolved is not None and isinstance(exc, resolved):
+                return True
             if names is None:
                 names = {
                     name
