@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.2](https://github.com/jejjohnson/geotoolz/compare/geotoolz-products-v0.7.1...geotoolz-products-v0.7.2) (2026-12-11)
+
+
+### Features
+
+* **products:** add geoproducts.emit.read_l1b, which reads an EMIT L1B radiance granule as a swath in sensor geometry ([#879](https://github.com/jejjohnson/geotoolz/issues/879)) ([189d239](https://github.com/jejjohnson/geotoolz/commit/189d239ed3e022c33ed740b0ab61eb77e9bc91a4)), closes [#874](https://github.com/jejjohnson/geotoolz/issues/874)
+* **products:** add geoproducts.sentinel1, a Sentinel-1 GRD SAFE reader ([#869](https://github.com/jejjohnson/geotoolz/issues/869)) ([354fac5](https://github.com/jejjohnson/geotoolz/commit/354fac51f5f32eb874a286c264ba00bf58420feb))
+
 ## [0.7.1](https://github.com/jejjohnson/geotoolz/compare/geotoolz-products-v0.7.0...geotoolz-products-v0.7.1) (2026-10-27)
 
 
