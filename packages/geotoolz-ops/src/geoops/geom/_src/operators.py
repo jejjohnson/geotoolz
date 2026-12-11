@@ -298,7 +298,7 @@ def _cast_like_gdal(values: np.ndarray, dtype: np.dtype) -> np.ndarray:
     """
     dtype = np.dtype(dtype)
     if np.issubdtype(dtype, np.integer):
-        info = np.iinfo(dtype)
+        info = np.iinfo(dtype.type)
         values = np.clip(np.floor(values + 0.5), info.min, info.max)
     return values.astype(dtype, copy=False)
 
