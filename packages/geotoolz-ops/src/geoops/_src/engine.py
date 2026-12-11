@@ -12,13 +12,15 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
+from affine import Affine
 from geoarray import GeoArray, RasterSource
 
 from geoops._src.geo import is_geotensor, reject_georeader
-from geoops._src.optional import optional_module
+from geoops._src.optional import optional_module, optional_name
 
 
-__all__ = ["from_engine", "to_engine"]
+__all__ = ["from_engine", "is_off_grid", "reproject_onto", "to_engine"]
 
 
 def to_engine(x: Any, op_name: str = "geotoolz") -> Any:
@@ -56,3 +58,147 @@ def from_engine(result: Any) -> Any:
 
         return from_georeader(result)
     return result
+
+
+#: Pixel offsets closer than this to a whole number are grid-aligned.
+_WHOLE_PIXEL = 1e-6
+
+
+def reproject_onto(
+    gt: GeoArray,
+    *,
+    dst_crs: Any,
+    dst_transform: Affine,
+    shape: tuple[int, int],
+    resampling: Any,
+    dst_nodata: Any = None,
+    feature: str = "geotoolz",
+) -> GeoArray:
+    """``georeader.read.read_reproject`` of ``gt`` onto a destination grid.
+
+    The destination is ``dst_crs`` and ``dst_transform`` with spatial
+    ``shape`` ``(H, W)``; the leading dims of ``gt`` are kept. A source in
+    the destination's CRS with its pixel size, shifted by a whole number of
+    pixels, is a window read (bit-exact), as in georeader.
+
+    georeader takes that window read whenever the shift has at most three
+    decimals, not only when it is whole, and floors it, so a source 0.3 px
+    off the grid lands one pixel out and is not interpolated. Such a source
+    is warped here with ``rasterio.warp.reproject``, as georeader does for
+    every other source (same nodata, dtype and boolean handling).
+
+    Args:
+        gt: The source carrier.
+        dst_crs: Destination CRS (anything georeader accepts).
+        dst_transform: Destination affine transform.
+        shape: Destination spatial shape ``(H, W)``.
+        resampling: A ``rasterio.enums.Resampling`` member.
+        dst_nodata: Written where no source pixel contributes; ``None`` (or
+            a falsy value, as in georeader) means the source's fill.
+        feature: What needs it, for the install hint.
+
+    Returns:
+        The reprojected carrier on the destination grid.
+    """
+    read = optional_name("georeader", "read", "sensors", feature=feature)
+    window_type = optional_name("rasterio.windows", "Window", "raster", feature=feature)
+    engine_gt = to_engine(gt, feature)
+    height, width = int(shape[0]), int(shape[1])
+    if _off_grid(engine_gt, dst_crs, dst_transform, feature):
+        return from_engine(
+            _warp(
+                engine_gt,
+                dst_crs,
+                dst_transform,
+                (height, width),
+                resampling,
+                dst_nodata,
+            )
+        )
+    return from_engine(
+        read.read_reproject(
+            engine_gt,
+            dst_crs=dst_crs,
+            dst_transform=dst_transform,
+            window_out=window_type(0, 0, width, height),
+            resampling=resampling,
+            dst_nodata=dst_nodata,
+        )
+    )
+
+
+def is_off_grid(
+    gt: GeoArray, dst_crs: Any, dst_transform: Affine, feature: str = "geotoolz"
+) -> bool:
+    """Whether ``gt`` shares the destination's CRS and pixel size but not its grid.
+
+    Such a source is shifted by a fraction of a pixel, the case
+    `reproject_onto` warps itself instead of handing it to georeader.
+    """
+    return _off_grid(to_engine(gt, feature), dst_crs, dst_transform, feature)
+
+
+def _off_grid(
+    engine_gt: Any, dst_crs: Any, dst_transform: Affine, feature: str
+) -> bool:
+    """Same CRS and pixel size as the destination, shifted by a fraction of a pixel."""
+    window_utils = optional_name(
+        "georeader", "window_utils", "sensors", feature=feature
+    )
+    if dst_crs is not None and not window_utils.compare_crs(dst_crs, engine_gt.crs):
+        return False
+    src = engine_gt.transform
+    if (src.a, src.b, src.d, src.e) != (
+        dst_transform.a,
+        dst_transform.b,
+        dst_transform.d,
+        dst_transform.e,
+    ):
+        return False
+    col, row = ~src * (dst_transform.c, dst_transform.f)
+    return (
+        abs(col - round(col)) >= _WHOLE_PIXEL or abs(row - round(row)) >= _WHOLE_PIXEL
+    )
+
+
+def _warp(
+    engine_gt: Any,
+    dst_crs: Any,
+    dst_transform: Affine,
+    shape: tuple[int, int],
+    resampling: Any,
+    dst_nodata: Any,
+) -> Any:
+    """georeader's warp path of ``read_reproject`` for an in-memory ``GeoTensor``."""
+    reproject = optional_name(
+        "rasterio.warp", "reproject", "raster", feature="geoops engine"
+    )
+    geotensor = optional_name(
+        "georeader.geotensor", "GeoTensor", "sensors", feature="geoops engine"
+    )
+    values = np.asarray(engine_gt.values)
+    is_bool = values.dtype == bool
+    src_nodata = engine_gt.fill_value_default
+    # georeader's own default: a falsy dst_nodata falls back to the source fill.
+    nodata = dst_nodata or src_nodata
+    if is_bool:
+        nodata = bool(nodata)
+    out = np.full((*values.shape[:-2], *shape), nodata, dtype=values.dtype)
+    source = values.astype(np.float32) if is_bool else values
+    crs = engine_gt.crs if dst_crs is None else dst_crs
+    for index in np.ndindex(values.shape[:-2]):
+        target = out[index].astype(np.float32) if is_bool else out[index]
+        reproject(
+            source[index],
+            target,
+            src_transform=engine_gt.transform,
+            src_crs=engine_gt.crs,
+            dst_transform=dst_transform,
+            dst_crs=crs,
+            src_nodata=src_nodata,
+            dst_nodata=float(nodata) if is_bool else nodata,
+            resampling=resampling,
+        )
+        if is_bool:
+            out[index] = target > 0.5
+    return geotensor(out, transform=dst_transform, crs=crs, fill_value_default=nodata)

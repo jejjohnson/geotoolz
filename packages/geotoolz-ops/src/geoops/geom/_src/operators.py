@@ -48,7 +48,12 @@ from geoops._src.bands import band_count
 from geoops._src.blending import normalize_overlap_add, overlap_add
 from geoops._src.config import as_tuple
 from geoops._src.dtype import as_float
-from geoops._src.engine import from_engine, to_engine
+from geoops._src.engine import (
+    from_engine,
+    is_off_grid,
+    reproject_onto,
+    to_engine,
+)
 from geoops._src.geo import (
     affine_of,
     as_pixel_window,
@@ -409,22 +414,20 @@ class Reproject(Operator):
         )
         require_geoarray(gt, "Reproject")
         resampling = resolve_resampling(self.resampling)
-        engine_gt = to_engine(gt)
         if self.target is not None:
-            window_type = optional_name(
-                "rasterio.windows", "Window", "raster", feature="geoops.geom.Reproject"
-            )
             target = self.target
             return adopt_attrs(
                 gt,
-                read.read_reproject(
-                    engine_gt,
+                reproject_onto(
+                    gt,
                     dst_crs=None if target.crs is None else target.crs.to_string(),
                     dst_transform=target.affine,
-                    window_out=window_type(0, 0, target.width, target.height),
+                    shape=(target.height, target.width),
                     resampling=resampling,
+                    feature="geoops.geom.Reproject",
                 ),
             )
+        engine_gt = to_engine(gt)
         if self.resolution is None:
             return adopt_attrs(
                 gt, read.read_to_crs(engine_gt, self.dst_crs, resampling=resampling)
@@ -437,12 +440,13 @@ class Reproject(Operator):
         )
         return adopt_attrs(
             gt,
-            read.read_reproject(
-                engine_gt,
+            reproject_onto(
+                gt,
                 dst_crs=self.dst_crs,
                 dst_transform=dst_transform,
-                window_out=window,
+                shape=(int(window.height), int(window.width)),
                 resampling=resampling,
+                feature="geoops.geom.Reproject",
             ),
         )
 
@@ -482,7 +486,8 @@ class Reproject(Operator):
 class ReprojectLike(Operator):
     """Reproject a `GeoArray` onto another `GeoArray`'s CRS + grid.
 
-    Wraps :func:`georeader.read.read_reproject_like`: the output has the
+    Wraps :func:`georeader.read.read_reproject` onto ``like``'s grid
+    (`geoops._src.engine.reproject_onto`): the output has the
     same CRS, transform, and spatial shape as ``like``. Useful for
     aligning auxiliary data (DEMs, masks, predictions from another
     sensor) onto a reference scene grid before downstream pipelines.
@@ -520,18 +525,19 @@ class ReprojectLike(Operator):
         self.resampling = resampling
 
     def _apply(self, gt: GeoArray) -> GeoArray:
-        read = optional_name(
-            "georeader", "read", "sensors", feature="geoops.geom.ReprojectLike"
-        )
         name = type(self).__name__
         require_geoarray(gt, name)
         reject_georeader(self.like, f"{name} (like)")
+        like = self.like
         return adopt_attrs(
             gt,
-            read.read_reproject_like(
-                to_engine(gt),
-                to_engine(self.like),
+            reproject_onto(
+                gt,
+                dst_crs=like.crs,
+                dst_transform=affine_of(like),
+                shape=like.shape[-2:],
                 resampling=resolve_resampling(self.resampling),
+                feature=f"geoops.geom.{name}",
             ),
         )
 
@@ -2132,37 +2138,45 @@ class Mosaic(Operator):
             "sensors",
             feature="geoops.geom.Mosaic",
         )
-        read = optional_name(
-            "georeader", "read", "sensors", feature="geoops.geom.Mosaic"
-        )
         _require_carrier_list(gts, "Mosaic", "rasters")
         for gt in gts:
             require_geoarray(gt, "Mosaic")
-        if self.method == "first" and all(gt.fill_value is not None for gt in gts):
-            return adopt_attrs(
-                gts[0],
-                mosaic.spatial_mosaic(
-                    [to_engine(gt) for gt in gts],
-                    resampling=resolve_resampling(self.resampling),
-                ),
-            )
-        # ``spatial_mosaic`` cannot pad inputs that carry no fill value, so
-        # ``"first"`` over such inputs goes through the stacked path below.
         if self.method not in self._REDUCERS:
             raise ValueError(
                 "method must be 'first', 'mean', 'median', 'max', or 'min'."
             )
         first = gts[0]
         transform, window = _mosaic_frame(gts)
+        shape = (int(window.height), int(window.width))
+        # ``spatial_mosaic`` cannot pad inputs that carry no fill value, and
+        # it places a tile that is a fraction of a pixel off the frame's
+        # grid one pixel out (see `reproject_onto`), so ``"first"`` over
+        # such inputs goes through the stacked path below.
+        if (
+            self.method == "first"
+            and all(gt.fill_value is not None for gt in gts)
+            and not any(
+                is_off_grid(gt, first.crs, transform, "geoops.geom.Mosaic")
+                for gt in gts
+            )
+        ):
+            return adopt_attrs(
+                first,
+                mosaic.spatial_mosaic(
+                    [to_engine(gt) for gt in gts],
+                    resampling=resolve_resampling(self.resampling),
+                ),
+            )
         arrays = [
             np.asarray(
-                read.read_reproject(
-                    to_engine(_nan_masked(gt)),
+                reproject_onto(
+                    _nan_masked(gt),
                     dst_crs=first.crs,
                     dst_transform=transform,
-                    window_out=window,
+                    shape=shape,
                     resampling=resolve_resampling(self.resampling),
                     dst_nodata=np.nan,
+                    feature="geoops.geom.Mosaic",
                 )
             )
             for gt in gts

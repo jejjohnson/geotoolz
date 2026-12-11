@@ -14,7 +14,7 @@ import einx
 import numpy as np
 from geoarray import DIMS, GeoArray
 
-from geoops._src.engine import to_engine
+from geoops._src.engine import reproject_onto
 from geoops._src.geo import affine_of
 from geoops._src.optional import optional_module
 from geoops._src.scattered import inverse_distance
@@ -26,12 +26,6 @@ if TYPE_CHECKING:
     from affine import Affine
     from jaxtyping import Bool, Float, Num
     from scipy.spatial import KDTree
-
-from geoops._src.optional import optional_name, optional_root
-
-
-if TYPE_CHECKING:
-    pass
 
 
 def _require_axis_aligned(transform: Any, op_name: str) -> None:
@@ -126,8 +120,9 @@ def reproject_like(
 
     Composes the (reproject CRS) + (resample to dst pixel grid)
     steps that ``Reproject`` + ``Resample`` would do back-to-back.
-    Delegates to :func:`georeader.read.read_reproject`, so a grid that
-    only differs by an integer pixel offset is read without warping.
+    Delegates to :func:`georeader.read.read_reproject` (through
+    `geoops._src.engine.reproject_onto`), so a grid that only differs by an
+    integer pixel offset is read without warping.
 
     Args:
         src_values: Source pixel values, ``(H, W)`` or ``(..., H, W)``.
@@ -145,35 +140,21 @@ def reproject_like(
         The warped values on the destination grid, same leading dims
         and dtype as ``src_values``.
     """
-    rasterio = optional_root(
-        "rasterio.windows",
-        "raster",
-        feature="geoops.geom",
-    )
-    read = optional_name(
-        "georeader",
-        "read",
-        "sensors",
-        feature="geoops.geom",
-    )
     values = np.asarray(src_values)
     if fill_value is None:
         fill_value = np.nan if np.issubdtype(values.dtype, np.floating) else 0
     src = GeoArray(
         values, src_transform, src_crs, fill_value=fill_value, dims=DIMS[-values.ndim :]
     )
-    height, width = dst_shape
     return np.asarray(
-        read.read_reproject(
-            to_engine(src),
+        reproject_onto(
+            src,
             dst_crs=dst_crs,
             dst_transform=affine_of(dst_transform),
-            window_out=rasterio.windows.Window(
-                col_off=0, row_off=0, width=width, height=height
-            ),
+            shape=dst_shape,
             resampling=resolve_resampling(resampling),
-            return_only_data=True,
             dst_nodata=fill_value,
+            feature="geoops.geom",
         )
     )
 
