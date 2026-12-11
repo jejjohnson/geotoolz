@@ -171,9 +171,9 @@ def _warp(
 ) -> Any:
     """georeader's warp path of ``read_reproject`` for an in-memory ``GeoTensor``.
 
-    GDAL has no half-precision type (a ``float16`` warp returns zeros), and
-    a boolean band is interpolated as weights, so both are warped as
-    ``float32`` and brought back to their dtype (a boolean thresholded at ½).
+    GDAL before 3.11 has no half-precision type, and a boolean band is
+    interpolated as weights, so both are warped as ``float32`` and brought
+    back to their dtype (a boolean thresholded at ½).
     """
     reproject = optional_name(
         "rasterio.warp", "reproject", "raster", feature="geoops engine"
