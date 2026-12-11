@@ -53,6 +53,7 @@ from geoops._src.engine import (
     is_off_grid,
     reproject_onto,
     to_engine,
+    warp_onto,
 )
 from geoops._src.geo import (
     affine_of,
@@ -84,7 +85,6 @@ from geoops.geom._src.array import (
     gradient_2d,
     interp_resampling,
     is_north_up,
-    resolve_interpolation,
     resolve_resampling,
     resolve_scheme,
     target_slices,
@@ -114,7 +114,7 @@ if TYPE_CHECKING:
     from shapely.geometry.base import BaseGeometry
 
 from geoops._src.coupling import Coupling
-from geoops._src.optional import optional_module, optional_name, optional_root
+from geoops._src.optional import optional_name, optional_root
 
 
 if TYPE_CHECKING:
@@ -188,40 +188,34 @@ def _same_fill(a: float | int, b: float | int) -> bool:
     return bool(a == b) or bool(np.isnan(a) and np.isnan(b))
 
 
-def _resize_to_shape(
-    gt: GeoArray,
-    shape: tuple[int, int],
-    *,
-    anti_aliasing: bool,
-    interpolation: str,
+def _resample_to_shape(
+    gt: GeoArray, shape: tuple[int, int], resampling: str, feature: str
 ) -> GeoArray:
-    """Resize through georeader's engine with a per-axis transform.
+    """GDAL's warp of ``gt`` onto ``shape`` pixels over the same extent.
 
-    georeader's ``GeoTensor.resize`` scales the transform's *x* axis by the
-    *height* ratio, which is only right when both axes are scaled by the
-    same factor. Rebuild the transform from the per-axis pixel-space scale
-    so the output keeps the input's geographic extent.
+    The transform is rebuilt per axis, so the output keeps the input's
+    geographic extent. Nodata follows the carrier: its fill, or NaN for a
+    fill-less float carrier (every NaN is invalid); a fill-less integer
+    carrier has no invalid pixels. Invalid pixels are left out of every
+    kernel, and the output's fill is written only where no valid input
+    pixel contributes.
     """
     height, width = gt.shape[-2:]
     out_h, out_w = int(shape[0]), int(shape[1])
-    feature = "geoops.geom.Resize / Resample"
-    engine = to_engine(gt, feature)
-    # georeader's resize is skimage.transform.resize underneath.
-    optional_module("skimage.transform", "morph", feature=feature)
-    resized = from_engine(
-        engine.resize(
-            output_shape=(out_h, out_w),
-            anti_aliasing=anti_aliasing,
-            interpolation=interpolation,
-        )
-    )
     transform = affine_of(gt) * Affine.scale(width / out_w, height / out_h)
-    return wrap_like(
+    fill = gt.fill_value
+    nodata = fill
+    if fill is None and np.issubdtype(np.dtype(gt.dtype), np.floating):
+        nodata = np.nan
+    resampled = warp_onto(
         gt,
-        np.asarray(resized),
-        transform=transform,
-        fill_value=resized.fill_value,
+        dst_transform=transform,
+        shape=(out_h, out_w),
+        resampling=resolve_resampling(resampling),
+        nodata=nodata,
+        feature=feature,
     )
+    return wrap_like(gt, np.asarray(resampled), transform=transform, fill_value=fill)
 
 
 def _copied_attrs(ref: GeoArray, values: np.ndarray) -> dict[str, Any]:
@@ -806,24 +800,28 @@ class OpticalFlowILK(OpticalFlowTVL1):
 class Resize(Operator):
     """Resize a `GeoArray` to a target spatial shape.
 
-    Delegates to georeader's ``GeoTensor.resize`` (through the engine
-    boundary), re-basing the affine transform so the geographic extent is preserved
-    while the pixel grid is densified or coarsened. ``anti_aliasing``
-    applies a Gaussian pre-filter when downscaling (recommended).
+    GDAL's warp (``rasterio.warp.reproject``, through the engine boundary)
+    onto ``shape`` pixels over the input's geographic extent: the affine
+    transform is re-based per axis while the pixel grid is densified or
+    coarsened. ``"nearest"`` returns input values only, ``"average"`` is
+    the mean of the valid input pixels under each output pixel, and the
+    interpolating kernels widen when coarsening, so no separate
+    anti-aliasing filter is needed.
+
+    Nodata: invalid input pixels (the fill, or NaN for a fill-less float
+    carrier) are left out of every kernel, and the fill is written only
+    where no valid input pixel contributes. Integer bands keep their
+    values and dtype.
 
     Geo-dependent (transform-updating): requires a georeferenced
     ``GeoArray`` input; plain arrays raise ``TypeError``.
 
-    Note:
-        The interpolation name is mapped onto
-        :func:`skimage.transform.resize`'s conventions
-        (``"bilinear"``, ``"bicubic"``, ``"nearest"``).
-
     Args:
         shape: Target spatial shape ``(H, W)`` in pixels.
-        anti_aliasing: Whether to anti-alias before downscaling.
-            Default ``True``.
-        resampling: Interpolation mode. Default ``"bilinear"``.
+        resampling: Any :class:`rasterio.enums.Resampling` name
+            (``"nearest"``, ``"bilinear"``, ``"cubic"``, ``"average"``,
+            ``"mode"``, ``"lanczos"``, …), or the aliases ``"linear"`` and
+            ``"bicubic"``. Default ``"bilinear"``.
 
     Examples:
         >>> import geoops as gz
@@ -839,28 +837,17 @@ class Resize(Operator):
         self,
         *,
         shape: tuple[int, int],
-        anti_aliasing: bool = True,
         resampling: str = "bilinear",
     ) -> None:
         self.shape = shape
-        self.anti_aliasing = anti_aliasing
         self.resampling = resampling
 
     def _apply(self, gt: GeoArray) -> GeoArray:
         require_geoarray(gt, "Resize")
-        return _resize_to_shape(
-            gt,
-            self.shape,
-            anti_aliasing=self.anti_aliasing,
-            interpolation=resolve_interpolation(self.resampling),
-        )
+        return _resample_to_shape(gt, self.shape, self.resampling, "geoops.geom.Resize")
 
     def get_config(self) -> dict[str, Any]:
-        return {
-            "shape": list(self.shape),
-            "anti_aliasing": self.anti_aliasing,
-            "resampling": self.resampling,
-        }
+        return {"shape": list(self.shape), "resampling": self.resampling}
 
 
 class Resample(Operator):
@@ -869,10 +856,10 @@ class Resample(Operator):
     The output shape is derived per axis from the ratio of the input
     pixel size to the requested resolution,
     ``(round(H * res_y / dst_y), round(W * res_x / dst_x))``, and the
-    resize is delegated to georeader's ``GeoTensor.resize`` (through the
-    engine boundary).
-    The geographic extent is preserved, so the achieved pixel size
-    matches ``resolution`` exactly only when it divides the extent.
+    pixels are GDAL's warp onto that grid, as in `Resize` (same kernels,
+    same nodata handling, integer bands kept). The geographic extent is
+    preserved, so the achieved pixel size matches ``resolution`` exactly
+    only when it divides the extent.
 
     Geo-dependent: the target resolution is expressed in CRS units, so
     a georeferenced ``GeoArray`` input is required; plain arrays raise
@@ -881,14 +868,16 @@ class Resample(Operator):
     Args:
         resolution: Target ``(pixel_size_x, pixel_size_y)`` in
             input-CRS units.
-        resampling: Interpolation mode. Default ``"bilinear"``.
-        anti_aliasing: Whether to anti-alias before downscaling.
-            Default ``True``.
+        resampling: Any :class:`rasterio.enums.Resampling` name, or the
+            aliases ``"linear"`` and ``"bicubic"`` (see `Resize`). Default
+            ``"bilinear"``.
 
     Examples:
         >>> import geoops as gz
-        >>> # Downsample a 10 m raster to 30 m.
-        >>> coarse = gz.geom.Resample(resolution=(30.0, 30.0))(fine_10m)
+        >>> # Downsample a 10 m raster to 30 m, averaging the valid pixels.
+        >>> coarse = gz.geom.Resample(resolution=(30.0, 30.0), resampling="average")(
+        ...     fine_10m
+        ... )
     """
 
     backends: ClassVar[tuple[str, ...]] = ("numpy",)
@@ -901,37 +890,23 @@ class Resample(Operator):
         *,
         resolution: tuple[float, float],
         resampling: str = "bilinear",
-        anti_aliasing: bool = True,
     ) -> None:
         self.resolution = resolution
         self.resampling = resampling
-        self.anti_aliasing = anti_aliasing
 
     def _apply(self, gt: GeoArray) -> GeoArray:
         require_geoarray(gt, "Resample")
         res_x, res_y = gt.res
         dst_x, dst_y = self.resolution
         height, width = gt.shape[-2:]
-        # Derive the shape per axis here instead of passing
-        # ``resolution_dst`` to georeader's ``resize``, which scales the
-        # height by the *x* resolution ratio (wrong for non-square pixels).
         shape = (
             max(round(height * res_y / abs(dst_y)), 1),
             max(round(width * res_x / abs(dst_x)), 1),
         )
-        return _resize_to_shape(
-            gt,
-            shape,
-            anti_aliasing=self.anti_aliasing,
-            interpolation=resolve_interpolation(self.resampling),
-        )
+        return _resample_to_shape(gt, shape, self.resampling, "geoops.geom.Resample")
 
     def get_config(self) -> dict[str, Any]:
-        return {
-            "resolution": list(self.resolution),
-            "resampling": self.resampling,
-            "anti_aliasing": self.anti_aliasing,
-        }
+        return {"resolution": list(self.resolution), "resampling": self.resampling}
 
 
 class PadTo(Operator):

@@ -13,6 +13,8 @@ Three tiers:
 
 from __future__ import annotations
 
+from typing import Any
+
 import geopandas as gpd
 import numpy as np
 import pytest
@@ -76,14 +78,6 @@ def test_array_resolve_resampling_handles_aliases_and_enum() -> None:
     assert geom_array.resolve_resampling("nearest") == Resampling.nearest
     # Passthrough for enum members.
     assert geom_array.resolve_resampling(Resampling.mode) == Resampling.mode
-
-
-def test_array_resolve_interpolation_maps_cubic_alias() -> None:
-    assert geom_array.resolve_interpolation("cubic") == "bicubic"
-    assert geom_array.resolve_interpolation("cubic_spline") == "bicubic"
-    assert geom_array.resolve_interpolation("average") == "bilinear"
-    # Passthrough for names that map identity.
-    assert geom_array.resolve_interpolation("nearest") == "nearest"
 
 
 def test_array_center_offsets_and_north_up() -> None:
@@ -249,8 +243,8 @@ def test_reproject_like_matches_reference_grid_and_propagates_crs() -> None:
 def test_resize_resample_and_crop_to_bounds() -> None:
     gt = _gt()
 
-    resized = gz.geom.Resize(shape=(10, 14), anti_aliasing=False)(gt)
-    resampled = gz.geom.Resample(resolution=(2, 2), anti_aliasing=False)(gt)
+    resized = gz.geom.Resize(shape=(10, 14))(gt)
+    resampled = gz.geom.Resample(resolution=(2, 2))(gt)
     cropped = gz.geom.CropToBounds(bounds=(12, 16, 15, 19), crs="EPSG:4326")(gt)
 
     assert resized.shape == (1, 10, 14)
@@ -1109,14 +1103,14 @@ def test_resample_non_square_pixels() -> None:
         fill_value=-9999,
     )
 
-    out = gz.geom.Resample(resolution=(2, 2), anti_aliasing=False)(gt)
+    out = gz.geom.Resample(resolution=(2, 2))(gt)
 
     assert out.shape == (1, 10, 10)
     assert out.res == pytest.approx((2.0, 2.0))
     assert affine_of(out) == Affine(2, 0, 0, 0, -2, 0)
     assert out.bounds == pytest.approx(gt.bounds)
     # Resize with a non-uniform scale shares the per-axis transform fix.
-    resized = gz.geom.Resize(shape=(5, 10), anti_aliasing=False)(gt)
+    resized = gz.geom.Resize(shape=(5, 10))(gt)
     assert affine_of(resized) == Affine(2, 0, 0, 0, -4, 0)
     assert resized.bounds == pytest.approx(gt.bounds)
 
@@ -1908,6 +1902,105 @@ def test_grid_aligned_source_is_still_a_window_read(
     np.testing.assert_array_equal(np.asarray(out), values[..., 2:])
 
 
+# ---------------------------------------------------------------------------
+# Resample and Resize are GDAL's warp onto the coarser or finer grid
+# ---------------------------------------------------------------------------
+
+_SRC_10M = Affine(10.0, 0.0, 500000.0, 0.0, -10.0, 4000000.0)
+_DST_20M = Affine(20.0, 0.0, 500000.0, 0.0, -20.0, 4000000.0)
+
+
+def _gdal_20m(data: np.ndarray, method: str, nodata: float | None) -> np.ndarray:
+    """GDAL's same-CRS resample of a 10 m ``(H, W)`` array to 20 m."""
+    import rasterio.warp
+
+    out = np.zeros((data.shape[0] // 2, data.shape[1] // 2), data.dtype)
+    rasterio.warp.reproject(
+        data,
+        out,
+        src_transform=_SRC_10M,
+        dst_transform=_DST_20M,
+        src_crs=_SNAP_CRS,
+        dst_crs=_SNAP_CRS,
+        resampling=Resampling[method],
+        src_nodata=nodata,
+        dst_nodata=nodata,
+    )
+    return out
+
+
+def _resampled(data: np.ndarray, method: str, fill: float | None) -> GeoArray:
+    scene = GeoArray(data, _SRC_10M, _SNAP_CRS, fill_value=fill, dims=("y", "x"))
+    return gz.geom.Resample(resolution=(20.0, 20.0), resampling=method)(scene)
+
+
+def _resized(data: np.ndarray, method: str, fill: float | None) -> GeoArray:
+    scene = GeoArray(data, _SRC_10M, _SNAP_CRS, fill_value=fill, dims=("y", "x"))
+    h, w = data.shape
+    return gz.geom.Resize(shape=(h // 2, w // 2), resampling=method)(scene)
+
+
+_RESAMPLERS = [_resampled, _resized]
+
+
+@pytest.mark.parametrize("op", _RESAMPLERS)
+def test_resample_nearest_returns_input_values_as_gdal(op: Any) -> None:
+    board = (np.indices((8, 8)).sum(0) % 2 * 100).astype(np.float32)
+    out = np.asarray(op(board, "nearest", np.nan))
+    assert set(np.unique(out)) <= {0.0, 100.0}
+    np.testing.assert_array_equal(out, _gdal_20m(board, "nearest", np.nan))
+
+
+@pytest.mark.parametrize("op", _RESAMPLERS)
+def test_resample_average_leaves_nodata_out_as_gdal(op: Any) -> None:
+    ramp = np.arange(256, dtype=np.float32).reshape(16, 16)
+    ramp[6, 6] = np.nan
+    out = np.asarray(op(ramp, "average", np.nan))
+    assert not np.isnan(out).any()
+    assert out[3, 3] == pytest.approx(np.mean([103.0, 118.0, 119.0]))
+    np.testing.assert_array_equal(out, _gdal_20m(ramp, "average", np.nan))
+
+
+@pytest.mark.parametrize("op", _RESAMPLERS)
+@pytest.mark.parametrize("method", ["nearest", "bilinear", "cubic", "average"])
+@pytest.mark.parametrize("fill", [np.nan, -9999.0, None])
+def test_resample_of_a_valid_input_has_no_invalid_edge(
+    op: Any, method: str, fill: float | None
+) -> None:
+    ramp = np.arange(256, dtype=np.float32).reshape(16, 16)
+    out = op(ramp, method, fill)
+    assert out.fill_value is fill or np.isnan(out.fill_value) == np.isnan(fill)
+    assert out.valid_mask().all()
+    assert np.isfinite(np.asarray(out)).all()
+
+
+@pytest.mark.parametrize("op", _RESAMPLERS)
+@pytest.mark.parametrize("dtype", [np.uint8, np.uint16, np.int16])
+@pytest.mark.parametrize("method", ["nearest", "bilinear", "cubic", "average"])
+def test_resample_keeps_integer_bands(op: Any, dtype: Any, method: str) -> None:
+    band = np.full((8, 8), 123, dtype)
+    out = op(band, method, 0)
+    assert out.dtype == dtype
+    np.testing.assert_array_equal(np.asarray(out), np.full((4, 4), 123, dtype))
+
+
+@pytest.mark.parametrize("op", _RESAMPLERS)
+@pytest.mark.parametrize("dtype", [np.float32, np.uint16])
+def test_resample_of_a_fill_less_carrier(op: Any, dtype: Any) -> None:
+    band = np.arange(64, dtype=dtype).reshape(8, 8)
+    out = op(band, "average", None)
+    assert out.fill_value is None
+    expected = _gdal_20m(band, "average", None)
+    np.testing.assert_array_equal(np.asarray(out), expected)
+
+
+@pytest.mark.parametrize("method", ["lanczos", "mode", "max", "cubic_spline"])
+def test_resample_takes_every_gdal_kernel(method: str) -> None:
+    ramp = np.arange(256, dtype=np.float32).reshape(16, 16)
+    out = np.asarray(_resampled(ramp, method, np.nan))
+    np.testing.assert_array_equal(out, _gdal_20m(ramp, method, np.nan))
+
+
 @pytest.mark.parametrize("dtype", [np.uint32, np.int32, np.float64])
 def test_mosaic_first_keeps_wide_values_of_a_subpixel_tile(
     dtype: type[np.generic],
@@ -1947,6 +2040,15 @@ def test_reproject_like_warps_a_float16_subpixel_source(method: str) -> None:
         ramp.astype(np.float32), moved, _SNAP_GRID, (6, 6), method, np.nan
     )
     assert out.dtype == np.float16
+    np.testing.assert_array_equal(np.asarray(out), expected.astype(np.float16))
+
+
+@pytest.mark.parametrize("op", _RESAMPLERS)
+def test_resample_keeps_a_float16_band(op: Any) -> None:
+    ramp = np.arange(256, dtype=np.float16).reshape(16, 16)
+    out = op(ramp, "average", np.nan)
+    assert out.dtype == np.float16
+    expected = _gdal_20m(ramp.astype(np.float32), "average", np.nan)
     np.testing.assert_array_equal(np.asarray(out), expected.astype(np.float16))
 
 
@@ -1993,6 +2095,23 @@ def test_mosaic_first_rounds_integer_tiles_as_gdal(method: str) -> None:
     second = _gdal_onto(tile, shifted, frame, shape, method, 0)
     assert out.dtype == np.uint16
     np.testing.assert_array_equal(np.asarray(out), np.where(first > 0, first, second))
+
+
+@pytest.mark.parametrize("make", [_resampled, _resized])
+def test_resample_of_a_carrier_without_crs(make: Any) -> None:
+    ramp = np.arange(256, dtype=np.float32).reshape(16, 16)
+    with_crs = make(ramp, "average", np.nan)
+    scene = GeoArray(ramp, _SRC_10M, None, fill_value=np.nan, dims=("y", "x"))
+    h, w = ramp.shape
+    op = (
+        gz.geom.Resample(resolution=(20.0, 20.0), resampling="average")
+        if make is _resampled
+        else gz.geom.Resize(shape=(h // 2, w // 2), resampling="average")
+    )
+    out = op(scene)
+    assert out.crs is None
+    assert affine_of(out) == affine_of(with_crs)
+    np.testing.assert_array_equal(np.asarray(out), np.asarray(with_crs))
 
 
 def test_mosaic_first_keeps_a_covered_pixel_that_interpolates_onto_the_fill() -> None:

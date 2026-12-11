@@ -34,14 +34,8 @@ if TYPE_CHECKING:
     from rasterio.enums import Resampling
 
 
-# Aliases between the user-friendly resampling names and the
-# rasterio / skimage naming conventions used downstream.
+# Aliases between the user-friendly resampling names and rasterio's.
 _RASTERIO_ALIASES: dict[str, str] = {"bicubic": "cubic", "linear": "bilinear"}
-_SKIMAGE_ALIASES: dict[str, str] = {
-    "cubic": "bicubic",
-    "cubic_spline": "bicubic",
-    "average": "bilinear",
-}
 
 
 def resolve_resampling(name: str | Resampling) -> Resampling:
@@ -115,24 +109,6 @@ def resolve_scheme(name: str) -> tuple[Any, str]:
         "functax.interp", "interp", feature="geoops.geom.Reproject(engine='interp')"
     )
     return getattr(interp, scheme)(**kwargs), boundary
-
-
-def resolve_interpolation(name: str) -> str:
-    """Translate a resampling name into a ``skimage.transform.resize`` mode.
-
-    ``GeoArray.resize`` delegates to ``skimage.transform.resize`` whose
-    ``interpolation`` parameter uses different names than rasterio
-    (``"bicubic"`` instead of ``"cubic"``, etc.). This helper keeps the
-    geom operators idiomatic from the user's side while passing the
-    correct names downstream.
-
-    Args:
-        name: Resampling alias.
-
-    Returns:
-        The matching ``skimage`` interpolation name.
-    """
-    return _SKIMAGE_ALIASES.get(name, name)
 
 
 def center_offsets(
