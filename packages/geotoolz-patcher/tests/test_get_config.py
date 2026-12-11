@@ -511,16 +511,30 @@ class TestRetryOnAcrossBackends:
     def test_class_of_an_aliased_module_is_saved_by_its_alias(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # The backend's module is also imported as gt_rio.errors (the swap
-        # puts the same module object under the rasterio name).
+        # The swap resolves the gt_rio package and its errors module to the
+        # backend's own module objects.
         io_error = _backend_errors(monkeypatch)
-        monkeypatch.setitem(sys.modules, "gt_rio", ModuleType("gt_rio"))
+        monkeypatch.setitem(sys.modules, "gt_rio", sys.modules["gt_backend"])
         monkeypatch.setitem(
             sys.modules, "gt_rio.errors", sys.modules["gt_backend.errors"]
         )
 
         patcher = _spatial_patcher(on_error="retry", retry_on=(io_error,))
         assert patcher.get_config()["retry_on"] == ["gt_rio.errors.BackendIOError"]
+
+    def test_alias_inside_a_genuine_package_keeps_the_canonical_name(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A vendoring package (like requests.packages.urllib3) registers the
+        # backend's module under its own name; that alias is incidental.
+        io_error = _backend_errors(monkeypatch)
+        monkeypatch.setitem(sys.modules, "gt_vendor", ModuleType("gt_vendor"))
+        monkeypatch.setitem(
+            sys.modules, "gt_vendor.errors", sys.modules["gt_backend.errors"]
+        )
+
+        patcher = _spatial_patcher(on_error="retry", retry_on=(io_error,))
+        assert patcher.get_config()["retry_on"] == ["gt_backend.errors.BackendIOError"]
 
     def test_bare_and_builtin_names_keep_working(self) -> None:
         exc = RasterioIOError("transient")
