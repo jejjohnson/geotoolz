@@ -1768,3 +1768,248 @@ def test_rasterize_like_carries_input_nodata_and_checks_its_grid() -> None:
     )
     with pytest.raises(ValueError, match="RasterizeLike: the input is not on"):
         op(shifted)
+
+
+# ---------------------------------------------------------------------------
+# A source a fraction of a pixel off the destination grid
+# ---------------------------------------------------------------------------
+
+_SNAP_CRS = "EPSG:32633"
+_SNAP_GRID = Affine(10, 0, 500000, 0, -10, 4000000)
+_SNAP_DIMS = ("band", "y", "x")
+
+
+def _gdal_onto(
+    data: np.ndarray,
+    src: Affine,
+    dst: Affine,
+    shape: tuple[int, ...],
+    method: str,
+    nodata: float,
+) -> np.ndarray:
+    """GDAL's warp of ``data`` onto ``dst``, the reference."""
+    import rasterio.warp
+
+    out = np.full((data.shape[0], *shape), nodata, data.dtype)
+    rasterio.warp.reproject(
+        data,
+        out,
+        src_transform=src,
+        dst_transform=dst,
+        src_crs=_SNAP_CRS,
+        dst_crs=_SNAP_CRS,
+        resampling=Resampling[method],
+        src_nodata=nodata,
+        dst_nodata=nodata,
+    )
+    return out
+
+
+_OFFSETS_PX = [
+    (dx, dy)
+    for frac in (0.3, 0.5, 0.7, 0.3333)
+    for dx, dy in ((frac, frac), (-frac, -frac), (frac, -frac), (-frac, frac))
+]
+
+
+@pytest.mark.parametrize(("dx", "dy"), _OFFSETS_PX)
+def test_mosaic_first_places_a_subpixel_tile_as_gdal(dx: float, dy: float) -> None:
+    # Tile 2 sits 4 px (+ dx) right and 2 px (+ dy) down of tile 1.
+    base = np.arange(1, 37, dtype=np.uint16).reshape(1, 6, 6)
+    tile = base + 100
+    shifted = Affine(10, 0, 500040 + 10 * dx, 0, -10, 3999980 - 10 * dy)
+    out = gz.geom.Mosaic(method="first", resampling="nearest")(
+        [
+            GeoArray(base, _SNAP_GRID, _SNAP_CRS, fill_value=0, dims=_SNAP_DIMS),
+            GeoArray(tile, shifted, _SNAP_CRS, fill_value=0, dims=_SNAP_DIMS),
+        ]
+    )
+    frame, shape = affine_of(out), out.shape[-2:]
+    first = _gdal_onto(base, _SNAP_GRID, frame, shape, "nearest", 0)
+    second = _gdal_onto(tile, shifted, frame, shape, "nearest", 0)
+    np.testing.assert_array_equal(np.asarray(out), np.where(first > 0, first, second))
+
+
+@pytest.mark.parametrize("method", ["mean", "median"])
+@pytest.mark.parametrize(("dx", "dy"), [(0.3, 0.3), (-0.7, 0.5)])
+def test_mosaic_reductions_place_a_subpixel_tile_as_gdal(
+    method: str, dx: float, dy: float
+) -> None:
+    base = np.arange(1, 37, dtype=np.float32).reshape(1, 6, 6)
+    tile = base + 100
+    shifted = Affine(10, 0, 500020 + 10 * dx, 0, -10, 3999980 - 10 * dy)
+    out = gz.geom.Mosaic(method=method, resampling="nearest")(
+        [
+            GeoArray(base, _SNAP_GRID, _SNAP_CRS, fill_value=np.nan, dims=_SNAP_DIMS),
+            GeoArray(tile, shifted, _SNAP_CRS, fill_value=np.nan, dims=_SNAP_DIMS),
+        ]
+    )
+    frame, shape = affine_of(out), out.shape[-2:]
+    stack = np.stack(
+        [
+            _gdal_onto(base, _SNAP_GRID, frame, shape, "nearest", np.nan),
+            _gdal_onto(tile, shifted, frame, shape, "nearest", np.nan),
+        ]
+    )
+    with np.errstate(all="ignore"), pytest.warns(RuntimeWarning):
+        expected = getattr(np, f"nan{method}")(stack, axis=0)
+    np.testing.assert_array_equal(np.asarray(out), expected)
+
+
+@pytest.mark.parametrize("method", ["nearest", "bilinear"])
+def test_reproject_onto_a_grid_a_subpixel_step_away_is_gdal(method: str) -> None:
+    ramp = np.arange(1, 37, dtype=np.float32).reshape(1, 6, 6)
+    moved = Affine(10, 0, 500003, 0, -10, 4000000)  # 0.3 px right of the grid
+    scene = GeoArray(ramp, moved, _SNAP_CRS, fill_value=np.nan, dims=_SNAP_DIMS)
+    like = GeoArray(
+        np.zeros((1, 6, 6), np.float32),
+        _SNAP_GRID,
+        _SNAP_CRS,
+        fill_value=np.nan,
+        dims=_SNAP_DIMS,
+    )
+    expected = _gdal_onto(ramp, moved, _SNAP_GRID, (6, 6), method, np.nan)
+
+    for op in (
+        gz.geom.ReprojectLike(like=like, resampling=method),
+        gz.geom.ResampleLike(like=like, resampling=method),
+        gz.geom.Reproject(target=like.grid, resampling=method),
+    ):
+        out = op(scene)
+        assert affine_of(out) == _SNAP_GRID
+        np.testing.assert_array_equal(np.asarray(out), expected)
+
+
+def test_grid_aligned_source_is_still_a_window_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import georeader.read
+
+    calls: list[str] = []
+    original = georeader.read.read_from_window
+
+    def spy(*args: object, **kwargs: object) -> object:
+        calls.append("window read")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(georeader.read, "read_from_window", spy)
+    values = np.arange(1, 37, dtype=np.float32).reshape(1, 6, 6)
+    scene = GeoArray(values, _SNAP_GRID, _SNAP_CRS, fill_value=np.nan, dims=_SNAP_DIMS)
+    # The target is the scene's grid moved 2 px right: a whole-pixel shift.
+    target = GeoArray(
+        np.zeros((1, 6, 4), np.float32),
+        _SNAP_GRID * Affine.translation(2, 0),
+        _SNAP_CRS,
+        fill_value=np.nan,
+        dims=_SNAP_DIMS,
+    )
+    out = gz.geom.ReprojectLike(like=target, resampling="bilinear")(scene)
+    assert calls == ["window read"]
+    np.testing.assert_array_equal(np.asarray(out), values[..., 2:])
+
+
+@pytest.mark.parametrize("dtype", [np.uint32, np.int32, np.float64])
+def test_mosaic_first_keeps_wide_values_of_a_subpixel_tile(
+    dtype: type[np.generic],
+) -> None:
+    # 2**24 + 1 is not a float32: the stacked path must not round it.
+    big = 2**24 + 1
+    base = np.full((1, 4, 4), big, dtype)
+    tile = np.full((1, 4, 4), big + 2, dtype)
+    shifted = Affine(10, 0, 500023, 0, -10, 4000000)  # 2.3 px right
+    out = gz.geom.Mosaic(method="first", resampling="nearest")(
+        [
+            GeoArray(base, _SNAP_GRID, _SNAP_CRS, fill_value=0, dims=_SNAP_DIMS),
+            GeoArray(tile, shifted, _SNAP_CRS, fill_value=0, dims=_SNAP_DIMS),
+        ]
+    )
+    values = np.asarray(out)
+    assert out.dtype == dtype
+    # 0 is the fill of the frame column neither tile covers.
+    assert set(np.unique(values)) == {0, big, big + 2}
+    np.testing.assert_array_equal(values[..., :4], base)
+
+
+@pytest.mark.parametrize("method", ["nearest", "bilinear"])
+def test_reproject_like_warps_a_float16_subpixel_source(method: str) -> None:
+    ramp = np.arange(1, 37, dtype=np.float16).reshape(1, 6, 6)
+    moved = Affine(10, 0, 500003, 0, -10, 4000000)
+    scene = GeoArray(ramp, moved, _SNAP_CRS, fill_value=np.nan, dims=_SNAP_DIMS)
+    like = GeoArray(
+        np.zeros((1, 6, 6), np.float16),
+        _SNAP_GRID,
+        _SNAP_CRS,
+        fill_value=np.nan,
+        dims=_SNAP_DIMS,
+    )
+    out = gz.geom.ReprojectLike(like=like, resampling=method)(scene)
+    expected = _gdal_onto(
+        ramp.astype(np.float32), moved, _SNAP_GRID, (6, 6), method, np.nan
+    )
+    assert out.dtype == np.float16
+    np.testing.assert_array_equal(np.asarray(out), expected.astype(np.float16))
+
+
+@pytest.mark.parametrize("dtype", [np.uint16, np.float32])
+def test_reproject_like_warps_a_fill_less_subpixel_source(
+    dtype: type[np.generic],
+) -> None:
+    ramp = np.arange(1, 37, dtype=dtype).reshape(1, 6, 6)
+    moved = Affine(10, 0, 500003, 0, -10, 4000000)
+    scene = GeoArray(ramp, moved, _SNAP_CRS, fill_value=None, dims=_SNAP_DIMS)
+    like = GeoArray(np.zeros((1, 6, 6), dtype), _SNAP_GRID, _SNAP_CRS, dims=_SNAP_DIMS)
+    out = gz.geom.ReprojectLike(like=like, resampling="nearest")(scene)
+    import rasterio.warp
+
+    expected = np.zeros((1, 6, 6), dtype)
+    rasterio.warp.reproject(
+        ramp,
+        expected,
+        src_transform=moved,
+        dst_transform=_SNAP_GRID,
+        src_crs=_SNAP_CRS,
+        dst_crs=_SNAP_CRS,
+        resampling=Resampling.nearest,
+    )
+    assert out.dtype == dtype
+    np.testing.assert_array_equal(np.asarray(out), expected)
+
+
+@pytest.mark.parametrize("method", ["bilinear", "cubic"])
+def test_mosaic_first_rounds_integer_tiles_as_gdal(method: str) -> None:
+    # Interpolated integers are rounded as GDAL writes an integer band
+    # (1.6667 becomes 2), not truncated.
+    base = np.arange(1, 37, dtype=np.uint16).reshape(1, 6, 6)
+    tile = base + 100
+    shifted = Affine(10, 0, 500040 + 3.3333, 0, -10, 3999980)
+    out = gz.geom.Mosaic(method="first", resampling=method)(
+        [
+            GeoArray(base, _SNAP_GRID, _SNAP_CRS, fill_value=0, dims=_SNAP_DIMS),
+            GeoArray(tile, shifted, _SNAP_CRS, fill_value=0, dims=_SNAP_DIMS),
+        ]
+    )
+    frame, shape = affine_of(out), out.shape[-2:]
+    first = _gdal_onto(base, _SNAP_GRID, frame, shape, method, 0)
+    second = _gdal_onto(tile, shifted, frame, shape, method, 0)
+    assert out.dtype == np.uint16
+    np.testing.assert_array_equal(np.asarray(out), np.where(first > 0, first, second))
+
+
+def test_mosaic_first_keeps_a_covered_pixel_that_interpolates_onto_the_fill() -> None:
+    # Halfway between -10000 and -9998 is the fill, -9999: GDAL's integer warp
+    # writes -10000 there, so the covered pixel is not read as nodata.
+    base = np.full((1, 6, 6), 7, np.int16)
+    tile = np.tile(np.array([-10000, -9998] * 3, np.int16), (6, 1))[None]
+    shifted = Affine(10, 0, 500065, 0, -10, 4000000)  # 6.5 px right of base
+    out = gz.geom.Mosaic(method="first", resampling="bilinear")(
+        [
+            GeoArray(base, _SNAP_GRID, _SNAP_CRS, fill_value=-9999, dims=_SNAP_DIMS),
+            GeoArray(tile, shifted, _SNAP_CRS, fill_value=-9999, dims=_SNAP_DIMS),
+        ]
+    )
+    frame, shape = affine_of(out), out.shape[-2:]
+    first = _gdal_onto(base, _SNAP_GRID, frame, shape, "bilinear", -9999)
+    second = _gdal_onto(tile, shifted, frame, shape, "bilinear", -9999)
+    expected = np.where(first != -9999, first, second)
+    assert (second == -10000).sum() > (tile == -10000).sum()  # GDAL moved some
+    np.testing.assert_array_equal(np.asarray(out), expected)

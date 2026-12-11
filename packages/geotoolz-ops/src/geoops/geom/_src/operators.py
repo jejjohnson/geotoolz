@@ -48,7 +48,12 @@ from geoops._src.bands import band_count
 from geoops._src.blending import normalize_overlap_add, overlap_add
 from geoops._src.config import as_tuple
 from geoops._src.dtype import as_float
-from geoops._src.engine import from_engine, to_engine
+from geoops._src.engine import (
+    from_engine,
+    is_off_grid,
+    reproject_onto,
+    to_engine,
+)
 from geoops._src.geo import (
     affine_of,
     as_pixel_window,
@@ -272,17 +277,43 @@ def _mosaic_frame(gts: Sequence[GeoArray]) -> tuple[Affine, rasterio.windows.Win
 
 
 def _nan_masked(gt: GeoArray) -> GeoArray:
-    """``float32`` copy of ``gt`` with its fill sentinel replaced by NaN.
+    """Floating copy of ``gt`` with its fill sentinel replaced by NaN.
 
     NaN then serves as both source and destination nodata when warping
     onto the mosaic frame, which also covers inputs whose
-    ``fill_value`` is ``None``.
+    ``fill_value`` is ``None``. The copy is ``float32`` for bands that it
+    holds exactly (8- and 16-bit integers, ``float16`` / ``float32``) and
+    ``float64`` otherwise, so a ``uint32``, ``int32`` or ``float64`` value
+    survives the round trip.
     """
-    arr = np.asarray(gt, dtype=np.float32)
+    values = np.asarray(gt)
+    dtype = np.result_type(values.dtype, np.float32)
+    arr = values.astype(dtype)
     fill = gt.fill_value
     if fill is not None and not np.isnan(fill):
-        arr = np.where(arr == fill, np.float32(np.nan), arr)
+        arr = np.where(values == fill, dtype.type(np.nan), arr)
     return gt.with_data(arr, fill_value=np.nan)
+
+
+def _cast_like_gdal(values: np.ndarray, dtype: np.dtype, fill: Any) -> np.ndarray:
+    """``values`` (NaN where no input contributes) in ``dtype``, as GDAL writes it.
+
+    The stacked mosaic path warps floating copies, so its output is
+    converted here the way GDAL's warper writes a band: NaN becomes
+    ``fill``; an integer is rounded half up and clamped to the dtype's
+    range (instead of truncated by ``astype``), and a covered pixel whose
+    value lands on an integer ``fill`` is moved off it by one, towards the
+    dtype's range, so it is not read as nodata.
+    """
+    dtype = np.dtype(dtype)
+    valid = ~np.isnan(values)
+    if np.issubdtype(dtype, np.integer):
+        info = np.iinfo(dtype.type)
+        values = np.clip(np.floor(np.where(valid, values, 0) + 0.5), info.min, info.max)
+        if fill is not None and info.min <= fill <= info.max:
+            off_fill = fill + 1 if fill == info.min else fill - 1
+            values = np.where(valid & (values == fill), off_fill, values)
+    return np.where(valid, values, fill).astype(dtype, copy=False)
 
 
 def _nan_first(stack: np.ndarray, axis: int = 0) -> np.ndarray:
@@ -409,22 +440,20 @@ class Reproject(Operator):
         )
         require_geoarray(gt, "Reproject")
         resampling = resolve_resampling(self.resampling)
-        engine_gt = to_engine(gt)
         if self.target is not None:
-            window_type = optional_name(
-                "rasterio.windows", "Window", "raster", feature="geoops.geom.Reproject"
-            )
             target = self.target
             return adopt_attrs(
                 gt,
-                read.read_reproject(
-                    engine_gt,
+                reproject_onto(
+                    gt,
                     dst_crs=None if target.crs is None else target.crs.to_string(),
                     dst_transform=target.affine,
-                    window_out=window_type(0, 0, target.width, target.height),
+                    shape=(target.height, target.width),
                     resampling=resampling,
+                    feature="geoops.geom.Reproject",
                 ),
             )
+        engine_gt = to_engine(gt)
         if self.resolution is None:
             return adopt_attrs(
                 gt, read.read_to_crs(engine_gt, self.dst_crs, resampling=resampling)
@@ -437,12 +466,13 @@ class Reproject(Operator):
         )
         return adopt_attrs(
             gt,
-            read.read_reproject(
-                engine_gt,
+            reproject_onto(
+                gt,
                 dst_crs=self.dst_crs,
                 dst_transform=dst_transform,
-                window_out=window,
+                shape=(int(window.height), int(window.width)),
                 resampling=resampling,
+                feature="geoops.geom.Reproject",
             ),
         )
 
@@ -482,7 +512,8 @@ class Reproject(Operator):
 class ReprojectLike(Operator):
     """Reproject a `GeoArray` onto another `GeoArray`'s CRS + grid.
 
-    Wraps :func:`georeader.read.read_reproject_like`: the output has the
+    Wraps :func:`georeader.read.read_reproject` onto ``like``'s grid
+    (`geoops._src.engine.reproject_onto`): the output has the
     same CRS, transform, and spatial shape as ``like``. Useful for
     aligning auxiliary data (DEMs, masks, predictions from another
     sensor) onto a reference scene grid before downstream pipelines.
@@ -520,18 +551,19 @@ class ReprojectLike(Operator):
         self.resampling = resampling
 
     def _apply(self, gt: GeoArray) -> GeoArray:
-        read = optional_name(
-            "georeader", "read", "sensors", feature="geoops.geom.ReprojectLike"
-        )
         name = type(self).__name__
         require_geoarray(gt, name)
         reject_georeader(self.like, f"{name} (like)")
+        like = self.like
         return adopt_attrs(
             gt,
-            read.read_reproject_like(
-                to_engine(gt),
-                to_engine(self.like),
+            reproject_onto(
+                gt,
+                dst_crs=like.crs,
+                dst_transform=affine_of(like),
+                shape=like.shape[-2:],
                 resampling=resolve_resampling(self.resampling),
+                feature=f"geoops.geom.{name}",
             ),
         )
 
@@ -2132,37 +2164,45 @@ class Mosaic(Operator):
             "sensors",
             feature="geoops.geom.Mosaic",
         )
-        read = optional_name(
-            "georeader", "read", "sensors", feature="geoops.geom.Mosaic"
-        )
         _require_carrier_list(gts, "Mosaic", "rasters")
         for gt in gts:
             require_geoarray(gt, "Mosaic")
-        if self.method == "first" and all(gt.fill_value is not None for gt in gts):
-            return adopt_attrs(
-                gts[0],
-                mosaic.spatial_mosaic(
-                    [to_engine(gt) for gt in gts],
-                    resampling=resolve_resampling(self.resampling),
-                ),
-            )
-        # ``spatial_mosaic`` cannot pad inputs that carry no fill value, so
-        # ``"first"`` over such inputs goes through the stacked path below.
         if self.method not in self._REDUCERS:
             raise ValueError(
                 "method must be 'first', 'mean', 'median', 'max', or 'min'."
             )
         first = gts[0]
         transform, window = _mosaic_frame(gts)
+        shape = (int(window.height), int(window.width))
+        # ``spatial_mosaic`` cannot pad inputs that carry no fill value, and
+        # it places a tile that is a fraction of a pixel off the frame's
+        # grid one pixel out (see `reproject_onto`), so ``"first"`` over
+        # such inputs goes through the stacked path below.
+        if (
+            self.method == "first"
+            and all(gt.fill_value is not None for gt in gts)
+            and not any(
+                is_off_grid(gt, first.crs, transform, "geoops.geom.Mosaic")
+                for gt in gts
+            )
+        ):
+            return adopt_attrs(
+                first,
+                mosaic.spatial_mosaic(
+                    [to_engine(gt) for gt in gts],
+                    resampling=resolve_resampling(self.resampling),
+                ),
+            )
         arrays = [
             np.asarray(
-                read.read_reproject(
-                    to_engine(_nan_masked(gt)),
+                reproject_onto(
+                    _nan_masked(gt),
                     dst_crs=first.crs,
                     dst_transform=transform,
-                    window_out=window,
+                    shape=shape,
                     resampling=resolve_resampling(self.resampling),
                     dst_nodata=np.nan,
+                    feature="geoops.geom.Mosaic",
                 )
             )
             for gt in gts
@@ -2176,10 +2216,9 @@ class Mosaic(Operator):
         fill = first.fill_value
         if fill is None:
             fill = np.nan if np.issubdtype(first.dtype, np.floating) else 0
-        values = np.where(np.isnan(values), fill, values)
         return wrap_like(
             first,
-            values.astype(first.dtype, copy=False),
+            _cast_like_gdal(values, first.dtype, fill),
             transform=transform,
             fill_value=fill,
         )
