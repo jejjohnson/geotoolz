@@ -156,11 +156,15 @@ def axis_envelope(obj: Any) -> dict[str, Any]:
 def _import_name(cls: type) -> str:
     """The module name under which ``cls``'s module is imported.
 
-    That is ``cls.__module__``, unless the module object is also registered
-    in `sys.modules` under another name: a drop-in backend resolved as
-    ``rasterio`` defines ``RasterioIOError`` in a module of its own, which
-    user code imports as ``rasterio.errors``. Then the other name is the one
-    the user wrote, and the one that resolves on every backend.
+    That is ``cls.__module__``, unless a drop-in backend stands in for
+    another package: with ``rasterio`` resolved to such a backend,
+    `sys.modules` holds the backend's own module under ``rasterio.errors``
+    too, and ``sys.modules["rasterio"]`` is a module of another name. Then
+    the stand-in's name is the one the user wrote, and the one that
+    resolves on every backend.
+
+    An alias inside a genuine package (``requests.packages.urllib3`` for
+    ``urllib3``) is not a stand-in, so the canonical name is kept.
     """
     module = sys.modules.get(cls.__module__)
     if module is None:
@@ -168,9 +172,16 @@ def _import_name(cls: type) -> str:
     aliases = sorted(
         name
         for name, other in list(sys.modules.items())
-        if other is module and name != cls.__module__
+        if other is module and name != cls.__module__ and _is_stand_in(name)
     )
     return aliases[0] if aliases else cls.__module__
+
+
+def _is_stand_in(name: str) -> bool:
+    """Whether the top-level package of ``name`` is another package's module."""
+    top = name.split(".", 1)[0]
+    package = sys.modules.get(top)
+    return package is not None and getattr(package, "__name__", top) != top
 
 
 def qualified_name(cls: type) -> str:
