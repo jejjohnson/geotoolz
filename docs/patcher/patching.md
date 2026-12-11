@@ -162,6 +162,10 @@ Every dense aggregation follows the same per-cell rules.
 
 - `retry_on` takes classes or strings. A string matches any class in the
   exception's MRO, by bare name (`"OSError"`) or `module.qualname`.
+  A dotted name is also imported where the patcher runs, so
+  `"rasterio.errors.RasterioIOError"` is whatever class `rasterio.errors`
+  holds there, on rasterio or on a drop-in backend; a dotted name that
+  cannot be imported is kept with a warning.
 - `capture_traceback=False` keeps `patcher.errors` small when failures are
   expected.
 - Each `split`, `asplit`, `reduce` or `two_pass` call starts a fresh

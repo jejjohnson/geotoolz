@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import json
 import math
-from types import SimpleNamespace
+import sys
+import warnings
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -463,6 +465,77 @@ class TestRetryOn:
     def test_rejects_non_exception_entries(self) -> None:
         with pytest.raises(TypeError, match="retry_on"):
             _spatial_patcher(retry_on=(42,))
+
+
+def _backend_errors(monkeypatch: pytest.MonkeyPatch) -> type[OSError]:
+    """A backend's errors module, defined as ``gt_backend.errors``.
+
+    As with a drop-in backend resolved as ``rasterio``: the class's
+    ``__module__`` is the backend's own module, not the name user code
+    imports it by.
+    """
+    errors = ModuleType("gt_backend.errors")
+    io_error = type("BackendIOError", (OSError,), {"__module__": errors.__name__})
+    errors.BackendIOError = io_error  # ty: ignore[unresolved-attribute]
+    package = ModuleType("gt_backend")
+    package.errors = errors  # ty: ignore[unresolved-attribute]
+    monkeypatch.setitem(sys.modules, "gt_backend", package)
+    monkeypatch.setitem(sys.modules, "gt_backend.errors", errors)
+    return io_error
+
+
+class TestRetryOnAcrossBackends:
+    """A saved ``retry_on`` name means the same class on any backend."""
+
+    def test_saved_name_resolves_to_the_loading_backend(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Saved on one backend as "gt_rio.errors.BackendIOError"; loaded where
+        # gt_rio.errors re-exports another backend's class, whose own module
+        # name differs, so the name alone would not match it.
+        io_error = _backend_errors(monkeypatch)
+        shim = ModuleType("gt_rio.errors")
+        shim.BackendIOError = io_error  # ty: ignore[unresolved-attribute]
+        monkeypatch.setitem(sys.modules, "gt_rio", ModuleType("gt_rio"))
+        monkeypatch.setitem(sys.modules, "gt_rio.errors", shim)
+
+        config = {"retry_on": ["gt_rio.errors.BackendIOError"]}
+        patcher = _spatial_patcher(on_error="retry", max_retries=1, **config)
+        rebuilt = from_config(json.loads(json.dumps(axis_envelope(patcher))))
+        assert _matches_retry_on(io_error("transient"), rebuilt.retry_on)
+        # A subclass still matches, and an unrelated error still does not.
+        subclass = type("Sub", (io_error,), {})
+        assert _matches_retry_on(subclass("transient"), rebuilt.retry_on)
+        assert not _matches_retry_on(OSError("other"), rebuilt.retry_on)
+
+    def test_class_of_an_aliased_module_is_saved_by_its_alias(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The backend's module is also imported as gt_rio.errors (the swap
+        # puts the same module object under the rasterio name).
+        io_error = _backend_errors(monkeypatch)
+        monkeypatch.setitem(sys.modules, "gt_rio", ModuleType("gt_rio"))
+        monkeypatch.setitem(
+            sys.modules, "gt_rio.errors", sys.modules["gt_backend.errors"]
+        )
+
+        patcher = _spatial_patcher(on_error="retry", retry_on=(io_error,))
+        assert patcher.get_config()["retry_on"] == ["gt_rio.errors.BackendIOError"]
+
+    def test_bare_and_builtin_names_keep_working(self) -> None:
+        exc = RasterioIOError("transient")
+        assert _matches_retry_on(exc, ("RasterioIOError",))
+        assert _matches_retry_on(exc, ("OSError",))
+        assert not _matches_retry_on(ValueError("bug"), ("OSError",))
+
+    def test_unimportable_name_warns_once(self) -> None:
+        with pytest.warns(UserWarning, match="'gt_absent.errors.IOError'") as caught:
+            _spatial_patcher(retry_on=("gt_absent.errors.IOError", "OSError"))
+        assert len(caught) == 1
+        # Bare names and resolvable dotted names never warn.
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            _spatial_patcher(retry_on=("X", "rasterio.errors.RasterioIOError"))
 
 
 class TestSummaryConfigs:

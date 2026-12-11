@@ -30,6 +30,7 @@ from __future__ import annotations
 import dataclasses
 import functools
 import importlib
+import sys
 from collections.abc import Mapping
 from typing import Any
 
@@ -152,8 +153,31 @@ def axis_envelope(obj: Any) -> dict[str, Any]:
     return {"class": config_name(type(obj)), "config": obj.get_config()}
 
 
+def _import_name(cls: type) -> str:
+    """The module name under which ``cls``'s module is imported.
+
+    That is ``cls.__module__``, unless the module object is also registered
+    in `sys.modules` under another name: a drop-in backend resolved as
+    ``rasterio`` defines ``RasterioIOError`` in a module of its own, which
+    user code imports as ``rasterio.errors``. Then the other name is the one
+    the user wrote, and the one that resolves on every backend.
+    """
+    module = sys.modules.get(cls.__module__)
+    if module is None:
+        return cls.__module__
+    aliases = sorted(
+        name
+        for name, other in list(sys.modules.items())
+        if other is module and name != cls.__module__
+    )
+    return aliases[0] if aliases else cls.__module__
+
+
 def qualified_name(cls: type) -> str:
     """``module.qualname`` of ``cls``; the bare name for a builtin.
+
+    The module is the name it is imported under (`_import_name`), so a
+    class of an aliased backend module is named by its alias.
 
     Args:
         cls: Any class (in practice an exception class from ``retry_on``).
@@ -164,7 +188,34 @@ def qualified_name(cls: type) -> str:
     """
     if cls.__module__ == "builtins":
         return cls.__qualname__
-    return f"{cls.__module__}.{cls.__qualname__}"
+    return f"{_import_name(cls)}.{cls.__qualname__}"
+
+
+@functools.cache
+def resolve_qualified_name(name: str) -> type | None:
+    """The class a dotted ``module.qualname`` names in this process, if any.
+
+    The inverse of `qualified_name`: the longest importable prefix of
+    ``name`` is the module, the rest is looked up on it. A bare name (no
+    dot) is not resolved. Cached, so each name is imported once per process.
+
+    Args:
+        name: E.g. ``"rasterio.errors.RasterioIOError"``.
+
+    Returns:
+        The class, or ``None`` when ``name`` has no dot, no prefix of it can
+        be imported, or the attribute it names is missing or not a class.
+    """
+    parts = name.split(".")
+    for split in range(len(parts) - 1, 0, -1):
+        try:
+            obj: Any = importlib.import_module(".".join(parts[:split]))
+        except ImportError:
+            continue
+        for attr in parts[split:]:
+            obj = getattr(obj, attr, None)
+        return obj if isinstance(obj, type) else None
+    return None
 
 
 def _nested(value: Any) -> Any:

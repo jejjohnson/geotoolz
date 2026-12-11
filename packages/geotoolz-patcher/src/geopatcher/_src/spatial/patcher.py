@@ -320,7 +320,9 @@ class SpatialPatcher(_SpatialPatcherBase):
             A name matches any class in the exception's MRO, by bare name
             (``"OSError"``) or ``module.qualname``
             (``"rasterio.errors.RasterioIOError"``), so it keeps the
-            subclass semantics of the class it names.
+            subclass semantics of the class it names. A dotted name is
+            also imported, so it names the class of whichever backend
+            provides that module here.
         capture_traceback: If ``True`` (default), each `PatchErrorRecord`
             includes a formatted traceback. Set to ``False`` to skip
             formatting — useful for high-volume ``"skip"`` workloads
