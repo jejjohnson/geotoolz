@@ -38,7 +38,7 @@ from __future__ import annotations
 from geocloud import cache, cog, credentials, files, fs, hdf, icechunk, store
 
 
-__version__ = "0.7.1"  # x-release-please-version
+__version__ = "0.7.2"  # x-release-please-version
 
 __all__ = [
     "__version__",
