@@ -20,7 +20,7 @@ from geoops._src.geo import is_geotensor, reject_georeader
 from geoops._src.optional import optional_module, optional_name
 
 
-__all__ = ["from_engine", "is_off_grid", "reproject_onto", "to_engine"]
+__all__ = ["from_engine", "is_off_grid", "reproject_onto", "to_engine", "warp_onto"]
 
 
 def to_engine(x: Any, op_name: str = "geotoolz") -> Any:
@@ -105,6 +105,8 @@ def reproject_onto(
     engine_gt = to_engine(gt, feature)
     height, width = int(shape[0]), int(shape[1])
     if _off_grid(engine_gt, dst_crs, dst_transform, feature):
+        src_nodata = engine_gt.fill_value_default
+        # georeader's own default: a falsy dst_nodata falls back to the source fill.
         return from_engine(
             _warp(
                 engine_gt,
@@ -112,7 +114,8 @@ def reproject_onto(
                 dst_transform,
                 (height, width),
                 resampling,
-                dst_nodata,
+                src_nodata=src_nodata,
+                dst_nodata=dst_nodata or src_nodata,
             )
         )
     return from_engine(
@@ -161,12 +164,56 @@ def _off_grid(
     )
 
 
+def warp_onto(
+    gt: GeoArray,
+    *,
+    dst_transform: Affine,
+    shape: tuple[int, int],
+    resampling: Any,
+    nodata: Any,
+    feature: str = "geotoolz",
+) -> GeoArray:
+    """GDAL's warp of ``gt`` onto another pixel grid in its own CRS.
+
+    Every source pixel equal to ``nodata`` (NaN matching NaN) is left out
+    of the kernel, and ``nodata`` is written where no valid source pixel
+    contributes. With ``nodata=None`` every source pixel is valid. Integer
+    and boolean bands keep their dtype (a boolean band is warped as
+    ``float32`` and thresholded at ½, as georeader does).
+
+    Args:
+        gt: The source carrier.
+        dst_transform: Destination affine transform, in ``gt``'s CRS.
+        shape: Destination spatial shape ``(H, W)``.
+        resampling: A ``rasterio.enums.Resampling`` member.
+        nodata: The source's and the destination's nodata, or ``None``.
+        feature: What needs it, for the install hint.
+
+    Returns:
+        The warped carrier on the destination grid, its fill ``nodata``.
+    """
+    engine_gt = to_engine(gt, feature)
+    return from_engine(
+        _warp(
+            engine_gt,
+            engine_gt.crs,
+            dst_transform,
+            (int(shape[0]), int(shape[1])),
+            resampling,
+            src_nodata=nodata,
+            dst_nodata=nodata,
+        )
+    )
+
+
 def _warp(
     engine_gt: Any,
     dst_crs: Any,
     dst_transform: Affine,
     shape: tuple[int, int],
     resampling: Any,
+    *,
+    src_nodata: Any,
     dst_nodata: Any,
 ) -> Any:
     """georeader's warp path of ``read_reproject`` for an in-memory ``GeoTensor``."""
@@ -178,12 +225,12 @@ def _warp(
     )
     values = np.asarray(engine_gt.values)
     is_bool = values.dtype == bool
-    src_nodata = engine_gt.fill_value_default
-    # georeader's own default: a falsy dst_nodata falls back to the source fill.
-    nodata = dst_nodata or src_nodata
-    if is_bool:
+    nodata = dst_nodata
+    if is_bool and nodata is not None:
         nodata = bool(nodata)
-    out = np.full((*values.shape[:-2], *shape), nodata, dtype=values.dtype)
+    out = np.full(
+        (*values.shape[:-2], *shape), 0 if nodata is None else nodata, values.dtype
+    )
     source = values.astype(np.float32) if is_bool else values
     crs = engine_gt.crs if dst_crs is None else dst_crs
     for index in np.ndindex(values.shape[:-2]):
@@ -196,7 +243,7 @@ def _warp(
             dst_transform=dst_transform,
             dst_crs=crs,
             src_nodata=src_nodata,
-            dst_nodata=float(nodata) if is_bool else nodata,
+            dst_nodata=float(nodata) if is_bool and nodata is not None else nodata,
             resampling=resampling,
         )
         if is_bool:

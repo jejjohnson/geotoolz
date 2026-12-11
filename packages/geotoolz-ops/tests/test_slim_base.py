@@ -114,9 +114,9 @@ CASES = [
     ("morph", HEAVY["morph"], "gz.segment.SLIC()(scene)"),
     ("sensors", HEAVY["sensors"], "gz.geom.Reproject(dst_crs='EPSG:4326')(scene)"),
     # #577 review: engine-backed resampling names the engine's extra, and
-    # skimage behind georeader's resize names `morph`.
+    # the GDAL warp behind it names `raster`.
     ("sensors", HEAVY["sensors"], "gz.geom.Resize(shape=(8, 8))(scene)"),
-    ("morph", HEAVY["morph"], "gz.geom.Resize(shape=(8, 8))(scene)"),
+    ("raster", HEAVY["raster"], "gz.geom.Resize(shape=(8, 8))(scene)"),
     # #577 review: the function-level imports of viz and coregister.
     ("raster", HEAVY["raster"], "gz.viz.AnnotatePoints(points=[[0.0, 0.0]])(scene)"),
     ("sensors", HEAVY["sensors"], "gz.viz.AnnotatePolygons(geometries=None)(scene)"),
