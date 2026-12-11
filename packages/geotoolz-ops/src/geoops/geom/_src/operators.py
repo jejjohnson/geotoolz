@@ -277,16 +277,21 @@ def _mosaic_frame(gts: Sequence[GeoArray]) -> tuple[Affine, rasterio.windows.Win
 
 
 def _nan_masked(gt: GeoArray) -> GeoArray:
-    """``float32`` copy of ``gt`` with its fill sentinel replaced by NaN.
+    """Floating copy of ``gt`` with its fill sentinel replaced by NaN.
 
     NaN then serves as both source and destination nodata when warping
     onto the mosaic frame, which also covers inputs whose
-    ``fill_value`` is ``None``.
+    ``fill_value`` is ``None``. The copy is ``float32`` for bands that it
+    holds exactly (8- and 16-bit integers, ``float16`` / ``float32``) and
+    ``float64`` otherwise, so a ``uint32``, ``int32`` or ``float64`` value
+    survives the round trip.
     """
-    arr = np.asarray(gt, dtype=np.float32)
+    values = np.asarray(gt)
+    dtype = np.result_type(values.dtype, np.float32)
+    arr = values.astype(dtype)
     fill = gt.fill_value
     if fill is not None and not np.isnan(fill):
-        arr = np.where(arr == fill, np.float32(np.nan), arr)
+        arr = np.where(values == fill, dtype.type(np.nan), arr)
     return gt.with_data(arr, fill_value=np.nan)
 
 
