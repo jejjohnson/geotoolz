@@ -2095,3 +2095,20 @@ def test_mosaic_first_rounds_integer_tiles_as_gdal(method: str) -> None:
     second = _gdal_onto(tile, shifted, frame, shape, method, 0)
     assert out.dtype == np.uint16
     np.testing.assert_array_equal(np.asarray(out), np.where(first > 0, first, second))
+
+
+@pytest.mark.parametrize("make", [_resampled, _resized])
+def test_resample_of_a_carrier_without_crs(make: Any) -> None:
+    ramp = np.arange(256, dtype=np.float32).reshape(16, 16)
+    with_crs = make(ramp, "average", np.nan)
+    scene = GeoArray(ramp, _SRC_10M, None, fill_value=np.nan, dims=("y", "x"))
+    h, w = ramp.shape
+    op = (
+        gz.geom.Resample(resolution=(20.0, 20.0), resampling="average")
+        if make is _resampled
+        else gz.geom.Resize(shape=(h // 2, w // 2), resampling="average")
+    )
+    out = op(scene)
+    assert out.crs is None
+    assert affine_of(out) == affine_of(with_crs)
+    np.testing.assert_array_equal(np.asarray(out), np.asarray(with_crs))

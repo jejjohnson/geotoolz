@@ -63,6 +63,11 @@ def from_engine(result: Any) -> Any:
 #: Pixel offsets closer than this to a whole number are grid-aligned.
 _WHOLE_PIXEL = 1e-6
 
+#: GDAL's warp needs a CRS even when source and destination share an unknown
+#: one. Any CRS does then: the same CRS on both sides maps the two pixel grids
+#: through their transforms alone. The result keeps ``None``.
+_STAND_IN_CRS = "EPSG:3857"
+
 
 def reproject_onto(
     gt: GeoArray,
@@ -240,15 +245,20 @@ def _warp(
     )
     source = values.astype(np.float32) if promote else values
     crs = engine_gt.crs if dst_crs is None else dst_crs
+    src_crs = engine_gt.crs
+    if src_crs is None and crs is None:
+        src_crs = warp_crs = _STAND_IN_CRS
+    else:
+        warp_crs = crs
     for index in np.ndindex(values.shape[:-2]):
         target = out[index].astype(np.float32) if promote else out[index]
         reproject(
             source[index],
             target,
             src_transform=engine_gt.transform,
-            src_crs=engine_gt.crs,
+            src_crs=src_crs,
             dst_transform=dst_transform,
-            dst_crs=crs,
+            dst_crs=warp_crs,
             src_nodata=src_nodata,
             dst_nodata=float(nodata) if promote and nodata is not None else nodata,
             resampling=resampling,
