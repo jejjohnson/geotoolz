@@ -24,7 +24,7 @@ from geopatcher.integrations.train import (
     XarrayWindowDataset,
     _split_origins,
 )
-from geopatcher.temporal.stencils import TimeStencil
+from geopatcher.temporal.stencils import Stencil, TimeStencil
 
 
 # --- Helpers --------------------------------------------------------------
@@ -583,3 +583,196 @@ def test_caller_origins_are_snapshotted():
     assert d.content_hash() == before[0]
     np.testing.assert_array_equal(d.sample_origins, before[1])
     assert not d.sample_origins.flags.writeable
+
+
+# --- Patch catalogue: variables of different shapes, point stencils -------
+
+_N_PATCH, _N_BAND, _SIZE = 50, 3, 16
+
+
+def _catalogue(*, split_vars: bool = True):
+    """Pre-cut patches on a ``patch`` dimension, as an Icechunk store holds them."""
+    rng = np.random.default_rng(0)
+    n, c, p = _N_PATCH, _N_BAND, _SIZE
+    coords = {"patch": np.arange(n)}
+    target = xr.Dataset(
+        {"mask": (("patch", "row", "col"), rng.random((n, p, p)) > 0.9)}, coords=coords
+    )
+    if split_vars:
+        inputs = xr.Dataset(
+            {
+                "radiance": (
+                    ("patch", "band", "row", "col"),
+                    rng.normal(size=(n, c, p, p)),
+                ),
+                "delta_x": (("patch", "row", "col"), rng.normal(size=(n, p, p))),
+            },
+            coords=coords,
+        )
+    else:
+        inputs = xr.Dataset(
+            {"x": (("patch", "band", "row", "col"), rng.normal(size=(n, c + 1, p, p)))},
+            coords=coords,
+        )
+    point = Stencil(start=0, stop=0, step=0, closed="both")
+    return {"input": inputs, "target": target}, {"input": point, "target": point}
+
+
+def _patches(*, split_vars: bool = True, **kw):
+    source, stencils = _catalogue(split_vars=split_vars)
+    return XarrayWindowDataset(
+        source, stencils, sample_dim="patch", store_version="snap-abc", **kw
+    )
+
+
+def test_defaults_keep_todays_output_and_hash():
+    # Values computed on origin/main (189d239e) before collate and squeeze_point.
+    d = _patches(split_vars=False)
+    x, y = d[3]
+    assert d.content_hash() == (
+        "66871cde561829646d9badca7a91fd76472d8d80548fe0ced62710906c2d741e"
+    )
+    assert x.shape == (1, 1, _N_BAND + 1, _SIZE, _SIZE)
+    assert y.shape == (1, 1, _SIZE, _SIZE)
+    assert float(x.sum()) == pytest.approx(13.270025576164757)
+    assert float(y.sum()) == 17.0
+    assert len(d) == 40
+
+
+def test_stack_still_fails_on_variables_of_different_shapes():
+    with pytest.raises(ValueError, match="same shape"):
+        _patches()[0]
+
+
+def test_dict_collation_keeps_each_variables_own_shape():
+    x, y = _patches(collate="dict", squeeze_point=True)[0]
+    assert set(x) == {"radiance", "delta_x"}
+    assert x["radiance"].shape == (_N_BAND, _SIZE, _SIZE)
+    assert x["delta_x"].shape == (_SIZE, _SIZE)
+    assert y["mask"].shape == (_SIZE, _SIZE)
+
+
+def test_dict_collation_without_squeeze_keeps_the_window_axis():
+    x, _ = _patches(collate="dict")[0]
+    assert x["radiance"].shape == (1, _N_BAND, _SIZE, _SIZE)
+    assert x["delta_x"].shape == (1, _SIZE, _SIZE)
+
+
+def test_squeeze_point_drops_the_window_and_channel_axes():
+    d = _patches(split_vars=False, squeeze_point=True)
+    x, y = d[3]
+    assert x.shape == (_N_BAND + 1, _SIZE, _SIZE)
+    assert y.shape == (_SIZE, _SIZE)
+    ref_x, _ = _patches(split_vars=False)[3]
+    np.testing.assert_array_equal(x, ref_x[0, 0])
+
+
+def test_squeeze_point_with_stack_keeps_the_channel_axis_of_many_variables():
+    source, stencils = _catalogue()
+    source["input"] = source["input"][["delta_x"]].assign(
+        other=source["input"]["delta_x"] * 2
+    )
+    d = XarrayWindowDataset(
+        source, stencils, sample_dim="patch", store_version="v", squeeze_point=True
+    )
+    assert d[0][0].shape == (2, _SIZE, _SIZE)
+
+
+def test_squeeze_point_rejects_a_stencil_of_many_points():
+    source, stencils = _catalogue()
+    stencils["input"] = Stencil(start=0, stop=2, step=1, closed="both")
+    with pytest.raises(ValueError, match="point stencil"):
+        XarrayWindowDataset(
+            source, stencils, sample_dim="patch", store_version="v", squeeze_point=True
+        )
+
+
+def test_squeeze_point_accepts_a_strided_stencil_with_one_sample():
+    # slice(i, i + 2, 2) holds one sample although it spans two source steps.
+    source, stencils = _catalogue()
+    stencils["input"] = Stencil(start=0, stop=2, step=2, closed="left")
+    d = XarrayWindowDataset(
+        source,
+        stencils,
+        sample_dim="patch",
+        store_version="v",
+        collate="dict",
+        squeeze_point=True,
+    )
+    assert d[0][0]["radiance"].shape == (_N_BAND, _SIZE, _SIZE)
+
+
+def test_collate_must_be_stack_or_dict():
+    with pytest.raises(ValueError, match="collate"):
+        _patches(collate="list")
+
+
+def test_collate_and_squeeze_point_enter_the_hash():
+    hashes = {
+        _patches(split_vars=False).content_hash(),
+        _patches(split_vars=False, collate="dict").content_hash(),
+        _patches(split_vars=False, squeeze_point=True).content_hash(),
+        _patches(split_vars=False, collate="dict", squeeze_point=True).content_hash(),
+    }
+    assert len(hashes) == 4
+
+
+def test_patch_split_is_contiguous_by_index():
+    sizes = {s: len(_patches(split=s)) for s in ("train", "val", "test")}
+    assert sizes == {"train": 40, "val": 5, "test": 5}
+
+
+def test_block_reader_yields_dict_batches():
+    pytest.importorskip("grain")
+    d = _patches(
+        collate="dict",
+        squeeze_point=True,
+        buffer_size_in_bytes=5e5,
+        buffer_diversity=4,
+    )
+    x, y = next(iter(d.block_batches(4)))
+    assert x["radiance"].shape == (4, _N_BAND, _SIZE, _SIZE)
+    assert x["delta_x"].shape == (4, _SIZE, _SIZE)
+    assert y["mask"].shape == (4, _SIZE, _SIZE)
+
+
+def test_training_loop_batches_a_dict_dataset():
+    pytest.importorskip("grain")
+    jax = pytest.importorskip("jax")
+    eqx = pytest.importorskip("equinox")
+    from pipekit_train import TrainingLoop
+    from pipekit_train.backends.equinox import EquinoxModelOp
+
+    jnp = jax.numpy
+    seen: dict[str, tuple[int, ...]] = {}
+
+    class Net(eqx.Module):
+        w: jax.Array
+
+        def __call__(self, x):
+            # Under vmap: one example, still a dict of its own shapes.
+            seen["radiance"] = x["radiance"].shape
+            seen["delta_x"] = x["delta_x"].shape
+            return self.w * x["radiance"].mean() + x["delta_x"].mean()
+
+    def loss(pred, target):
+        # Not under vmap: the whole batch.
+        seen["pred"] = pred.shape
+        seen["target"] = target["mask"].shape
+        return jnp.mean((pred - target["mask"].mean(axis=(1, 2))) ** 2)
+
+    d = _patches(collate="dict", squeeze_point=True)
+    loop = TrainingLoop(
+        model_op=EquinoxModelOp(Net(jnp.ones(()))),
+        dataset=d,
+        loss=loss,
+        optimizer_config={"name": "adam", "lr": 1e-2},
+        max_steps=2,
+        batch_size=4,
+        backend="equinox",
+    )
+    loop(None)
+    assert seen["radiance"] == (_N_BAND, _SIZE, _SIZE)
+    assert seen["delta_x"] == (_SIZE, _SIZE)
+    assert seen["pred"] == (4,)
+    assert seen["target"] == (4, _SIZE, _SIZE)

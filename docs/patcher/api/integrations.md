@@ -68,3 +68,41 @@ dataset = XarrayWindowDataset(
     store_version=snapshot_id,                                    # the hash names the snapshot
 )
 ```
+
+### Read a patch catalogue
+
+A catalogue of pre-cut patches has one example per index along a `patch` dimension, and its input variables can differ in shape, such as a radiance cube `(C, P, P)` and a 2-D enhancement map `(P, P)`. Give every leaf a point stencil, then set `collate="dict"` so each leaf comes back as `{name: array}` with each variable's own shape, and `squeeze_point=True` so the length-one window axis of the point stencil is dropped. The splits stay contiguous by index, so a store sorted by region gives train, validation and test different regions. Both options enter the `content_hash`, and leaving them at their defaults (`collate="stack"`, `squeeze_point=False`) keeps today's outputs and hashes. `squeeze_point=True` raises `ValueError` for a stencil that spans more than one point. With `collate="stack"`, a leaf of one variable reads as `(C, P, P)` once `squeeze_point=True`.
+
+```python
+import numpy as np
+import xarray as xr
+
+from geopatcher.integrations.train import XarrayWindowDataset
+from geopatcher.temporal.stencils import Stencil
+
+N, C, P = 50, 3, 16                                  # patches, bands, pixels per side
+rng = np.random.default_rng(0)
+coords = {"patch": np.arange(N)}
+inputs = xr.Dataset(
+    {
+        "radiance": (("patch", "band", "row", "col"), rng.normal(size=(N, C, P, P))),
+        "delta_x": (("patch", "row", "col"), rng.normal(size=(N, P, P))),
+    },
+    coords=coords,
+)
+target = xr.Dataset({"mask": (("patch", "row", "col"), rng.random((N, P, P)) > 0.9)}, coords=coords)
+
+point = Stencil(start=0, stop=0, step=0, closed="both")  # one patch per example
+dataset = XarrayWindowDataset(
+    {"input": inputs, "target": target},
+    {"input": point, "target": point},
+    sample_dim="patch",
+    store_version="snap-abc",                         # the Icechunk snapshot id in practice
+    collate="dict",
+    squeeze_point=True,
+)
+x, y = dataset[0]
+# x["radiance"]: (3, 16, 16), x["delta_x"]: (16, 16), y["mask"]: (16, 16)
+```
+
+`TrainingLoop` batches such a dataset into a dict of `(B, ...)` arrays, so a model that takes `x["radiance"]` and `x["delta_x"]` needs no knowledge of the storage layout.

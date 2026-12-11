@@ -71,26 +71,53 @@ PyTree = Any
 # ---------------------------------------------------------------------
 
 
-def collate(dataset: xarray.Dataset, var_order: list[Hashable]) -> np.ndarray:
-    """Stack a loaded sample's data variables into one ndarray.
+def collate(
+    dataset: xarray.Dataset,
+    var_order: list[Hashable],
+    *,
+    mode: str = "stack",
+    squeeze_point: bool = False,
+) -> np.ndarray | dict[Hashable, np.ndarray]:
+    """Collate a loaded sample's data variables.
 
     The pipekit Equinox adapter (`adapters/equinox.py`) is not xarray-aware:
     Grain ``.batch()`` ``np.stack``s elements, ``_BatchSource.next_batch``
     calls ``jnp.asarray``, and the synthesised loss does
-    ``jax.vmap(model)(x)``. All three require a plain ndarray. This stacks the
-    data variables along a **leading channel axis** in the fixed ``var_order``
-    captured at dataset construction, so channel ``k`` always means the same
-    variable across samples (and feeds ``content_hash``).
+    ``jax.vmap(model)(x)``. All three need arrays or a pytree of arrays.
+    ``mode="stack"`` stacks the data variables along a **leading channel
+    axis** in the fixed ``var_order`` captured at dataset construction, so
+    channel ``k`` always means the same variable across samples (and feeds
+    ``content_hash``); it needs every variable to have the same shape.
+    ``mode="dict"`` returns ``{name: array}`` instead, so variables of
+    different shapes can share one leaf.
 
     Args:
         dataset: a loaded (in-memory) ``xarray.Dataset`` for one window,
             already transposed so ``sample_dim`` leads each variable.
         var_order: data-variable names in channel order.
+        mode: ``"stack"`` (default) or ``"dict"``.
+        squeeze_point: drop the length-one window axis of each variable (the
+            caller has checked the stencil is a point). In ``"stack"`` mode a
+            single variable also loses its channel axis.
 
     Returns:
-        ``ndarray`` of shape ``(len(var_order), *window_shape)``.
+        ``"stack"``: ``ndarray`` of shape ``(len(var_order), *window_shape)``.
+        ``"dict"``: a dict of ``ndarray``, one per name in ``var_order``.
+
+    Raises:
+        ValueError: If ``mode`` is not ``"stack"`` or ``"dict"``.
     """
-    return np.stack([np.asarray(dataset[name].values) for name in var_order], axis=0)
+    if mode not in ("stack", "dict"):
+        raise ValueError(f"mode must be 'stack' or 'dict'; got {mode!r}.")
+    arrays = {name: np.asarray(dataset[name].values) for name in var_order}
+    if squeeze_point:
+        arrays = {name: a.reshape(a.shape[1:]) for name, a in arrays.items()}
+    if mode == "dict":
+        return arrays
+    stacked = np.stack([arrays[name] for name in var_order], axis=0)
+    if squeeze_point and len(var_order) == 1:
+        return stacked[0]
+    return stacked
 
 
 # ---------------------------------------------------------------------

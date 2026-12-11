@@ -173,6 +173,20 @@ class XarrayWindowDataset(TrainingDataset):
         seed: RNG seed, the standard `TrainingDataset` knob.
         split: ``"train"``, ``"val"`` or ``"test"``, the standard
             `TrainingDataset` knob.
+        collate: how a leaf's variables become one example. ``"stack"``
+            (default) stacks them along a leading channel axis and needs equal
+            shapes; ``"dict"`` returns ``{name: array}`` per leaf, so variables
+            of different shapes (a radiance cube and a 2-D map) can share a
+            leaf, and batches as a dict of ``(B, ...)`` arrays.
+        squeeze_point: drop the length-one window axis that a point stencil
+            leaves on every variable (and, with ``collate="stack"``, the
+            channel axis of a single-variable leaf), so a catalogue of
+            pre-cut patches reads as ``(C, P, P)`` rather than
+            ``(1, 1, C, P, P)``.
+
+    Raises:
+        ValueError: If ``collate`` is not ``"stack"`` or ``"dict"``, or
+            ``squeeze_point`` is set and a stencil spans more than one point.
     """
 
     forbid_in_yaml: ClassVar[bool] = True  # source carries an open store
@@ -191,8 +205,12 @@ class XarrayWindowDataset(TrainingDataset):
         split_guard: int | None = None,
         seed: int = 0,
         split: Split = "train",
+        collate: str = "stack",
+        squeeze_point: bool = False,
     ) -> None:
         super().__init__(seed=seed, split=split)
+        if collate not in ("stack", "dict"):
+            raise ValueError(f"collate must be 'stack' or 'dict'; got {collate!r}.")
         if set(source) != set(stencils):
             raise ValueError(
                 "source and stencils must have matching keys; got "
@@ -218,7 +236,20 @@ class XarrayWindowDataset(TrainingDataset):
             name: _xreader._prepare_xarray_source(ds, sample_dim)
             for name, ds in source.items()
         }
+        if squeeze_point:
+            for name, ds in self.source.items():
+                lo, hi, stride = stencil_offsets(
+                    stencils[name], coord_step(ds[sample_dim].values)
+                )
+                n_points = len(range(lo, hi, stride))
+                if n_points != 1:
+                    raise ValueError(
+                        "squeeze_point needs a point stencil (one sample per "
+                        f"window); the {name!r} stencil has {n_points}."
+                    )
         self.stencils = stencils
+        self.collate = collate
+        self.squeeze_point = bool(squeeze_point)
         self.sample_dim = sample_dim
         self.store_version = store_version
         self.var_order = {name: list(ds.data_vars) for name, ds in self.source.items()}
@@ -271,9 +302,10 @@ class XarrayWindowDataset(TrainingDataset):
         )
 
     def _collate_pair(self, pair: dict[str, Any]) -> tuple[Any, Any]:
+        kw = {"mode": self.collate, "squeeze_point": self.squeeze_point}
         return (
-            _xreader.collate(pair["input"], self.var_order["input"]),
-            _xreader.collate(pair["target"], self.var_order["target"]),
+            _xreader.collate(pair["input"], self.var_order["input"], **kw),
+            _xreader.collate(pair["target"], self.var_order["target"], **kw),
         )
 
     # --- indexable contract → rides the adapter's Grain path ---------------
@@ -371,9 +403,12 @@ class XarrayWindowDataset(TrainingDataset):
     def content_hash(self) -> str:
         # NB: the block reader's buffer parameters are deliberately NOT hashed —
         # they change the iteration order, not the logical (x, y) set.
+        # collate and squeeze_point enter only when non-default, so the hash
+        # of a dataset that leaves them alone is the one it always had.
         return hash_config(
             "XarrayWindowDataset",
             {
+                **self._collate_config(),
                 "store_version": self.store_version,
                 "stencils": {k: s.get_config() for k, s in self.stencils.items()},
                 "var_order": self.var_order,
@@ -388,8 +423,17 @@ class XarrayWindowDataset(TrainingDataset):
             },
         )
 
+    def _collate_config(self) -> dict[str, Any]:
+        config: dict[str, Any] = {}
+        if self.collate != "stack":
+            config["collate"] = self.collate
+        if self.squeeze_point:
+            config["squeeze_point"] = True
+        return config
+
     def get_config(self) -> dict[str, Any]:
         return {
+            **self._collate_config(),
             "sample_dim": self.sample_dim,
             "store_version": self.store_version,
             "stencils": {k: s.get_config() for k, s in self.stencils.items()},
