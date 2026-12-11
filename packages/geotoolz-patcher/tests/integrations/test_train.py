@@ -687,6 +687,21 @@ def test_squeeze_point_rejects_a_stencil_of_many_points():
         )
 
 
+def test_squeeze_point_accepts_a_strided_stencil_with_one_sample():
+    # slice(i, i + 2, 2) holds one sample although it spans two source steps.
+    source, stencils = _catalogue()
+    stencils["input"] = Stencil(start=0, stop=2, step=2, closed="left")
+    d = XarrayWindowDataset(
+        source,
+        stencils,
+        sample_dim="patch",
+        store_version="v",
+        collate="dict",
+        squeeze_point=True,
+    )
+    assert d[0][0]["radiance"].shape == (_N_BAND, _SIZE, _SIZE)
+
+
 def test_collate_must_be_stack_or_dict():
     with pytest.raises(ValueError, match="collate"):
         _patches(collate="list")

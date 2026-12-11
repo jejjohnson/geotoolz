@@ -238,13 +238,14 @@ class XarrayWindowDataset(TrainingDataset):
         }
         if squeeze_point:
             for name, ds in self.source.items():
-                lo, hi, _ = stencil_offsets(
+                lo, hi, stride = stencil_offsets(
                     stencils[name], coord_step(ds[sample_dim].values)
                 )
-                if hi - lo != 1:
+                n_points = len(range(lo, hi, stride))
+                if n_points != 1:
                     raise ValueError(
                         "squeeze_point needs a point stencil (one sample per "
-                        f"window); the {name!r} stencil spans {hi - lo}."
+                        f"window); the {name!r} stencil has {n_points}."
                     )
         self.stencils = stencils
         self.collate = collate
