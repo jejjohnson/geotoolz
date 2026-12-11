@@ -40,7 +40,15 @@ import tempfile
 from collections.abc import Callable, Mapping
 from os import PathLike
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, NamedTuple
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    Literal,
+    NamedTuple,
+    Protocol,
+    runtime_checkable,
+)
 
 from geoarray import GeoArray, RasterSource
 from geoarray.interop.georeader import source_from_georeader
@@ -61,11 +69,34 @@ from geoops.io._src.errors import GeoToolzIOError
 
 if TYPE_CHECKING:
     # annotations only: rasterio is the [raster] extra, shapely [vector]
-    from rasterio.io import DatasetReaderBase
     from rasterio.windows import Window
     from shapely.geometry import MultiPolygon, Polygon
 
-    Source = str | PathLike[str] | DatasetReaderBase | RasterSource | GeoArray
+
+@runtime_checkable
+class RasterDataset(Protocol):
+    """An open dataset of any rasterio-compatible backend.
+
+    It is what `rasterio.open` returns, on rasterio or on a drop-in backend.
+    The source readers only reopen it by ``name``, so they check for the
+    rasterio dataset API by its members rather than by a backend's base
+    class (rasterio's ``DatasetReaderBase`` is private and other backends
+    do not have it).
+    """
+
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def transform(self) -> Any: ...
+
+    @property
+    def crs(self) -> Any: ...
+
+    def read(self, *args: Any, **kwargs: Any) -> Any: ...
+
+
+Source = str | PathLike[str] | RasterDataset | RasterSource | GeoArray
 
 Bounds = tuple[float, float, float, float]
 Resolution = float | tuple[float, float]
@@ -154,9 +185,9 @@ def _coerce_source(
 ) -> RasterSource:
     """Normalise a user-supplied source into a `geoarray.RasterSource`.
 
-    Accepts a path-like, an open :class:`rasterio.io.DatasetReaderBase`
-    (reopened by name), a `RasterSource` or a `GeoArray` (itself a
-    `RasterSource`). Paths and datasets are opened with georeader's
+    Accepts a path-like, an open rasterio dataset of any backend (a
+    `RasterDataset`, reopened by name), a `RasterSource` or a `GeoArray`
+    (itself a `RasterSource`). Paths and datasets are opened with georeader's
     ``RasterioReader`` wrapped by ``source_from_georeader``. When
     ``indexes`` is given, the source is reconfigured to read only those
     1-indexed bands; that needs a rasterio-backed source (a path, a
@@ -169,27 +200,20 @@ def _coerce_source(
         GeoToolzIOError: ``indexes`` is given for a source that cannot
             select bands.
     """
-    DatasetReaderBase = optional_name(
-        "rasterio.io",
-        "DatasetReaderBase",
-        "raster",
-        feature="geoops.io",
-    )
+    reject_georeader(src, op_name)
     RasterioReader = optional_name(
         "georeader.rasterio_reader",
         "RasterioReader",
         "sensors",
         feature="geoops.io",
     )
-    reject_georeader(src, op_name)
     if isinstance(src, str | PathLike):
         return source_from_georeader(RasterioReader(str(src), indexes=indexes))
 
-    if isinstance(src, DatasetReaderBase):
-        # An open dataset is not a raster source; reopen it by name.
-        return source_from_georeader(RasterioReader(src.name, indexes=indexes))
-
     if not isinstance(src, GeoArray | RasterSource):
+        if isinstance(src, RasterDataset):
+            # An open dataset is not a raster source; reopen it by name.
+            return source_from_georeader(RasterioReader(src.name, indexes=indexes))
         raise TypeError(
             f"{op_name} reads a path, an open rasterio dataset, a "
             f"geoarray.RasterSource or a GeoArray; got {type(src).__name__}"

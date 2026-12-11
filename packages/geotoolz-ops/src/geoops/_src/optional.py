@@ -9,6 +9,7 @@ operator fails — with an ``ImportError`` that names the extra to add.
 
 from __future__ import annotations
 
+import importlib
 import sys
 from types import ModuleType
 from typing import Any
@@ -57,9 +58,27 @@ def optional_name(module: str, name: str, extra: str, *, feature: str) -> Any:
     Example:
         >>> optional_name("json", "decoder", "base", feature="doc").__name__
         'json.decoder'
+
+    Raises:
+        ImportError: ``module`` is not installed (the message names the
+            extra), or it is installed but has neither an attribute nor a
+            submodule ``name`` (the message names ``name``, with no install
+            hint, since installing the extra again would not add it).
     """
     parent = optional_module(module, extra, feature=feature)
     try:
         return getattr(parent, name)
     except AttributeError:
-        return optional_module(f"{module}.{name}", extra, feature=feature)
+        pass
+    submodule = f"{module}.{name}"
+    try:
+        return importlib.import_module(submodule)
+    except ModuleNotFoundError as exc:
+        if exc.name != submodule:
+            # The submodule exists but needs a module that is not installed.
+            return optional_module(submodule, extra, feature=feature)
+        raise ImportError(
+            f"{feature} needs {name!r} from {module!r}, which is installed "
+            "but has no such name",
+            name=module,
+        ) from None
