@@ -1999,3 +1999,54 @@ def test_resample_takes_every_gdal_kernel(method: str) -> None:
     ramp = np.arange(256, dtype=np.float32).reshape(16, 16)
     out = np.asarray(_resampled(ramp, method, np.nan))
     np.testing.assert_array_equal(out, _gdal_20m(ramp, method, np.nan))
+
+
+@pytest.mark.parametrize("dtype", [np.uint32, np.int32, np.float64])
+def test_mosaic_first_keeps_wide_values_of_a_subpixel_tile(
+    dtype: type[np.generic],
+) -> None:
+    # 2**24 + 1 is not a float32: the stacked path must not round it.
+    big = 2**24 + 1
+    base = np.full((1, 4, 4), big, dtype)
+    tile = np.full((1, 4, 4), big + 2, dtype)
+    shifted = Affine(10, 0, 500023, 0, -10, 4000000)  # 2.3 px right
+    out = gz.geom.Mosaic(method="first", resampling="nearest")(
+        [
+            GeoArray(base, _SNAP_GRID, _SNAP_CRS, fill_value=0, dims=_SNAP_DIMS),
+            GeoArray(tile, shifted, _SNAP_CRS, fill_value=0, dims=_SNAP_DIMS),
+        ]
+    )
+    values = np.asarray(out)
+    assert out.dtype == dtype
+    # 0 is the fill of the frame column neither tile covers.
+    assert set(np.unique(values)) == {0, big, big + 2}
+    np.testing.assert_array_equal(values[..., :4], base)
+
+
+@pytest.mark.parametrize("method", ["nearest", "bilinear"])
+def test_reproject_like_warps_a_float16_subpixel_source(method: str) -> None:
+    ramp = np.arange(1, 37, dtype=np.float16).reshape(1, 6, 6)
+    moved = Affine(10, 0, 500003, 0, -10, 4000000)
+    scene = GeoArray(ramp, moved, _SNAP_CRS, fill_value=np.nan, dims=_SNAP_DIMS)
+    like = GeoArray(
+        np.zeros((1, 6, 6), np.float16),
+        _SNAP_GRID,
+        _SNAP_CRS,
+        fill_value=np.nan,
+        dims=_SNAP_DIMS,
+    )
+    out = gz.geom.ReprojectLike(like=like, resampling=method)(scene)
+    expected = _gdal_onto(
+        ramp.astype(np.float32), moved, _SNAP_GRID, (6, 6), method, np.nan
+    )
+    assert out.dtype == np.float16
+    np.testing.assert_array_equal(np.asarray(out), expected.astype(np.float16))
+
+
+@pytest.mark.parametrize("op", _RESAMPLERS)
+def test_resample_keeps_a_float16_band(op: Any) -> None:
+    ramp = np.arange(256, dtype=np.float16).reshape(16, 16)
+    out = op(ramp, "average", np.nan)
+    assert out.dtype == np.float16
+    expected = _gdal_20m(ramp.astype(np.float32), "average", np.nan)
+    np.testing.assert_array_equal(np.asarray(out), expected.astype(np.float16))

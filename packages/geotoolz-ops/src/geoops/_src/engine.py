@@ -216,7 +216,12 @@ def _warp(
     src_nodata: Any,
     dst_nodata: Any,
 ) -> Any:
-    """georeader's warp path of ``read_reproject`` for an in-memory ``GeoTensor``."""
+    """georeader's warp path of ``read_reproject`` for an in-memory ``GeoTensor``.
+
+    GDAL before 3.11 has no half-precision type, and a boolean band is
+    interpolated as weights, so both are warped as ``float32`` and brought
+    back to their dtype (a boolean thresholded at ½).
+    """
     reproject = optional_name(
         "rasterio.warp", "reproject", "raster", feature="geoops engine"
     )
@@ -225,16 +230,17 @@ def _warp(
     )
     values = np.asarray(engine_gt.values)
     is_bool = values.dtype == bool
+    promote = is_bool or values.dtype == np.float16
     nodata = dst_nodata
     if is_bool and nodata is not None:
         nodata = bool(nodata)
     out = np.full(
         (*values.shape[:-2], *shape), 0 if nodata is None else nodata, values.dtype
     )
-    source = values.astype(np.float32) if is_bool else values
+    source = values.astype(np.float32) if promote else values
     crs = engine_gt.crs if dst_crs is None else dst_crs
     for index in np.ndindex(values.shape[:-2]):
-        target = out[index].astype(np.float32) if is_bool else out[index]
+        target = out[index].astype(np.float32) if promote else out[index]
         reproject(
             source[index],
             target,
@@ -243,9 +249,11 @@ def _warp(
             dst_transform=dst_transform,
             dst_crs=crs,
             src_nodata=src_nodata,
-            dst_nodata=float(nodata) if is_bool and nodata is not None else nodata,
+            dst_nodata=float(nodata) if promote and nodata is not None else nodata,
             resampling=resampling,
         )
         if is_bool:
             out[index] = target > 0.5
+        elif promote:
+            out[index] = target
     return geotensor(out, transform=dst_transform, crs=crs, fill_value_default=nodata)
