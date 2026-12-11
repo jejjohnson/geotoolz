@@ -1973,3 +1973,23 @@ def test_reproject_like_warps_a_fill_less_subpixel_source(
     )
     assert out.dtype == dtype
     np.testing.assert_array_equal(np.asarray(out), expected)
+
+
+@pytest.mark.parametrize("method", ["bilinear", "cubic"])
+def test_mosaic_first_rounds_integer_tiles_as_gdal(method: str) -> None:
+    # Interpolated integers are rounded as GDAL writes an integer band
+    # (1.6667 becomes 2), not truncated.
+    base = np.arange(1, 37, dtype=np.uint16).reshape(1, 6, 6)
+    tile = base + 100
+    shifted = Affine(10, 0, 500040 + 3.3333, 0, -10, 3999980)
+    out = gz.geom.Mosaic(method="first", resampling=method)(
+        [
+            GeoArray(base, _SNAP_GRID, _SNAP_CRS, fill_value=0, dims=_SNAP_DIMS),
+            GeoArray(tile, shifted, _SNAP_CRS, fill_value=0, dims=_SNAP_DIMS),
+        ]
+    )
+    frame, shape = affine_of(out), out.shape[-2:]
+    first = _gdal_onto(base, _SNAP_GRID, frame, shape, method, 0)
+    second = _gdal_onto(tile, shifted, frame, shape, method, 0)
+    assert out.dtype == np.uint16
+    np.testing.assert_array_equal(np.asarray(out), np.where(first > 0, first, second))

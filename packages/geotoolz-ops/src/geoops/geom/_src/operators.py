@@ -295,6 +295,20 @@ def _nan_masked(gt: GeoArray) -> GeoArray:
     return gt.with_data(arr, fill_value=np.nan)
 
 
+def _cast_like_gdal(values: np.ndarray, dtype: np.dtype) -> np.ndarray:
+    """``values`` in ``dtype``, an integer rounded half up and clamped as GDAL does.
+
+    The stacked mosaic path warps floating copies, so its integer output is
+    converted here the way GDAL's warper writes an integer band (instead of
+    truncating with ``astype``).
+    """
+    dtype = np.dtype(dtype)
+    if np.issubdtype(dtype, np.integer):
+        info = np.iinfo(dtype)
+        values = np.clip(np.floor(values + 0.5), info.min, info.max)
+    return values.astype(dtype, copy=False)
+
+
 def _nan_first(stack: np.ndarray, axis: int = 0) -> np.ndarray:
     """First non-NaN value along ``axis`` (NaN where every entry is NaN)."""
     index = np.expand_dims(np.argmax(~np.isnan(stack), axis=axis), axis)
@@ -2198,7 +2212,7 @@ class Mosaic(Operator):
         values = np.where(np.isnan(values), fill, values)
         return wrap_like(
             first,
-            values.astype(first.dtype, copy=False),
+            _cast_like_gdal(values, first.dtype),
             transform=transform,
             fill_value=fill,
         )
