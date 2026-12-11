@@ -47,6 +47,12 @@ The Sentinel-1 GRD reader: annotation, calibration and noise as arrays, and the 
 
 ::: geoproducts.sentinel1
 
+## `geoproducts.emit`
+
+The EMIT L1B radiance reader: the swath in sensor geometry as a `geoarray.GeoSwath`, with its GLT and, from the OBS file, the sun and sensor angles ([guide](emit.md); `[emit]` extra).
+
+::: geoproducts.emit
+
 ## `geoproducts.carbonmapper`
 
 The Carbon Mapper plume catalogue and STAC client, typed records and

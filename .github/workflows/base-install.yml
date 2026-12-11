@@ -389,6 +389,12 @@ jobs:
               assert "geotoolz-products[himawari]" in str(exc), exc
           else:
               raise AssertionError("himawari.L2Reader ran without h5py")
+          try:
+              geoproducts.emit.read_l1b("granule.nc")
+          except ImportError as exc:
+              assert "geotoolz-products[emit]" in str(exc), exc
+          else:
+              raise AssertionError("emit.read_l1b ran without xarray")
           from datetime import datetime
 
           try:

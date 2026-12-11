@@ -215,6 +215,8 @@ project:
               title: "Carbon Mapper"
             - file: products/sentinel1.md
               title: "Sentinel-1 GRD"
+            - file: products/emit.md
+              title: "EMIT L1B"
         - title: "How-to"
           children:
             - file: products/product-readers.md

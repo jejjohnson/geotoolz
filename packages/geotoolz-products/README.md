@@ -43,6 +43,7 @@ pip install 'geotoolz-products[operators]'       # sensor presets (geotoolz oper
 pip install 'geotoolz-products[goes]'            # GOES-R ABI readers + goes.aws (geotoolz-cloud[hdf5])
 pip install 'geotoolz-products[himawari]'        # Himawari L2 products + himawari.aws (geotoolz-cloud[hdf5])
 pip install 'geotoolz-products[carbonmapper]'    # Carbon Mapper plume catalogue + STAC
+pip install 'geotoolz-products[emit]'            # EMIT L1B radiance swath (geotoolz-cloud[hdf5], xarray, dask)
 ```
 
 | Extra | Pulls in | Needed for |
@@ -52,6 +53,7 @@ pip install 'geotoolz-products[carbonmapper]'    # Carbon Mapper plume catalogue
 | `[goes]` | geotoolz-cloud with h5py | `geoproducts.goes.Reader` (local or `s3://`, ranged reads), the `goes.aws` bucket helpers |
 | `[himawari]` | h5py, geotoolz-cloud | `geoproducts.himawari.L2Reader`, the `himawari.aws` bucket helpers (the HSD `Reader` needs no extra) |
 | `[carbonmapper]` | requests, pydantic, shapely, geopandas, pandas | `geoproducts.carbonmapper` |
+| `[emit]` | geotoolz-cloud with h5py, xarray, dask | `geoproducts.emit.read_l1b` / `open_l1b` |
 
 ## Quickstart — a sensor reader
 
