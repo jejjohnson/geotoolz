@@ -41,7 +41,7 @@ scene: GeoArray = gz.io.ReadWindow(src=path, window=(0, 0, 64, 64))()        # (
 utm: GeoArray = gz.Reproject(dst_crs="EPSG:32630", resampling="bilinear")(scene)  # (3, 72, 56) uint16 · warped by terrio
 ```
 
-`install()` with no arguments also stands in `terrio.xarray` for rioxarray (its accessor becomes `.rio`) and `terrio.pyogrio` for pyogrio (so `geopandas.read_file` reads through terrio). Keep the real ones with `rioxarray=False` and `pyogrio=False`, as above.
+`install()` with no arguments also stands in `terrio.xarray` for rioxarray (its accessor becomes `.rio`) and `terrio.pyogrio` for pyogrio (so `geopandas.read_file` reads through terrio). Keep the real ones with `rioxarray=False` and `pyogrio=False`, as above: `terrio.xarray` has no `rioxarray.merge` or `rioxarray.rioxarray` module, which `xrops.geom` imports, and `terrio.pyogrio` cannot write GeoPackage or Shapefile files.
 
 If rasterio was imported first, `install()` raises `terrio.compat.AlreadyImportedError` rather than leave the real library and terrio both in use.
 
