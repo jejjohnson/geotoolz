@@ -45,6 +45,10 @@ hdf4 = ["geotoolz-ops[hdf4]"]
 netcdf = ["geotoolz-ops[netcdf]"]
 patch = ["geotoolz-ops[patch]"]
 operators = ["geotoolz-products[operators]"]
+# terrio runs the stack instead of GDAL: `terrio.compat.install()` resolves
+# `import rasterio` to terrio.rio for the whole process, so no single package
+# owns it (docs/run-on-terrio.md).
+terrio = ["terrio>=0.13.1"]
 
 [project.urls]
 Repository = "https://github.com/jejjohnson/geotoolz"

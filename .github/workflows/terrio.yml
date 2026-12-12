@@ -1,0 +1,78 @@
+# The fast tier on terrio instead of GDAL (docs/run-on-terrio.md).
+#
+# Each package's suite runs with `import rasterio` (and every rasterio.*
+# submodule) resolved to terrio.rio for every interpreter, workers included,
+# through terrio's .pth hook, and with TERRIO_WARP_GRID=GDAL so terrio warps
+# as GDAL does. A failure here is a backend difference: a terrio bug, or
+# geotoolz code that relies on something only rasterio has.
+#
+# Weekly and manual for now; it does not gate pull requests.
+name: terrio backend
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      terrio:
+        description: "terrio requirement to test (blank: the locked version)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: terrio (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - geotoolz-array
+          - geotoolz-cloud
+          - geotoolz-ops
+          - geotoolz-patcher
+          - geotoolz-products
+          - geotoolz-catalog
+          - xrtoolz-products
+          - xrtoolz-ops
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: uv sync --all-packages --all-groups --all-extras
+      - name: Install the requested terrio
+        if: inputs.terrio != ''
+        env:
+          TERRIO_REQUIREMENT: ${{ inputs.terrio }}
+        run: uv pip install "$TERRIO_REQUIREMENT"
+      # rasterio only: rioxarray and pyogrio stay the real libraries, as
+      # `terrio.compat.install(rioxarray=False, pyogrio=False)` in the docs.
+      - name: Resolve rasterio to terrio in every interpreter
+        run: |
+          uv run python - <<'EOF'
+          import pathlib, site
+          line = "import terrio.compat; terrio.compat.install(rioxarray=False, pyogrio=False)\n"
+          pathlib.Path(site.getsitepackages()[0], "terrio-compat.pth").write_text(line)
+          EOF
+          uv run python -c "import sys, rasterio, terrio; assert rasterio is sys.modules['terrio.rio']; print('rasterio is terrio.rio', terrio.__version__)"
+      - name: Test ${{ matrix.package }} on terrio
+        working-directory: packages/${{ matrix.package }}
+        env:
+          PACKAGE: ${{ matrix.package }}
+          TERRIO_WARP_GRID: GDAL
+          HYPOTHESIS_PROFILE: ci
+        run: |
+          case "$PACKAGE" in
+            geotoolz-products) args=(-m "not slow and not live and not integration") ;;
+            geotoolz-ops|xrtoolz-ops) args=(-m "not slow and not integration") ;;
+            *) args=() ;;
+          esac
+          uv run pytest -q --no-cov -rfE "${args[@]}"

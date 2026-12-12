@@ -279,6 +279,7 @@ pip install geotoolz-array                        # the GeoArray carrier alone (
 pip install 'geotoolz-products[goes]'             # + the GOES-R ABI reader
 pip install 'geotoolz-products[himawari]'         # + Himawari L2 cloud products (HSD needs no extra)
 pip install 'geotoolz-products[carbonmapper]'     # + the Carbon Mapper client
+pip install 'geotoolz[terrio]'                    # + terrio, to run on terrio instead of GDAL
 ```
 
 Pre-PyPI, install from a clone or via git URLs with

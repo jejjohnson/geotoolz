@@ -279,8 +279,8 @@ name = "array-record"
 version = "0.8.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "absl-py", marker = "sys_platform != 'win32'" },
-    { name = "etils", extra = ["epath"], marker = "sys_platform != 'win32'" },
+    { name = "absl-py" },
+    { name = "etils", extra = ["epath"] },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/9f/cf/82d6e2ab9b5fc0e73d8cb9c7db6d5359fcc72bfdac7862002dcc19ed5698/array_record-0.8.4-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:ffc9749979f84bc021af339dbf5fbc6d15f07e8af4db12b3164dd20edf974ec2", size = 3213779, upload-time = "2026-10-08T15:30:46.941Z" },
@@ -1615,6 +1615,9 @@ operators = [
 patch = [
     { name = "geotoolz-ops", extra = ["patch"] },
 ]
+terrio = [
+    { name = "terrio" },
+]
 vector-cube = [
     { name = "geotoolz-ops", extra = ["vector-cube"] },
 ]
@@ -1648,8 +1651,9 @@ requires-dist = [
     { name = "geotoolz-patcher", editable = "packages/geotoolz-patcher" },
     { name = "geotoolz-products", editable = "packages/geotoolz-products" },
     { name = "geotoolz-products", extras = ["operators"], marker = "extra == 'operators'", editable = "packages/geotoolz-products" },
+    { name = "terrio", marker = "extra == 'terrio'", specifier = ">=0.13.1" },
 ]
-provides-extras = ["viz", "learn", "hydra", "vector-cube", "zarr", "hdf5", "hdf4", "netcdf", "patch", "operators"]
+provides-extras = ["viz", "learn", "hydra", "vector-cube", "zarr", "hdf5", "hdf4", "netcdf", "patch", "operators", "terrio"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=9.0.3" }]
@@ -4631,7 +4635,7 @@ name = "pexpect"
 version = "4.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "ptyprocess", marker = "sys_platform != 'emscripten' and sys_platform != 'win32'" },
+    { name = "ptyprocess" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/42/92/cc564bf6381ff43ce1f4d06852fc19a2f11d180f23dc32d9588bee2f149d/pexpect-4.9.0.tar.gz", hash = "sha256:ee7d41123f3c9911050ea2c2dac107568dc43b2d3b0c7557a33212c398ead30f", size = 166450, upload-time = "2023-11-25T09:07:26.339Z" }
 wheels = [
@@ -6754,6 +6758,26 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/3b/f3/1e0a414a52b3d460f3d2571e4ad6967e5e5a875c731279904b587e3b5caf/tensorstore-0.1.87-cp315-cp315t-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:b78844e48d7ed521ee514c9c5367bed1cc367ac231677cfb8067b9675fa98576", size = 20242092, upload-time = "2026-11-26T00:43:19.326Z" },
     { url = "https://files.pythonhosted.org/packages/f8/fd/77a6fb7b2f6dd89bc5a51a9535d2a29f6361690e5f61adcc8707bad3b70a/tensorstore-0.1.87-cp315-cp315t-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:5635a1e8d55535543fd1f2f0dba3f06a6fa69231645af194a3909b8af468b9c8", size = 21910863, upload-time = "2026-11-26T00:43:21.583Z" },
     { url = "https://files.pythonhosted.org/packages/c6/d5/d161133e266a09b3f3e146c9729455f8309bc9f8304c565a2951a5b71074/tensorstore-0.1.87-cp315-cp315t-win_amd64.whl", hash = "sha256:da21c8af9257a526709b7b3cffd7ae2ac4ff960b19b3666982b4008f7f4e3b97", size = 14880828, upload-time = "2026-11-26T00:43:24.101Z" },
+]
+
+[[package]]
+name = "terrio"
+version = "0.13.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "affine" },
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/fb/db/f2638768495a247afad1523a5404e46b3b61523a0af270ace1d7470bf70c/terrio-0.13.1.tar.gz", hash = "sha256:5dfed0dc7e9a676ddc0da1f9ce75d98513f0c0dfd1e150627f7364d6a66d8060", size = 12890538, upload-time = "2026-12-10T05:08:34.348Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d3/cc/b722e4851f8b7548b7490879806cb61f5233572c2dd5a9840247339ca9d1/terrio-0.13.1-cp310-abi3-macosx_10_12_x86_64.whl", hash = "sha256:ff3c6f1abcf8699cb28ed66c7e728540c4ddfbb9822fd50a761d29cd77df008a", size = 38079396, upload-time = "2026-12-10T05:08:04.181Z" },
+    { url = "https://files.pythonhosted.org/packages/21/5d/95fd2e4fc98bbd307abb2cbad41a884b066e8ff677c7687000c11fa8a9d8/terrio-0.13.1-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:ec6d0b43919710faf80590ac33ddd841205dd817c203944a8fe3f3bef7e995d8", size = 35204551, upload-time = "2026-12-10T05:08:08.025Z" },
+    { url = "https://files.pythonhosted.org/packages/43/75/a0a5781ea0ec577addd60607237d177752869e0453dbfc5381c846bda7ba/terrio-0.13.1-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:a45833b748e9efb8888b9f663398f26f3fbf714e5099adc8105d4d9cd6c9e68d", size = 39136818, upload-time = "2026-12-10T05:08:11.953Z" },
+    { url = "https://files.pythonhosted.org/packages/67/30/474e4481888681fdc0ac461291630f6a5b7e8194cae76b78415e8a42c3ba/terrio-0.13.1-cp310-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:b4956cbe89c2cf2d00fd72ce428d6772d1dfa7fc22c4aabb01bae03dc69f2df5", size = 35663766, upload-time = "2026-12-10T05:08:15.673Z" },
+    { url = "https://files.pythonhosted.org/packages/4e/97/9391423ce88502ea249defbd43287b21b5061c41b0a4d5ece2de3f30666e/terrio-0.13.1-cp310-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:c3a27191d40bf3163139b649f60bade4a7645b16ac5392f633002e363a06db74", size = 35846154, upload-time = "2026-12-10T05:08:19.263Z" },
+    { url = "https://files.pythonhosted.org/packages/5d/3f/25f78d1db9c6cdde052ebbdc0b05dd3ee815277b7fdb23785ac4b07e1b39/terrio-0.13.1-cp310-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:d183388fbd817e93ab57c4220f0c358736e0732b35ee0ac0a9fd72ae9e31147e", size = 39235163, upload-time = "2026-12-10T05:08:23.024Z" },
+    { url = "https://files.pythonhosted.org/packages/13/fd/5f87dc9a9c010d23e76f48c769ca7fc9a47fbd14970fd2bcdcc4f1fa8555/terrio-0.13.1-cp310-abi3-win_amd64.whl", hash = "sha256:59e9c59b0bdcc9427b16451992d9b4015bbf270548afcbf4cb1b71ee586cac54", size = 42428769, upload-time = "2026-12-10T05:08:26.686Z" },
+    { url = "https://files.pythonhosted.org/packages/41/38/70f1787eb29435da42be6f463a4350627c922c5a126523de2857bd603dd1/terrio-0.13.1-cp310-abi3-win_arm64.whl", hash = "sha256:21b09f401b6761533e9bf1023264bda46fbbcd7cc8ec7d21f8bc36a7ca01ab14", size = 38326541, upload-time = "2026-12-10T05:08:31.231Z" },
 ]
 
 [[package]]

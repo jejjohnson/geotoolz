@@ -51,6 +51,8 @@ project:
       title: "Home"
     - file: geostack.md
       title: "How the packages interlock"
+    - file: run-on-terrio.md
+      title: "Run on terrio instead of GDAL"
     - file: capabilities.md
       title: "Capability index"
     - file: agents.md
