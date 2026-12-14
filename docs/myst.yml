@@ -171,6 +171,8 @@ project:
               title: "Exact grid alignment"
             - file: catalog/design/icechunk-collections.md
               title: "Collections that live with their data"
+            - file: catalog/design/icechunk3-collections.md
+              title: "Icechunk 3 collections"
     - title: "Cloud — geocloud"
       children:
         - file: cloud/index.md

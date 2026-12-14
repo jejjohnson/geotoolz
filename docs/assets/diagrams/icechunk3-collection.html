@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Icechunk 3 collections</title>
+<link rel="stylesheet" href="_base.css">
+<style>
+  #diagram { width: 1720px; }
+  .row { display: grid; grid-template-columns: 230px 290px 330px 290px 250px; column-gap: 56px; align-items: center; margin-top: 26px; }
+  .rowhead { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 14px; margin-bottom: 12px; }
+  .rowhead .k { font-size: 17px; font-weight: 700; }
+  .rowhead .d { font-size: 13px; color: var(--muted); }
+  .stack { display: flex; flex-direction: column; gap: 10px; }
+  .node.old { --accent: var(--cut); }
+  .node.new { --accent: var(--find); }
+  .node.done { --accent: var(--compute); }
+  .gone { opacity: 0.55; }
+  .tag { display: inline-block; font-family: var(--mono); font-size: 11px; padding: 1px 7px; border-radius: 9px; margin-left: 6px; background: #f1eef9; color: var(--find-ink); }
+  .tag.bad { background: #fbeee8; color: #9a4a2a; }
+  .sep { border-top: 1.5px dashed #c9c4d6; margin-top: 30px; }
+</style>
+</head>
+<body>
+<div id="diagram">
+  <div class="title">Icechunk collections — the index moves into the repository</div>
+  <div class="subtitle">The row stays on its group as <code class="op">geocatalog:row</code>. On Icechunk 3 the repository indexes it in the same commit, so the second commit, <code class="op">meta/</code> and the full scan go away.</div>
+
+  <div class="row">
+    <div class="rowhead"><span class="k">5 Dec design · Icechunk 2</span><span class="d">D2, D3 — two commits per transaction, one scan per query</span></div>
+
+    <div class="node old" id="a-put"><div class="name"><code>txn.put(key, carrier, row)</code></div><div class="desc">CF group + <code>geocatalog:row</code> attribute</div></div>
+
+    <div class="stack">
+      <div class="node old" id="a-c1"><div class="name">commit 1 <span class="tag">rebases</span></div><div class="desc">the groups and their rows</div></div>
+      <div class="node old gone" id="a-c2"><div class="name">commit 2 <span class="tag bad">retry</span></div><div class="desc">append the rows to shared <code>meta/</code> arrays; appends never rebase</div></div>
+      <div class="node old gone" id="a-re"><div class="name"><code>reindex()</code></div><div class="desc">repairs a crash between commit 1 and 2</div></div>
+    </div>
+
+    <div class="node old gone" id="a-scan"><div class="name">read all of <code>meta/</code></div><div class="desc">R rows into Arrow, cached per snapshot</div><div class="chips"><span class="chip"><span class="t">cost</span><span class="s">∝ R</span></span></div></div>
+
+    <div class="node old gone" id="a-duck"><div class="name">DuckDB <code>keep(r)</code></div><div class="desc">footprint ∩ B, interval ∩ T, on every row</div></div>
+
+    <div class="node done" id="a-rows"><div class="name">rows at σ</div><div class="desc"><code>icechunk://…@σ/key</code></div></div>
+  </div>
+
+  <div class="sep"></div>
+
+  <div class="row">
+    <div class="rowhead"><span class="k">This page · Icechunk 3</span><span class="d">D15 to D21 — one commit per transaction, a native prefilter and an exact refine</span></div>
+
+    <div class="node new" id="b-put"><div class="name"><code>txn.put(key, carrier, row)</code></div><div class="desc">CF group + <code>geocatalog:row</code> with cells<sub>ρ</sub>(g)</div></div>
+
+    <div class="stack">
+      <div class="node new" id="b-c1"><div class="name">one commit <span class="tag">merges</span></div><div class="desc">groups, rows and index deltas together; disjoint writers never conflict</div></div>
+      <div class="node new" id="b-batch"><div class="name"><code>merge_batch</code></div><div class="desc">N detached worker snapshots → one commit</div></div>
+    </div>
+
+    <div class="node new" id="b-q"><div class="name"><code>session.query(Q, "records")</code></div><div class="desc">⋃ Eq(cell, c) ∩ Range(start, T₀ − Δ, T₁ + ε) ∩ F</div><div class="chips"><span class="chip"><span class="t">cost</span><span class="s">∝ |C<sub>σ</sub>|</span></span></div></div>
+
+    <div class="node new" id="b-ref"><div class="name">refine <code>keep(r)</code></div><div class="desc">shapely and the closed interval, on the candidates only</div></div>
+
+    <div class="node done" id="b-rows"><div class="name">rows at σ</div><div class="desc"><code>icechunk://…@σ/key</code></div></div>
+  </div>
+</div>
+<script src="_connect.js"></script>
+<script>
+  const O = "#c0703f";
+  const F = "#7b6bb5";
+  wire("a-put", "a-c1", { color: O });
+  wire("a-c1", "a-c2", { color: O, from: "bottom", to: "top" });
+  wire("a-c1", "a-scan", { color: O, label: "<span class='t'>σ</span>" });
+  wire("a-scan", "a-duck", { color: O });
+  wire("a-duck", "a-rows", { color: O });
+  wire("b-put", "b-c1", { color: F });
+  wire("b-c1", "b-q", { color: F, label: "<span class='t'>σ</span>" });
+  wire("b-q", "b-ref", { color: F, label: "<span class='t'>C<sub>σ</sub></span>" });
+  wire("b-ref", "b-rows", { color: F, label: "<span class='t'>K<sub>σ</sub></span>" });
+  ready();
+</script>
+</body>
+</html>
