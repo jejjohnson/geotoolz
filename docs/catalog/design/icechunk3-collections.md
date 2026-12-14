@@ -197,7 +197,7 @@ At ρ = 1° a Sentinel-2 row stores 4 to 6 cells and a regional query has tens o
 At ρ = 0.25° a row stores about 30 and the Permian query has about 200 terms.
 1° is the default.
 ρ is fixed per collection and written into every cell string, so cells of two resolutions can never be confused.
-Cells shrink toward the poles, which only makes the prefilter tighter there, and the polar cap cells are handled by the existing antimeridian and pole splitting in `geocatalog._src._antimeridian`.
+Cells shrink toward the poles, which only makes the prefilter tighter there, and the polar cap cells are handled by the existing antimeridian and pole splitting in `geocatalog/_src/_antimeridian.py`.
 
 **What a commit costs.** Each index adds work to every commit that changes an indexed node, and each commit adds an index delta that later queries read until `compact_indexes` folds the deltas into the index trees.
 Few indexes keep commits cheap.
@@ -205,7 +205,10 @@ Steady writes need compaction on a schedule, and `Session.index_stats()` reports
 
 **What a query returns.** `output="records"` returns each candidate's `zarr.json`, which holds the row.
 At about 1 to 2 KB per record (a simplified footprint as GeoJSON, a few cells, the times, a few extras), 10 000 candidates are 10 to 20 MB.
-`output="count"` and `output="paths"` cost much less, and geocatalog uses them for `len()` and for loaders that only need keys.
+`output="count"` and `output="paths"` cost much less, but they count and list the candidates $C_ \sigma$, not the kept rows $K_ \sigma$.
+A footprint elsewhere in one of the query's cells, or an interval that ends before $T_ 0$ but starts within Δ of it, passes the prefilter and fails the refine.
+So geocatalog uses them only for queries whose filters the indexes answer exactly: equality and ranges on declared fields and `kind`, with no slice.
+Any query with a box or an interval fetches records and refines them, for `len()` and for loaders' paths alike (D16).
 
 **Commit cadence.** About one commit a minute fits batch ETL and nightly assimilation windows.
 It does not fit a writer that commits every scene as it arrives, such as near-real-time alerting.
@@ -242,7 +245,7 @@ What reading geotoolz at `7203b07` found:
 - **R12.** Steps 1 and 2 of the 5 Dec plan have landed: `WriteZarr` writes the CF convention (#667, closed), and `geocloud.icechunk` exists with `open_repo`, `parse_uri`, `resolve` and `open_dataset`, behind `geotoolz-cloud[icechunk]`, pinned to `icechunk>=2.4,<3`.
 - **R13.** `geoops.WriteIcechunk` commits with `rebase_with=icechunk.ConflictDetector(), rebase_tries=1` (`geoops/io/_src/operators.py`). By R8 that call raises on a spec version 3 repository.
 - **R14.** The read and write halves (#664, #665) are open with no code, and `geocatalog` has no Icechunk backend. Nothing is built on `meta/` yet, so changing the design now costs no rework.
-- **R15.** `geocatalog._src._antimeridian` already splits lon/lat boxes and footprints at ±180° and at the poles (`lonlat_box`, `lonlat_polygon`), which the cell cover reuses.
+- **R15.** `geocatalog/_src/_antimeridian.py` already splits lon/lat boxes and footprints at ±180° and at the poles (`lonlat_box`, `lonlat_polygon`), which the cell cover reuses.
 
 Claims taken from the post, and not checked:
 
@@ -263,7 +266,7 @@ Claims taken from the post, and not checked:
 | The spec version of a repository | `Repository.fetch_spec_version`, `Repository.spec_version` | `ic3` preview |
 | Opening a repository by URI, a row URI, resolving a ref | `geocloud.icechunk.open_repo`, `parse_uri`, `resolve`, `open_dataset` | today |
 | Writing a carrier as a CF group into a session's store | `geoops.WriteZarr(store=session.store, group=…)` | today |
-| Lon/lat boxes and footprints split at ±180° | `geocatalog._src._antimeridian` | today, private |
+| Lon/lat boxes and footprints split at ±180° | `geocatalog/_src/_antimeridian.py` | today, private |
 | The catalog protocol, rows and slices | `GeoCatalog`, `CatalogRow`, `GeoSlice` | today |
 | The read and write halves | `IcechunkGeoCatalog`, `CatalogTransaction` | proposed, #664 and #665 |
 
@@ -296,6 +299,7 @@ Keeping a `meta/` index beside the native one was rejected: it would bring back 
 **D16: a query is a native prefilter and an exact refine.** `IcechunkGeoCatalog.query` builds the prefilter Q of §3 and runs it once with `session.query(q, output="records")`.
 It decodes the row from each record, evaluates the exact predicate keep(r) with shapely and the closed interval, and keeps the survivors as the catalog's rows at that snapshot.
 The refine is cheap, because only the candidates reach it (§4).
+Every result geocatalog returns from a query with a box or an interval is refined, including counts and path lists, which may use the native `count` and `paths` outputs only when the indexes answer the whole predicate (§4).
 This replaces D3's DuckDB scan on Icechunk 3.
 DuckDB stays geocatalog's engine for GeoParquet, and `to_geoparquet` still exports a collection's rows for tools outside the stack.
 
@@ -303,10 +307,10 @@ DuckDB stays geocatalog's engine for GeoParquet, and `to_geoparquet` still expor
 
 | Index | `value_type` | Selector | Used for |
 |---|---|---|---|
-| `geocatalog.cell` | `string` | `/geocatalog:row/cells` | the spatial prefilter (D18) |
-| `geocatalog.start_time` | `timestamp` | `/geocatalog:row/start_time`, with `assume_tz: UTC` | the time prefilter (D19) |
-| `geocatalog.kind` | `string` | `/geocatalog:row/kind` | `scene`, `product` or `cube` |
-| `geocatalog.extras.<name>` | declared per field | `/geocatalog:row/extras/<name>` | fields a collection declares, such as `eo:cloud_cover` (`float64`), `platform` or `algo` (`string`) |
+| `geocatalog:cell` | `string` | `/geocatalog:row/cells` | the spatial prefilter (D18) |
+| `geocatalog:start_time` | `timestamp` | `/geocatalog:row/start_time`, with `assume_tz: UTC` | the time prefilter (D19) |
+| `geocatalog:kind` | `string` | `/geocatalog:row/kind` | `scene`, `product` or `cube` |
+| `geocatalog:extras:<name>` | declared per field | `/geocatalog:row/extras/<name>` | fields a collection declares, such as `eo:cloud_cover` (`float64`), `platform` or `algo` (`string`) |
 
 Every index has `where = node_type group ∧ attr /geocatalog:row exists`, so arrays and foreign groups are never indexed, and `strict = True`, so a row with a malformed time or a cloud cover that is not a number fails its commit, not a later query.
 `create_collection` writes the schema as the root attribute `geocatalog:schema` and creates the indexes in the commit that creates the repository.
@@ -317,13 +321,13 @@ Indexing the bounding box as four float ranges was rejected as unselective and f
 
 **D18: the spatial key is a lon/lat cell list, stored on the row.** Each row stores `cells`, the cells of side ρ that its footprint touches, as strings of the form `"<ρ>/<west>/<south>"`, for example `"1/-104/31"`.
 ρ is part of the collection schema, 1° by default, and is part of every cell string.
-The cover reuses `geocatalog._src._antimeridian`, so footprints that cross ±180° or a pole are covered correctly.
+The cover reuses `geocatalog/_src/_antimeridian.py`, so footprints that cross ±180° or a pole are covered correctly.
 The alternatives:
 - **H3 or S2 cells:** better shaped near the poles, but a new dependency for a gain only polar collections need. The schema's `cell_scheme` field leaves room for one later.
 - **A Hilbert key with a range:** one query box maps to many disjoint key ranges, which the planner handles worse than an `Or` of `Eq`s.
 - **Waiting for the upstream spatial index:** this would leave the backend unable to answer its one mandatory query until then.
 
-When a spatial index ships, `geocatalog.cell` is replaced by it, the refine stays, and the stored cells become an unused attribute.
+When a spatial index ships, `geocatalog:cell` is replaced by it, the refine stays, and the stored cells become an unused attribute.
 
 **D19: Δ and ρ are fixed when the collection is created.** The time prefilter of §3 needs Δ, the longest interval a row may have.
 It is declared in the schema (`max_duration`), and `put` refuses a row whose interval is longer, naming the schema field.
@@ -366,7 +370,7 @@ When Icechunk 3 is released, the extra moves to `>=3`, the `ic3` marker becomes 
 
 **D24: a dataset defined by a query carries the query in its version.** `PinnedQuery(uri, snapshot, query)` names a fixed set of nodes (§3).
 Its `fingerprint()` is the SHA-256 of the snapshot id and the query's canonical JSON, and it is what a dataset passes as `store_version`, extending D14.
-`PinnedQuery.paths()` gives the node paths, which geopatcher's datasets open as they open any group today.
+`PinnedQuery.paths()` gives the node paths of the kept rows $K_ \sigma$, after the same refine as `query` (D16), which geopatcher's datasets open as they open any group today.
 Earthmover's training data loader is in development, so geotoolz builds nothing beyond this until it is out and can be compared with geopatcher's windowed datasets.
 
 ## 8. API proposal
@@ -485,19 +489,19 @@ class CollectionSchema:
 ```python
 import pandas as pd
 
-import geocatalog
+from geocatalog import build
 
 # Shapes: none; the schema is metadata
 
 # proposed (D17)
-schema = geocatalog.icechunk.CollectionSchema(
+schema = build.CollectionSchema(
     cell_degrees=1.0,
     max_duration=pd.Timedelta(minutes=1),
     fields={"platform": "string", "eo:cloud_cover": "float64", "algo": "string"},
 )
 # proposed (D17)
 # one commit on main: the root group, geocatalog:schema, 6 index definitions
-catalog = geocatalog.icechunk.create_collection(
+catalog = build.create_collection(
     "s3://bkt/permian-products",
     schema,
 )
@@ -525,7 +529,7 @@ def cover_cells(footprint: shapely.Geometry, cell_degrees: float) -> tuple[str, 
         cells_ρ(g) = {(i, j) : g ∩ [iρ, (i+1)ρ) × [jρ, (j+1)ρ) ≠ ∅}
 
     Algorithm:
-        1. Split g at ±180° and the poles (geocatalog._src._antimeridian).
+        1. Split g at ±180° and the poles (geocatalog/_src/_antimeridian.py).
         2. For each part, take the index range of its bounds:
            i ∈ ⌊west/ρ⌋ … ⌊east/ρ⌋, j ∈ ⌊south/ρ⌋ … ⌊north/ρ⌋.
         3. Keep the candidate cells whose box intersects the part.
@@ -542,7 +546,8 @@ def cover_cells(footprint: shapely.Geometry, cell_degrees: float) -> tuple[str, 
 
 <!-- docs-check: skip -->
 ```python
-from geocatalog._src._antimeridian import lonlat_box
+# inside geocatalog/_src/backends/icechunk/
+from ..._antimeridian import lonlat_box
 
 # Shapes: N_cell cells touched
 
@@ -610,10 +615,11 @@ import icechunk
 import pandas as pd
 from icechunk.query import Eq, Range
 
-from geocatalog._src._antimeridian import lonlat_box
-from geocatalog._src.backends.icechunk.cells import cover_cells
-from geocatalog._src.backends.icechunk.schema import ROW_ATTR, CollectionSchema
-from geocatalog._src.geoslice import GeoSlice
+from geocatalog import GeoSlice
+
+from ..._antimeridian import lonlat_box
+from .cells import cover_cells
+from .schema import ROW_ATTR, CollectionSchema
 
 EPSILON = pd.Timedelta(milliseconds=1)
 
@@ -662,12 +668,12 @@ class NativeRowIndex:
         # ⋃_c Eq(cell, c)
         in_cells = functools.reduce(
             operator.or_,
-            (Eq("geocatalog.cell", cell) for cell in query_cells),
+            (Eq("geocatalog:cell", cell) for cell in query_cells),
         )
         # today (icechunk)
         # t₀ ∈ [T₀ − Δ, T₁ + ε)
         in_time = Range(
-            "geocatalog.start_time",
+            "geocatalog:start_time",
             lo=slice_.interval.left - self.schema.max_duration,
             hi=slice_.interval.right + EPSILON,
         )
@@ -847,7 +853,7 @@ training_query = catalog.at("train-2026-06").pin(
     where={"kind": "product", "algo": "mf", "eo:cloud_cover": (None, 10.0)},
 )
 # proposed (D24)
-# Q_σ → (N_K,) node paths, the same at any later time
+# K_σ = refine(Q_σ) → (N_K,) node paths, the same at any later time
 training_paths = training_query.paths()
 # today (geopatcher)
 # h_D = SHA256(config ‖ σ ‖ J(Q))
