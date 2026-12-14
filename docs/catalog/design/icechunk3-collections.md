@@ -1,6 +1,6 @@
 # Design: Icechunk 3 collections — the repository indexes itself
 
-**Status:** Proposed, 14 Dec 2026
+**Status:** Accepted, 14 Dec 2026, with the owner's decisions in §7.1
 **Author:** jejjohnson, with Claude
 **Affects:** `geocatalog` (workstreams A, B and E, re-scoped), `geocloud.icechunk`, `geoops.WriteIcechunk`; geopatcher's training datasets
 **Builds on:** [Collections that live with their data](icechunk-collections.md) (5 Dec 2026, decisions D1 to D14), and Earthmover's preview post [Icechunk data collections](https://earthmover.io/blog/icechunk-data-collections-preview/)
@@ -198,7 +198,7 @@ That is why every conjunct of Q in §3 is chosen to be selective on its own.
 **Choosing ρ.** A smaller ρ makes $C_ \sigma$ tighter but makes the lists longer: a footprint of side L touches about $(L/\rho + 1)^2$ cells, and a box of side W about $(W/\rho + 1)^2$ query terms.
 At ρ = 1° a Sentinel-2 row stores 4 to 6 cells and a regional query has tens of terms.
 At ρ = 0.25° a row stores about 30 and the Permian query has about 200 terms.
-1° is the default.
+There is no default: ρ is required (D18), chosen by whoever creates the collection, with the guidance of §8.3.
 ρ is fixed per collection and written into every cell string, so cells of two resolutions can never be confused.
 Cells shrink toward the poles, which only makes the prefilter tighter there, and the polar cap cells are handled by the existing antimeridian and pole splitting in `geocatalog/_src/_antimeridian.py`.
 
@@ -323,7 +323,8 @@ Letting each caller create indexes on demand was rejected, because indexes cost 
 Indexing the bounding box as four float ranges was rejected as unselective and four times as costly to maintain (§4).
 
 **D18: the spatial key is a lon/lat cell list, stored on the row.** Each row stores `cells`, the cells of side ρ that its footprint touches, as strings of the form `"<ρ>/<west>/<south>"`, for example `"1/-104/31"`.
-ρ is part of the collection schema, 1° by default, and is part of every cell string.
+ρ is part of the collection schema, required, with no default (§7.1), and is part of every cell string.
+It depends on the dataset (its footprint size), not on the app that queries it: the cells are stored on each row, so a query must use the collection's ρ, and an app with a smaller or larger box than ρ suits still gets the right rows, with more or fewer candidates for the refine.
 The cover reuses `geocatalog/_src/_antimeridian.py`, so footprints that cross ±180° or a pole are covered correctly.
 The alternatives:
 - **H3 or S2 cells:** better shaped near the poles, but a new dependency for a gain only polar collections need. The schema's `cell_scheme` field leaves room for one later.
@@ -376,6 +377,17 @@ Its `fingerprint()` is the SHA-256 of the snapshot id and the selection's canoni
 Hashing the derived prefilter Q instead was rejected: two boxes that touch the same cells give the same Q, and so the same fingerprint, for different training sets.
 `PinnedQuery.paths()` gives the node paths of the kept rows $K_ \sigma$, after the same refine as `query` (D16), which geopatcher's datasets open as they open any group today.
 Earthmover's training data loader is in development, so geotoolz builds nothing beyond this until it is out and can be compared with geopatcher's windowed datasets.
+
+### 7.1 Owner decisions, 14 Dec 2026
+
+| # | Question | Decision | Where it lands |
+|---|---|---|---|
+| 1 | Build the catalog on Icechunk 2 now, or wait for Icechunk 3 | Build now with the group walk (D22). The `meta/` index stays plan B, for a collection over about 10 000 rows that needs fast queries before Icechunk 3 is released | #664, #665 |
+| 2 | Mirror rows into `stac:` attributes | No: `geocatalog:row` only, with STAC property names inside `extras` (open question 3). Revisit when Earthmover publish what their STAC interface reads | #901 |
+| 3 | The cell size ρ | Required, no default, set per collection by the dataset's owner, with guidance and a diagram in the docs (§8.3). M10 fills the guidance with measured numbers | #901, #902 |
+| 4 | The product catalog (D10, D11) | Build the record and `publish` with the GeoParquet adapter now (#670, #671). Defer PostGIS, pgstac and the STAC API adapter (#672 to #674) until a reader outside Python needs them, or Earthmover's STAC interface lands and can be compared | #662 |
+
+Open questions 5 to 7 of §10 wait for the M-series (#902).
 
 ## 8. API proposal
 
@@ -460,7 +472,8 @@ class CollectionSchema:
     so ρ and Δ are fixed here, once, for the life of the collection.
 
     Args:
-        cell_degrees: ρ, the side of a spatial cell in degrees.
+        cell_degrees: ρ, the side of a spatial cell in degrees. Required: it
+            depends on the dataset's footprints (§8.3 has the guidance).
         max_duration: Δ, the longest interval a row may have.
         fields: Extra row fields to index, by name, with their value type.
         cell_scheme: How cells are cut; only "lonlat" for now.
@@ -470,7 +483,7 @@ class CollectionSchema:
             field name contains "/", which a JSON Pointer would need escaped.
     """
 
-    cell_degrees: float = 1.0
+    cell_degrees: float
     max_duration: pd.Timedelta = pd.Timedelta(hours=1)
     fields: Mapping[str, ValueType] = dataclasses.field(default_factory=dict)
     cell_scheme: Literal["lonlat"] = "lonlat"
@@ -514,6 +527,33 @@ catalog = build.create_collection(
 `create_collection` opens the repository with `geocloud.icechunk.open_repo`, and on a spec version 3 repository runs one `session.create_index(**definition)` per definition before its commit.
 
 ### 8.3 The cell cover (geocatalog, D18)
+
+**Choosing ρ.** ρ is set by whoever creates the collection, for that dataset; an app cannot change it at query time.
+
+```text
+dataset owner, at create_collection
+  └─ chooses ρ for that collection           yes
+       e.g. ρ = 0.1° for EMIT (75 km scenes)
+            ρ = 0.5° for Sentinel-2 (110 km tiles)
+            ρ = 5°   for global L3 grids
+
+app, at query time
+  └─ chooses ρ                               no
+       the cells are stored on each row, at the
+       collection's ρ; a query must use the same
+       cells to look them up
+```
+
+A rule of thumb: ρ about half the footprint's side, smaller when the collection is mostly queried with boxes much smaller than a footprint (a facility).
+For Sentinel-2 tiles (about 1° at 32° N), the geometric estimates are below; "overshoot" is candidates per kept row, and M10 (#902) replaces these with measurements.
+
+| ρ | cells per row | Permian box query terms | overshoot, Permian box | overshoot, one facility |
+|---|---|---|---|---|
+| 1° | about 4 | 16 | about 1.6 | about 4 |
+| 0.5° | about 9 | about 49 | about 1.3 | about 2.3 |
+| 0.25° | about 25 | about 200 | about 1.1 | about 1.6 |
+
+A wrong ρ never gives wrong rows, only more candidates or longer lists, and changing it later rewrites one attribute per group and rebuilds one index, metadata only.
 
 For a geometry g in EPSG:4326 and a cell side ρ, the cover is every cell $[i\rho, (i+1)\rho) \times [j\rho, (j+1)\rho)$ that g touches, after g is split at ±180° and at the poles.
 
@@ -892,7 +932,7 @@ Steps 1 to 4 need no Icechunk 3 release, and step 3 needs no Icechunk 3 at all.
 5. **measure: the M-series on `ic3`**, results written into §5 of this page. This is the go/no-go for D16, D21 and the switch:
    - **M8.** Query time for the prefilter of §3 against the walk strategy, at R = 2 000, 20 000 and 200 000 rows. Pass: the native query grows with $|C_ \sigma|$, not with R.
    - **M9.** Two transactions adding disjoint groups commit in one commit each, and `query` at the tip returns both. Two transactions writing one key raise `CatalogConflictError`.
-   - **M10.** $|C_ \sigma| / |K_ \sigma|$ for the Permian slice on a synthetic Sentinel-2 footprint set at ρ = 1° and 0.25°. Pass: under 3 at 1°.
+   - **M10.** $|C_ \sigma| / |K_ \sigma|$ and query time for a facility box (a few km) and the Permian box, on a synthetic Sentinel-2 footprint set, at ρ = 1°, 0.5° and 0.25°. Pass: the results fill the guidance table of §8.3, and the facility overshoot is under 3 at the ρ the table recommends for Sentinel-2.
    - **M11.** `merge_batch` of 64 detached snapshots of disjoint products lands as one commit. One planted duplicate key is skipped and reported, not fatal.
    - **M12.** Peak commit memory against total node count up to 10⁶ nodes, beside Icechunk 2's. This decides whether D1's split-by-period and D4's products-first still apply.
    - **M13.** An Icechunk 2 collection with rows on its groups, migrated to spec version 3, then given the declared indexes by `create_collection`'s index step, answers A1 with no row rewritten.
@@ -916,8 +956,8 @@ Changes to the existing issues, made when this page is accepted:
 
 1. **When Icechunk 3 is released, and whether the format settles first.** Nothing here depends on a date, but D23 keeps every Icechunk 3 repository disposable until it does. Recommendation: re-run the M-series at each pin bump, and review this page when the post's "keep using Icechunk 2 for production" advice is withdrawn.
 2. **Whether to drop the cell key when an upstream spatial index lands.** Recommendation: yes, once a spatial index answers $g_ r \cap B \neq \emptyset$ at least as tightly at the same cost; keep the refine either way, and keep writing `cells` for one minor release, so that older readers still work.
-3. **Whether to mirror rows into `stac:` attributes.** The post's examples index STAC-style attributes (`stac:datetime`, `stac:prop:eo:cloud_cover`), and a STAC interface is in development. Recommendation: keep `geocatalog:row` as the record of truth and use STAC property names for its extras (as `eo:cloud_cover` above). Decide on a `stac:` mirror when the interface's expected attributes are published.
-4. **Whether the product catalog (D10, D11) is still needed.** D1 makes each collection its own repository, and a query cannot span repositories. Recommendation: keep the PostgreSQL product catalog for search across collections and for readers outside Python. Revisit if one repository per mission becomes safe (M12).
+3. **Whether to mirror rows into `stac:` attributes.** The post's examples index STAC-style attributes (`stac:datetime`, `stac:prop:eo:cloud_cover`), and a STAC interface is in development. Recommendation: keep `geocatalog:row` as the record of truth and use STAC property names for its extras (as `eo:cloud_cover` above). Decide on a `stac:` mirror when the interface's expected attributes are published. **Decided 14 Dec (§7.1, 2): no mirror for now.**
+4. **Whether the product catalog (D10, D11) is still needed.** D1 makes each collection its own repository, and a query cannot span repositories. Recommendation: keep the PostgreSQL product catalog for search across collections and for readers outside Python. Revisit if one repository per mission becomes safe (M12). **Decided 14 Dec (§7.1, 4): the record and GeoParquet `publish` now, PostGIS and pgstac deferred.**
 5. **Whether D1's one repository per collection should grow to one per mission.** The post's Sentinel-2 collection is one repository of 26 million scenes. Recommendation: decide after M12, and never before Icechunk 3 is released.
 6. **How many field indexes a collection may declare.** Every index costs every commit. Recommendation: allow any number in the schema, document the cost, and measure it in M15 with 3, 6 and 12 indexes.
 7. **Earthmover's training data loader.** Recommendation: when it ships, compare it with geopatcher's `XarrayWindowDataset` on the same pinned query (D24) before building anything more in geopatcher.
