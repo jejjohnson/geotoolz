@@ -170,10 +170,13 @@ The index deltas follow the nodes.
 ```
 
 **A training set is a query at a snapshot.** The 5 Dec page made a dataset's hash cover the snapshot (D14).
-When the dataset is the result of a query, the query is part of its identity too, with J(Q) the query's canonical JSON:
+When the dataset is the result of a query, the selection is part of its identity too.
+The selection S is what the caller asked for: the slice's bounds, their CRS, the interval, and the field filters.
+It is not the prefilter Q derived from it, because two boxes that touch the same cells give the same Q but different refined sets $K_ \sigma$.
+With J(S) the selection's canonical JSON:
 
 ```math
-h_ D = \mathrm{SHA256}(\mathrm{config} \Vert \sigma \Vert J(Q))
+h_ D = \mathrm{SHA256}(\mathrm{config} \Vert \sigma \Vert J(S))
 ```
 
 ## 4. Background numerics
@@ -368,8 +371,9 @@ Instead, a scheduled, non-blocking CI workflow builds the `ic3` branch at a pinn
 The pinned commit is bumped deliberately, with the M-series re-run, because the format moves.
 When Icechunk 3 is released, the extra moves to `>=3`, the `ic3` marker becomes the default suite, and existing Icechunk 2 collections are upgraded through Icechunk's own migration, followed by `create_collection`'s index step (M13).
 
-**D24: a dataset defined by a query carries the query in its version.** `PinnedQuery(uri, snapshot, query)` names a fixed set of nodes (§3).
-Its `fingerprint()` is the SHA-256 of the snapshot id and the query's canonical JSON, and it is what a dataset passes as `store_version`, extending D14.
+**D24: a dataset defined by a query carries its selection in its version.** `PinnedQuery(uri, snapshot, selection)` names a fixed set of nodes (§3), where the selection is the slice (bounds, CRS, interval) and the field filters as the caller gave them.
+Its `fingerprint()` is the SHA-256 of the snapshot id and the selection's canonical JSON, and it is what a dataset passes as `store_version`, extending D14.
+Hashing the derived prefilter Q instead was rejected: two boxes that touch the same cells give the same Q, and so the same fingerprint, for different training sets.
 `PinnedQuery.paths()` gives the node paths of the kept rows $K_ \sigma$, after the same refine as `query` (D16), which geopatcher's datasets open as they open any group today.
 Earthmover's training data loader is in development, so geotoolz builds nothing beyond this until it is out and can be compared with geopatcher's windowed datasets.
 
@@ -847,7 +851,7 @@ import geopatcher.integrations.train as gpt
 # Shapes: N_K products; T time steps; C bands; H × W pixels
 
 # proposed (D24)
-# (σ, Q): σ = resolve(tag), Q = And(kind = product, algo = mf, cloud < 10)
+# (σ, S): σ = resolve(tag), S = (B, T, kind = product, algo = mf, cloud < 10)
 training_query = catalog.at("train-2026-06").pin(
     permian_june,
     where={"kind": "product", "algo": "mf", "eo:cloud_cover": (None, 10.0)},
@@ -856,7 +860,7 @@ training_query = catalog.at("train-2026-06").pin(
 # K_σ = refine(Q_σ) → (N_K,) node paths, the same at any later time
 training_paths = training_query.paths()
 # today (geopatcher)
-# h_D = SHA256(config ‖ σ ‖ J(Q))
+# h_D = SHA256(config ‖ σ ‖ J(S)), S the slice and filters as given
 dataset = gpt.XarrayWindowDataset(
     open_training_inputs(training_paths),
     stencils,
@@ -898,7 +902,7 @@ Steps 1 to 4 need no Icechunk 3 release, and step 3 needs no Icechunk 3 at all.
    Blocked by steps 2 and 4.
 6. **feat(catalog): the native strategy** (D16) behind the `ic3` marker. Gate: A1 passes on both strategies over the same rows, with the same keys. Blocked by step 5.
 7. **feat(catalog): `batch`, `worker` and `merge`** (D21). Gate: M11 as a test. Blocked by step 6.
-8. **feat(catalog): `PinnedQuery`** (D24). Gate: J1 of the 5 Dec page, plus: the fingerprint changes when the query changes and the snapshot does not. Blocked by step 4; `paths()` on the native strategy by step 6.
+8. **feat(catalog): `PinnedQuery`** (D24). Gate: J1 of the 5 Dec page, plus: the fingerprint changes when the selection changes and the snapshot does not, including two boxes that touch the same cells. Blocked by step 4; `paths()` on the native strategy by step 6.
 9. **chore(deps): switch to Icechunk 3** when it is released. The `[icechunk]` extra moves to `>=3`, the `ic3` marker becomes the default suite, and existing collections migrate as M13 did. Gate: the full suite on Icechunk 3. Blocked by the release and by M8 to M15 passing on it.
 
 Changes to the existing issues, made when this page is accepted:
