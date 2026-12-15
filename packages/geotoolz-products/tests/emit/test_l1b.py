@@ -225,7 +225,7 @@ def test_without_the_extra_the_error_names_it(
 REAL_GRANULE = os.environ.get("GEOPRODUCTS_EMIT_L1B_RAD")
 
 
-@pytest.mark.slow
+@pytest.mark.validation
 @pytest.mark.skipif(
     not REAL_GRANULE or not Path(REAL_GRANULE).is_file(),
     reason="set GEOPRODUCTS_EMIT_L1B_RAD to a local EMIT L1B RAD granule",
