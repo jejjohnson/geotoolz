@@ -263,13 +263,20 @@ class TestCMRQuery:
 
 class TestCMRAuthStatus:
     def test_reachable(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        urls = []
+
+        def answer(req: Any, *, timeout: float = 10.0) -> Any:
+            urls.append(req.full_url)
+            return _FakeResponse({"items": []})
+
         monkeypatch.setattr(
-            "geocatalog._src.sources.cmr.urllib.request.urlopen",
-            lambda req, *, timeout=10.0: _FakeResponse({"items": []}),
+            "geocatalog._src.sources.cmr.urllib.request.urlopen", answer
         )
         status = CMRSource().auth_status()
         assert status.authenticated is True
         assert "anonymous" in (status.detail or "").lower()
+        # CMR refuses a granule search over every collection with a 400
+        assert "/granules" not in urls[0]
 
     def test_unreachable(self, monkeypatch: pytest.MonkeyPatch) -> None:
         def boom(req: Any, *, timeout: float = 10.0) -> Any:
