@@ -47,4 +47,4 @@ complete references.
   against the real service is `@pytest.mark.live`.
 - Cover pagination, `limit=0`, auth failure, and the `SourceRow` fields.
 - Document it on `docs/catalog/api/sources.md` (an `:::` entry and its
-  extra), then `make capabilities` and the `pre-pr-check` skill.
+  extra), then `uv run poe capabilities` and the `pre-pr-check` skill.

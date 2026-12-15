@@ -10,7 +10,7 @@ pages are unchanged.
 Zensical, which builds the API reference, does not run MkDocs hooks, but it
 renders with Python-Markdown, so this is a preprocessor rather than an
 ``on_page_markdown`` hook. ``mkdocs.yml`` loads it by module name;
-``scripts/build_docs.py`` and ``make docs-api`` put ``docs/hooks`` on
+``scripts/build_docs.py`` and ``uv run poe docs-api`` put ``docs/hooks`` on
 ``PYTHONPATH`` so it imports.
 """
 

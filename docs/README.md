@@ -10,9 +10,9 @@ geotoolz's documentation is built by **two tools**, deployed as one site with a 
 Build both and assemble them with:
 
 ```bash
-make docs          # build both halves into public/ and check every link
-make docs-serve    # build, then serve public/ at http://127.0.0.1:8000
-make docs-api      # build only the API reference into site/
+uv run poe docs          # build both halves into public/ and check every link
+uv run poe docs-serve    # build, then serve public/ at http://127.0.0.1:8000
+uv run poe docs-api      # build only the API reference into site/
 ```
 
 mystmd is a Node CLI: install it with `npm install -g mystmd`. `.github/workflows/docs.yml` builds and checks the site on every pull request that changes docs or source, and `.github/workflows/pages.yml` deploys `public/` from `main` with GitHub Actions.
@@ -29,7 +29,7 @@ The API half keeps its own `nav` in `mkdocs.yml`.
 
 The API pages live in `docs/<pkg>/api/` (and `docs/<pkg>/api.md` for geocloud, geoproducts and geoarray), where `scripts/capabilities.py`, `scripts/family_parity.py` and the docs-path tests read and write them. Zensical therefore reads `docs/` itself, and `exclude_docs` in `mkdocs.yml` leaves out everything but those pages; `docs/myst.yml` excludes the same pages, so each page is built by exactly one tool. Add a new API folder to both lists. Because the reference mirrors the source tree, an API page links to a prose page by its file, as before (`[Model states](../how-to/model-states.md)`): Zensical renders that link as the URL the page would have had, and `rewrite_prose_links` in `scripts/build_docs.py` replaces it with the URL mystmd gave the file. The reference's own root, `/reference/`, redirects to the overview.
 
-Zensical does not run MkDocs hooks, but it renders with Python-Markdown, so the xarray lane's mkdocstrings options come from `docs/hooks/xarray_options.py`, a Markdown extension that adds them to every `::: xrops.…` and `::: xrproducts.…` directive. `mkdocs.yml` names it, and `scripts/build_docs.py` and `make docs-api` put `docs/hooks` on `PYTHONPATH`.
+Zensical does not run MkDocs hooks, but it renders with Python-Markdown, so the xarray lane's mkdocstrings options come from `docs/hooks/xarray_options.py`, a Markdown extension that adds them to every `::: xrops.…` and `::: xrproducts.…` directive. `mkdocs.yml` names it, and `scripts/build_docs.py` and `uv run poe docs-api` put `docs/hooks` on `PYTHONPATH`.
 
 The old site's redirects (`mkdocs-redirects`) are gone: every URL changed with the move to flat MyST URLs, and the links in this repository point at the new ones.
 

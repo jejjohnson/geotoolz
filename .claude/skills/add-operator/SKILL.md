@@ -52,7 +52,7 @@ step-by-step.
   - **Backends:** declare `backends = ("numpy",)`, or `("numpy", "jax")`
     when `_apply` computes with the carrier's namespace and runs under
     `jax.jit`; the contract test checks the claim. Rerun
-    `make capabilities` to update `docs/operators/api/backends.md`.
+    `uv run poe capabilities` to update `docs/operators/api/backends.md`.
   - **Output fill** follows the output: `False` for masks, `0` for labels
     and counts, `NaN` for new float quantities, and
     `geoops._src.valid.carried_fill` for outputs that carry the input's
@@ -83,5 +83,5 @@ step-by-step.
 ## 5. Docs and index
 
 - Add it to the family page `docs/api/<family>.md`.
-- `make capabilities` to regenerate `docs/capabilities.md`.
+- `uv run poe capabilities` to regenerate `docs/capabilities.md`.
 - Run the `pre-pr-check` skill.

@@ -138,10 +138,6 @@ typecheck = [
     "ty>=0.0.35",
 ]
 docs = [
-    "mkdocs>=1.6.1",
-    "mkdocs-material>=9.7.6",
-    "mkdocstrings[python]>=1.0.4",
-    "mkdocs-jupyter>=0.26.3",
     "jupytext>=1.19.1",
     "ipykernel>=7.2.0",
     # matplotlib + watermark used by the example notebooks during local

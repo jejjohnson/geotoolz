@@ -84,17 +84,17 @@ xrops's calculus is `xrops.grad`, on geoops's difference kernels (`geotoolz-ops`
 ## Common Commands
 
 ```bash
-make install              # uv sync --all-packages --all-groups --all-extras + hooks
-make test                 # The unit tier, every package
-make test-docs            # The tests that read a README, a page or a notebook
-make test-extended        # The slow and integration tests
-make test-all             # Every tier
-make test-doctest         # Docstring examples in xrops.Operator and xrops.grad
-make format               # Auto-fix: ruff format . && ruff check --fix .
-make lint                 # Lint code: ruff check .
-make typecheck            # ty check per package (from each package dir)
-make precommit            # Run pre-commit on all files
-make docs-serve           # Local docs server
+uv run poe install              # uv sync --all-packages --all-groups --all-extras + hooks
+uv run poe test                 # The unit tier, every package
+uv run poe test-docs            # The tests that read a README, a page or a notebook
+uv run poe test-extended        # The slow and integration tests
+uv run poe test-all             # Every tier
+uv run poe test-doctest         # Docstring examples in xrops.Operator and xrops.grad
+uv run poe format               # Auto-fix: ruff format . && ruff check --fix .
+uv run poe lint                 # Lint code: ruff check .
+uv run poe typecheck            # ty check per package (from each package dir)
+uv run poe precommit            # Run pre-commit on all files
+uv run poe docs-serve           # Local docs server
 ```
 
 ### Running a single test
@@ -113,10 +113,10 @@ The tiers are those of the root `AGENTS.md` ("Test tiers"): an unmarked test tak
 ### Pre-commit checklist (all four must pass)
 
 ```bash
-make test                                     # Tests (all packages)
+uv run poe test                                     # Tests (all packages)
 uv run --group lint ruff check .              # Lint — ENTIRE repo
 uv run --group lint ruff format --check .     # Format — ENTIRE repo
-make typecheck                                # ty per package
+uv run poe typecheck                                # ty per package
 ```
 
 **Critical**: Always lint/format with `.` (repo root). CI runs `ruff check .` which includes every package's `tests/`. Each member package keeps its own `[tool.ruff]` (ruff's nearest-pyproject discovery scopes per-package ignores), its own pytest markers/coverage gates, and its own `[tool.ty]` rules — which is why tests and ty run from the package directories.
@@ -127,7 +127,7 @@ make typecheck                                # ty per package
 - Layer 0 pure functions live alongside Layer 1 operators in the same submodule
 - Stateful operations use the split-object pattern (`CalculateX` returns state, `ApplyX(state)` applies it). Exception: sklearn-style fit/transform state is handled by `xrops.learn.XarrayEstimator` (on `pipekit_array.Estimator`) instead
 - Operators holding live non-serializable state (models, closures, Datasets, child operators) set `forbid_in_yaml: ClassVar[bool] = True` (pipekit convention)
-- Google-style docstrings. The examples in `xrops.Operator` and `xrops.grad` are doctested by `make test-doctest` (CI runs it too). End a doctest block with a blank line before the closing ```` ``` ```` fence, or doctest reads the fence as expected output
+- Google-style docstrings. The examples in `xrops.Operator` and `xrops.grad` are doctested by `uv run poe test-doctest` (CI runs it too). End a doctest block with a blank line before the closing ```` ``` ```` fence, or doctest reads the fence as expected output
 - Type hints on all public functions and methods
 - Surgical changes only — don't refactor adjacent code or add docstrings to unchanged code
 

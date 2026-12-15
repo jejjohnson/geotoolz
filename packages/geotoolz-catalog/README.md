@@ -149,12 +149,12 @@ uv add geotoolz-catalog
 ## Development
 
 ```bash
-make install   # uv sync --all-groups + pre-commit
-make test      # pytest
-make format    # ruff format + ruff check --fix
-make lint      # ruff check .
-make typecheck # ty check src/geocatalog
-make docs-serve # build and serve the docs site
+uv run poe install   # uv sync --all-groups + pre-commit
+uv run poe test      # pytest
+uv run poe format    # ruff format + ruff check --fix
+uv run poe lint      # ruff check .
+uv run poe typecheck # ty check src/geocatalog
+uv run poe docs-serve # build and serve the docs site
 ```
 
 ## License
