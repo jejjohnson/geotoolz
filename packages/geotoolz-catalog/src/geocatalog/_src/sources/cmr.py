@@ -193,8 +193,9 @@ class CMRSource(Source):
         Token presence is reported via `detail`.
         """
         try:
+            # CMR answers 400 to a granule search that names no collection
             req = urllib.request.Request(
-                f"{self.endpoint}/granules.umm_json?page_size=1"
+                f"{self.endpoint}/collections.umm_json?page_size=1"
             )
             if self.token:
                 req.add_header("Authorization", f"Bearer {self.token}")
