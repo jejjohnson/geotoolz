@@ -57,5 +57,5 @@ Read `packages/geotoolz-patcher/AGENTS.md` first, and the ADRs in
   `tests/test_docs_paths.py` must pass; add behaviour tests that split and
   merge a small field and compare with a direct computation.
 - Document it on the matching page in `docs/patcher/api/`; record a contract
-  change as a new ADR. Then `make capabilities` and the `pre-pr-check`
+  change as a new ADR. Then `uv run poe capabilities` and the `pre-pr-check`
   skill.

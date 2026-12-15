@@ -6,7 +6,7 @@ Every public name in the stack (1051 of them), each listed once at
 its public home, with the first line of its docstring. Search this page
 before writing a helper: if what you need is here, compose it; if it is
 almost here, extend it where it lives. Regenerate with
-`make capabilities` after changing a public API (CI checks it is
+`uv run poe capabilities` after changing a public API (CI checks it is
 current).
 
 ## `geoops` (geotoolz-ops)

@@ -303,13 +303,13 @@ Contributors start from [`AGENTS.md`](AGENTS.md).
 ## Development
 
 ```bash
-make install              # uv sync (all packages, groups, extras) + hooks
-make test                 # the unit tests of every package
-make lint                 # ruff check .  (entire repo)
-make format               # ruff format + ruff check --fix
-make typecheck            # ty per package
-make docs-check           # every docs / README example parses, its names exist
-make docs-serve           # the unified docs site, locally
+uv run poe install              # uv sync (all packages, groups, extras) + hooks
+uv run poe test                 # the unit tests of every package
+uv run poe lint                 # ruff check .  (entire repo)
+uv run poe format               # ruff format + ruff check --fix
+uv run poe typecheck            # ty per package
+uv run poe docs-check           # every docs / README example parses, its names exist
+uv run poe docs-serve           # the unified docs site, locally
 ```
 
 The README diagrams are HTML sources in

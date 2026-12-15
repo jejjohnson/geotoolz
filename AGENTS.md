@@ -146,7 +146,7 @@ hard rules. The long form, with examples, is
   `("numpy", "jax")` when `_apply` runs on JAX carriers and under
   `jax.jit`. pipekit then refuses a carrier on another backend before
   `_apply` runs; never convert silently. The table is
-  `docs/operators/api/backends.md` (`make capabilities`). An operator
+  `docs/operators/api/backends.md` (`uv run poe capabilities`). An operator
   that stores what it computes on itself (a tap such as `PerBandStats`)
   sets `traceable = False`: it runs eagerly on JAX and raises a
   `TypeError` under `jax.jit` (`geoops._src.fitted.require_concrete`).
@@ -316,16 +316,16 @@ pipeline changes, update `plugins/geotoolz/skills/build-geo-pipeline/` too.
 Always run Python tools through `uv run` (never the system Python).
 
 ```bash
-make install              # uv sync --all-packages --all-groups --all-extras + hooks
-make test                 # the unit tier, every package
-make test-docs            # the tests that read a README, a page or a notebook
-make test-extended        # the slow and integration tests (CI runs them after the merge)
-make test-all             # every tier; validation needs the network
-make format               # ruff format . && ruff check --fix .
-make lint                 # ruff check . (entire repo) + import contracts (lint-imports)
-make typecheck            # ty check, per package
-make docs                 # build the docs site into public/ and check every link
-make docs-serve           # build, then serve the docs at http://127.0.0.1:8000
+uv run poe install              # uv sync --all-packages --all-groups --all-extras + hooks
+uv run poe test                 # the unit tier, every package
+uv run poe test-docs            # the tests that read a README, a page or a notebook
+uv run poe test-extended        # the slow and integration tests (CI runs them after the merge)
+uv run poe test-all             # every tier; validation needs the network
+uv run poe format               # ruff format . && ruff check --fix .
+uv run poe lint                 # ruff check . (entire repo) + import contracts (lint-imports)
+uv run poe typecheck            # ty check, per package
+uv run poe docs                 # build the docs site into public/ and check every link
+uv run poe docs-serve           # build, then serve the docs at http://127.0.0.1:8000
 ```
 
 Run a single test from the owning package directory so its pytest config
@@ -339,12 +339,12 @@ cd packages/geotoolz-catalog && uv run pytest tests/test_geoslice.py -v
 
 All of these must pass, from the repo root:
 
-1. `make test` and `make test-docs` — zero failures.
+1. `uv run poe test` and `uv run poe test-docs` — zero failures.
 2. `uv run --group lint ruff check .` — the **entire** repo, not a package
    directory (CI lints every package's `tests/`).
 3. `uv run --group lint ruff format --check .`
-4. `make typecheck` — ty runs from each package directory.
-5. After changing a public API: `make capabilities` (CI checks
+4. `uv run poe typecheck` — ty runs from each package directory.
+5. After changing a public API: `uv run poe capabilities` (CI checks
    `docs/capabilities.md` is current).
 
 ### Test tiers
@@ -364,7 +364,7 @@ The tiers, their names and the workflows are the same in every repository of the
 | Push to main, or `gh workflow run ci.yml --ref <branch>` | unit, docs, slow, integration |
 | Weekly (`full-tests.yml`) | all, on the lowest and the newest Python |
 
-Each package runs from its own directory, so its own pytest configuration applies, as a lane of `[tool.geostack.ci]` in the root `pyproject.toml`. A pull request runs the lanes of the packages it changes and of every package that depends on them. The root `tests/` holds what reads the whole workspace (dependency rules, capability index, docs examples, family parity) or uses a package above the one it checks, and runs on any source change. Every lane but `workspace` and `geoops` fails on a skipped test, because CI installs every extra. Coverage of the unit tier, over all packages, is gated by `fail_under` in the root `pyproject.toml`; a package's own floor applies when you run its suite from its directory (`make test-cov`). `environments.yml` checks the base installs and the built distributions. A failure on main files an issue labelled `ci-failure`, and the next run that passes the same tests closes it. `uv run --script .github/scripts/ci.py plan origin/main` shows what a branch would run. What differs from other repositories goes in `[tool.geostack.ci]` in `pyproject.toml`; `ci.yml`, `full-tests.yml`, `stack-top.yml` and the `ci*.py` scripts are synced from pypackage_template and are never edited here.
+Each package runs from its own directory, so its own pytest configuration applies, as a lane of `[tool.geostack.ci]` in the root `pyproject.toml`. A pull request runs the lanes of the packages it changes and of every package that depends on them. The root `tests/` holds what reads the whole workspace (dependency rules, capability index, docs examples, family parity) or uses a package above the one it checks, and runs on any source change. Every lane but `workspace` and `geoops` fails on a skipped test, because CI installs every extra. Coverage of the unit tier, over all packages, is gated by `fail_under` in the root `pyproject.toml`; a package's own floor applies when you run its suite from its directory (`uv run poe test-cov`). `environments.yml` checks the base installs and the built distributions. A failure on main files an issue labelled `ci-failure`, and the next run that passes the same tests closes it. `uv run --script .github/scripts/ci.py plan origin/main` shows what a branch would run. What differs from other repositories goes in `[tool.geostack.ci]` in `pyproject.toml`; `ci.yml`, `full-tests.yml`, `stack-top.yml` and the `ci*.py` scripts are synced from pypackage_template and are never edited here.
 
 Reproduce one job with `uv run --script .github/scripts/ci.py run unit --lane geocatalog`.
 
@@ -404,13 +404,13 @@ sure every new file is tracked: `git status` must not show it as ignored.
 
 ## Documentation
 
-Two tools build one site with a section per package (`docs/README.md` has the details): mystmd builds the prose and the notebooks from `docs/myst.yml`, and Zensical + mkdocstrings builds the API pages (`docs/<pkg>/api/`, and `api.md` for the single-page packages) from `mkdocs.yml` into `/reference/`. `scripts/build_docs.py` (`make docs`) builds both, points the API pages' links into prose at the MyST pages, and fails on any broken link. Link from prose to an API object with `[name](xref:api#geoops.Name)` and to an API page by its deployed URL (`https://jejjohnson.github.io/geotoolz/reference/operators/api/core/`); a relative link into an API page publishes its Markdown source as a download, and the build fails on it. The READMEs set the bar and the docs follow it:
+Two tools build one site with a section per package (`docs/README.md` has the details): mystmd builds the prose and the notebooks from `docs/myst.yml`, and Zensical + mkdocstrings builds the API pages (`docs/<pkg>/api/`, and `api.md` for the single-page packages) from `mkdocs.yml` into `/reference/`. `scripts/build_docs.py` (`uv run poe docs`) builds both, points the API pages' links into prose at the MyST pages, and fails on any broken link. Link from prose to an API object with `[name](xref:api#geoops.Name)` and to an API page by its deployed URL (`https://jejjohnson.github.io/geotoolz/reference/operators/api/core/`); a relative link into an API page publishes its Markdown source as a download, and the build fails on it. The READMEs set the bar and the docs follow it:
 
 - **Pages** follow `.github/instructions/docs-pages.instructions.md`: one
   kind per page (landing / concepts / how-to / tutorial / reference), a
   landing page shaped like the package README, and code examples that are
   typed, shape-annotated (`# (C, H, W) dtype`) and self-contained.
-  `make docs-check` (CI) parses every example and resolves every stack name
+  `uv run poe docs-check` (CI) parses every example and resolves every stack name
   it uses.
 - **Notebooks** are committed executed (`.ipynb`, see
   `.github/instructions/docs-examples.instructions.md`).

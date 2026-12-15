@@ -13,20 +13,20 @@ honestly: what ran, what passed, what was skipped.
 ```bash
 uv run --group lint ruff check .          # entire repo, incl. every tests/
 uv run --group lint ruff format --check .
-make typecheck                            # ty, from each package directory
-make test                                 # the unit tier (CI runs it per package, only the affected ones)
-make test-docs                            # the tests that read a README, a page or a notebook
+uv run poe typecheck                            # ty, from each package directory
+uv run poe test                                 # the unit tier (CI runs it per package, only the affected ones)
+uv run poe test-docs                            # the tests that read a README, a page or a notebook
 ```
 
 While iterating, run the tests (with coverage) of the package you touched
 from its directory — `cd packages/<package> && uv run pytest -q`; the
 unit and docs tiers are `-m "not slow and not integration and not validation"` — but
-`make test` must pass before the commit.
+`uv run poe test` must pass before the commit.
 
 ## When the public API changed
 
 ```bash
-make capabilities                         # regenerate docs/capabilities.md
+uv run poe capabilities                         # regenerate docs/capabilities.md
 uv run python scripts/capabilities.py --check
 ```
 
@@ -36,7 +36,7 @@ rename rather than allowlist, unless the user decides otherwise.
 ## When docs changed
 
 ```bash
-make docs        # needs mystmd: npm install -g mystmd
+uv run poe docs        # needs mystmd: npm install -g mystmd
 ```
 
 It builds the prose and notebooks with mystmd and the API reference with Zensical, both strict, and fails on any broken link.

@@ -15,7 +15,7 @@ each example:
 
 Only the five packages and pipekit are resolved; third-party names and
 the example's own variables are left alone. Run it in the full
-environment (``make install``)::
+environment (``uv run poe install``)::
 
     uv run python scripts/check_docs.py          # exit 1 on any problem
 
@@ -70,7 +70,7 @@ def _sources() -> list[Path]:
     # The xarray lane's design pages (moved in from xrtoolz) sketch code in
     # pseudocode, and they are not site pages yet.
     xr_design = ROOT / "docs" / "xarray" / "design"
-    # mystmd's build output (`make docs`) holds copies of every page.
+    # mystmd's build output (`uv run poe docs`) holds copies of every page.
     build = ROOT / "docs" / "_build"
     return [
         f

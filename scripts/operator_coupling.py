@@ -25,7 +25,7 @@ Usage::
     uv run python scripts/operator_coupling.py               # summary
     uv run python scripts/operator_coupling.py --out DIR     # + JSON, table
 
-Run it in the full environment (``make install``).
+Run it in the full environment (``uv run poe install``).
 """
 
 from __future__ import annotations

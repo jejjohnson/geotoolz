@@ -68,4 +68,4 @@ in `geoproducts/__init__.py`.
       extra in that page's extras table and in
       `packages/geotoolz-products/README.md`.
 - [ ] `docs/products/api.md` has a section for the new namespace.
-- [ ] `make capabilities`, then the `pre-pr-check` skill.
+- [ ] `uv run poe capabilities`, then the `pre-pr-check` skill.

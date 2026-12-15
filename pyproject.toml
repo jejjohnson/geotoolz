@@ -151,6 +151,7 @@ dev = [
     "xrtoolz",
     "xrtoolz-ops",
     "xrtoolz-products",
+    "poethepoet>=0.49.0",
 ]
 lint = [
     "import-linter>=2.1",
@@ -179,6 +180,7 @@ docs = [
     "cyclopts>=4",
     "loguru>=0.7",
     "jupytext>=1.19.2",
+    "nbconvert>=7.17.1",
     "ipykernel>=7.2.0",
     "matplotlib>=3.10.8",
     "watermark>=2.6.0",
@@ -321,7 +323,7 @@ env = { PYTHONPATH = "../../scripts" }
 show_missing = true
 fail_under = 93
 
-# Import contracts (`make imports`, run in CI's test job), checked with
+# Import contracts (`uv run poe imports`, run in CI's test job), checked with
 # import-linter over every geotoolz package, imports inside functions included.
 [tool.importlinter]
 root_packages = ["geoops", "geopatcher", "geocatalog", "geocloud", "geoproducts", "geoarray"]
@@ -345,3 +347,218 @@ type = "forbidden"
 source_modules = ["geocatalog", "geocloud", "geoproducts"]
 forbidden_modules = ["jax", "jaxlib", "coordax"]
 allow_indirect_imports = true
+
+# ---------------------------------------------------------------------------
+# Task runner (Poe the Poet) — replaces the old Makefile.
+#   uv run poe            # list every task with its help text
+#   uv run poe install    # first run: `uv run` syncs the dev group, so poe exists
+# Extra arguments are passed through to the underlying command, e.g.
+#   uv run poe test -k <name>
+# ---------------------------------------------------------------------------
+[tool.poe]
+# Tasks call `uv run --group …` themselves, exactly as CI does, so poe must not
+# wrap them in a second `uv run`.
+executor = { type = "simple" }
+# Load .env when present (see .env.example); a missing file is fine.
+envfile = { optional = ".env" }
+
+# --- Meta -------------------------------------------------------------------
+
+[tool.poe.tasks.version]
+verbosity = -1  # don't echo the inline script
+help = "Display each package's version and the git hash"
+interpreter = "python"
+shell = """
+import pathlib, subprocess, tomllib
+for pyproject in sorted(pathlib.Path("packages").glob("*/pyproject.toml")):
+    project = tomllib.loads(pyproject.read_text())["project"]
+    print(f"{project['name']:<17}: {project['version']}")
+git = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True)
+print(f"Git hash          : {git.stdout.strip() or 'unknown'}")
+"""
+
+# --- Setup ------------------------------------------------------------------
+
+[tool.poe.tasks.install]
+help = "Install all dependency groups via uv + pre-commit hooks"
+sequence = [
+    { cmd = "uv sync --all-packages --all-groups --all-extras" },
+    { cmd = "uv run pre-commit install" },
+]
+
+[tool.poe.tasks.init]
+verbosity = -1  # don't echo the inline script
+help = "Bootstrap .env from .env.example (skip if .env already exists)"
+interpreter = "python"
+shell = """
+import pathlib, shutil
+if pathlib.Path(".env").exists():
+    print(".env already exists — skipping.")
+else:
+    shutil.copy(".env.example", ".env")
+    print(".env created from .env.example")
+"""
+
+# --- Quality ----------------------------------------------------------------
+
+[tool.poe.tasks.lint]
+help = "Lint code with ruff (no auto-fix) and check the import contracts — entire repo"
+sequence = [
+    { cmd = "uv run --group lint ruff check ." },
+    { cmd = "uv run --group lint lint-imports" },
+]
+
+[tool.poe.tasks.format]
+help = "Format code with ruff (format + auto-fix) — entire repo"
+sequence = [
+    { cmd = "uv run --group lint ruff format ." },
+    { cmd = "uv run --group lint ruff check --fix ." },
+]
+
+[tool.poe.tasks.format-check]
+help = "Check formatting without changing files (what CI runs)"
+cmd = "uv run --group lint ruff format --check ."
+
+[tool.poe.tasks.typecheck]
+help = "Type-check with ty (all packages)"
+sequence = [
+    { cmd = "uv run --group typecheck ty check src/geoops", cwd = "packages/geotoolz-ops" },
+    { cmd = "uv run --group typecheck ty check src/geopatcher", cwd = "packages/geotoolz-patcher" },
+    { cmd = "uv run --group typecheck ty check src/geocatalog", cwd = "packages/geotoolz-catalog" },
+    { cmd = "uv run --group typecheck ty check src/geoproducts", cwd = "packages/geotoolz-products" },
+    { cmd = "uv run --group typecheck ty check src/geocloud", cwd = "packages/geotoolz-cloud" },
+    { cmd = "uv run --group typecheck ty check src/geoarray", cwd = "packages/geotoolz-array" },
+    { cmd = "uv run --group typecheck ty check src/xrproducts", cwd = "packages/xrtoolz-products" },
+    { cmd = "uv run --group typecheck ty check src/xrops", cwd = "packages/xrtoolz-ops" },
+]
+
+[tool.poe.tasks.imports]
+help = "Check the import contracts ([tool.importlinter] in pyproject.toml)"
+cmd = "uv run --group lint lint-imports"
+
+[tool.poe.tasks.check]
+help = "The quick checks of CI: lint, format-check, typecheck, test and test-docs"
+sequence = ["lint", "format-check", "typecheck", "test", "test-docs"]
+
+# --- Testing ----------------------------------------------------------------
+
+[tool.poe.tasks.test]
+help = "Run the unit tier: unmarked tests, no coverage"
+cmd = "uv run --script .github/scripts/ci.py run unit"
+
+[tool.poe.tasks.test-docs]
+help = "Run the tests that read a README, a page or a notebook"
+cmd = "uv run --script .github/scripts/ci.py run docs"
+
+[tool.poe.tasks.test-extended]
+help = "Run the slow and integration tests (CI runs them after the merge)"
+cmd = "uv run --script .github/scripts/ci.py run extended"
+
+[tool.poe.tasks.test-all]
+help = "Run every tier, validation included"
+cmd = "uv run --script .github/scripts/ci.py run all"
+
+[tool.poe.tasks.test-cov]
+help = "Run every package's unit and docs tests with its own coverage floor"
+sequence = [
+    { cmd = "uv run pytest -v -m \"not slow and not integration and not validation\"", cwd = "packages/geotoolz-ops" },
+    { cmd = "uv run pytest -v -m \"not slow and not integration and not validation\"", cwd = "packages/geotoolz-array" },
+    { cmd = "uv run pytest -v -m \"not slow and not integration and not validation\"", cwd = "packages/geotoolz-patcher" },
+    { cmd = "uv run pytest -v -m \"not slow and not integration and not validation\"", cwd = "packages/geotoolz-catalog" },
+    { cmd = "uv run pytest -v -m \"not slow and not integration and not validation\"", cwd = "packages/geotoolz-cloud" },
+    { cmd = "uv run pytest -v -m \"not slow and not integration and not validation\"", cwd = "packages/geotoolz-products" },
+    { cmd = "uv run pytest -v -m \"not slow and not integration and not validation\"", cwd = "packages/xrtoolz-ops" },
+    { cmd = "uv run pytest -v -m \"not slow and not integration and not validation\"", cwd = "packages/xrtoolz-products" },
+]
+
+[tool.poe.tasks.test-doctest]
+help = "Run the xrops docstring examples (doctests): xrops.Operator, xrops.grad"
+cmd = "uv run pytest --doctest-modules src/xrops/_src src/xrops/grad --no-cov -q"
+cwd = "packages/xrtoolz-ops"
+
+# --- Pre-commit -------------------------------------------------------------
+
+[tool.poe.tasks.precommit]
+help = "Run pre-commit hooks on all files"
+cmd = "uv run pre-commit run --all-files"
+
+# --- Build ------------------------------------------------------------------
+
+[tool.poe.tasks.build]
+help = "Build Python wheel and sdist"
+cmd = "uv build"
+
+[tool.poe.tasks.clean]
+verbosity = -1  # don't echo the inline script
+help = "Remove build artefacts and cache directories"
+interpreter = "python"
+shell = """
+import pathlib, shutil
+root = pathlib.Path(".")
+targets = [
+    "dist", "build", ".eggs", ".pytest_cache", ".ruff_cache", ".mypy_cache",
+    "site", "public", "docs/_build", ".coverage", "coverage.xml",
+]
+paths = [root / t for t in targets] + list(root.glob("*.egg-info"))
+paths += [p for p in root.rglob("__pycache__") if ".venv" not in p.parts]
+for p in paths:
+    if p.is_dir():
+        shutil.rmtree(p, ignore_errors=True)
+    elif p.exists():
+        p.unlink()
+print("Clean complete.")
+"""
+
+# --- Docs -------------------------------------------------------------------
+
+[tool.poe.tasks.docs]
+help = "Build the site (MyST prose + Zensical API) into public/ and check its links"
+cmd = "uv run --group docs python scripts/build_docs.py"
+
+[tool.poe.tasks.docs-check]
+help = "Check every docs / README example parses and its stack names exist"
+cmd = "uv run python scripts/check_docs.py"
+
+[tool.poe.tasks.docs-api]
+help = "Build only the Zensical API reference into site/"
+cmd = "uv run --group docs zensical build --strict"
+env = { PYTHONPATH = "docs/hooks" }
+
+[tool.poe.tasks.docs-serve]
+help = "Build, then serve the assembled site at http://127.0.0.1:8000"
+sequence = [
+    "docs",
+    { cmd = "uv run python -m http.server 8000 --directory public" },
+]
+
+[tool.poe.tasks.capabilities]
+help = "Regenerate docs/capabilities.md (every public name in the stack)"
+cmd = "uv run python scripts/capabilities.py"
+
+# --- GitHub housekeeping ----------------------------------------------------
+
+[tool.poe.tasks.gh-labels]
+help = "Bootstrap the GitHub label taxonomy (idempotent)"
+cmd = "bash .github/scripts/create-labels.sh"
+
+[tool.poe.tasks.gh-sub]
+help = "Link CHILDREN as sub-issues of PARENT (e.g. poe gh-sub 7 42 43 44)"
+cmd = "bash .github/scripts/link-issues.sh sub ${parent} ${children}"
+args = [
+    { name = "parent", positional = true, required = true, help = "Parent issue number" },
+    { name = "children", positional = true, multiple = true, required = true, help = "Child issue numbers" },
+]
+
+[tool.poe.tasks.gh-block]
+help = "Mark ISSUE as blocked by BLOCKED_BY (e.g. poe gh-block 44 43)"
+cmd = "bash .github/scripts/link-issues.sh block ${issue} ${blocked_by}"
+args = [
+    { name = "issue", positional = true, required = true, help = "The blocked issue" },
+    { name = "blocked_by", positional = true, required = true, help = "The blocking issue" },
+]
+
+[tool.poe.tasks.gh-show]
+help = "Show parent / sub-issues / blocking / blocked-by for ISSUE"
+cmd = "bash .github/scripts/link-issues.sh show ${issue}"
+args = [{ name = "issue", positional = true, required = true, help = "Issue number" }]
+

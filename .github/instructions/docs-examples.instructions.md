@@ -231,7 +231,7 @@ Display:
 $$f(x) = \sum_{i=1}^{N} w_i \phi_i(x)$$
 ```
 
-mystmd renders both inline and display maths with KaTeX. KaTeX rejects a bare `_` inside `\text{}` and `\texttt{}` (write `\_`), and `make docs` fails on any maths it cannot render.
+mystmd renders both inline and display maths with KaTeX. KaTeX rejects a bare `_` inside `\text{}` and `\texttt{}` (write `\_`), and `uv run poe docs` fails on any maths it cannot render.
 
 ## Checklist for New Notebooks
 

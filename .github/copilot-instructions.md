@@ -19,8 +19,8 @@ The essentials, in case you only read this file:
     and a georeader `GeoTensor` refused.
 - Reuse the shared toolkits in each package's `_src/` instead of writing new
   helpers; add missing helpers there, not inline.
-- Before committing: `make test`, `make test-docs`, `uv run --group lint ruff check .`,
-  `uv run --group lint ruff format --check .`, `make typecheck` — always from
+- Before committing: `uv run poe test`, `uv run poe test-docs`, `uv run --group lint ruff check .`,
+  `uv run --group lint ruff format --check .`, `uv run poe typecheck` — always from
   the repo root.
 - Path-scoped standards live in `.github/instructions/`; code review follows
   [`CODE_REVIEW.md`](../CODE_REVIEW.md).

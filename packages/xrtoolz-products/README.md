@@ -88,10 +88,10 @@ The full design — architecture, protocols, and the
 ## Development
 
 ```bash
-make install      # uv sync --all-groups + pre-commit hooks
-make test         # uv run pytest -v
-make lint         # ruff check .
-make typecheck    # ty check src/xrproducts
+uv run poe install      # uv sync --all-groups + pre-commit hooks
+uv run poe test         # uv run pytest -v
+uv run poe lint         # ruff check .
+uv run poe typecheck    # ty check src/xrproducts
 ```
 
 ## License

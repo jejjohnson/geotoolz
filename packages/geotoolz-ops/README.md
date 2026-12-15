@@ -194,7 +194,7 @@ source, so the simplest install is a clone of the monorepo:
 ```bash
 git clone https://github.com/jejjohnson/geotoolz.git
 cd geotoolz
-make install        # uv sync --all-packages --all-groups --all-extras + pre-commit hooks
+uv run poe install        # uv sync --all-packages --all-groups --all-extras + pre-commit hooks
 ```
 
 Outside the workspace, install pipekit-ops from git alongside geotoolz (and
@@ -232,7 +232,7 @@ Product readers (`ProductReader`, `toy_sensor`, `goes`, `himawari`,
 `carbonmapper`) live in
 [`geotoolz-products`](https://github.com/jejjohnson/geotoolz/tree/main/packages/geotoolz-products).
 
-From a clone (`make install` already installs every extra):
+From a clone (`uv run poe install` already installs every extra):
 
 ```bash
 uv sync --package geotoolz --extra viz --extra learn
@@ -240,16 +240,16 @@ uv sync --package geotoolz --extra viz --extra learn
 
 ## Development
 
-Run from the repository root (see the root [`Makefile`](../../Makefile)):
+Run from the repository root (the tasks are in the root [`pyproject.toml`](../../pyproject.toml)):
 
 ```bash
-make install     # uv sync --all-packages --all-groups --all-extras + pre-commit hooks
-make test        # the unit tests of every package
-make test-all    # every tier
-make lint        # ruff check .   (entire repo)
-make format      # ruff format . && ruff check --fix .
-make typecheck   # ty check, per package
-make docs-serve  # build and serve the whole docs site
+uv run poe install     # uv sync --all-packages --all-groups --all-extras + pre-commit hooks
+uv run poe test        # the unit tests of every package
+uv run poe test-all    # every tier
+uv run poe lint        # ruff check .   (entire repo)
+uv run poe format      # ruff format . && ruff check --fix .
+uv run poe typecheck   # ty check, per package
+uv run poe docs-serve  # build and serve the whole docs site
 ```
 
 geotoolz's own tests run from this directory, so its pytest config
@@ -264,11 +264,11 @@ uv run pytest tests/test_indices.py -v                               # one file
 Pre-commit checklist (mirrors CI), from the repository root:
 
 ```bash
-make test
+uv run poe test
 uv run --group lint ruff check .
 uv run --group lint ruff format --check .
-make typecheck
-make docs
+uv run poe typecheck
+uv run poe docs
 ```
 
 ## Next steps
