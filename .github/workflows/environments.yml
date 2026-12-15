@@ -1,35 +1,60 @@
-name: Base install
+name: Environments
 
-# `pip install geotoolz-ops` without extras must import and run: every module-scope
-# import is a declared base dependency, and extra-backed operators fail only
-# when used, with an ImportError naming the extra. tests/test_packaging.py
-# checks this statically; this job checks it against a real slim environment.
-
+# What the packages do without the extras, and what the built distributions
+# ship; ci.yml installs everything. `pip install geotoolz-ops` without extras must
+# import and run: every module-scope import is a declared base dependency, and
+# extra-backed operators fail only when used, with an ImportError naming the
+# extra. tests/test_packaging.py checks this statically; these jobs check it
+# against a real slim environment. A base install runs only when a change can
+# reach its package.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
-# A new push to a pull request cancels the run for its previous commit; runs on
-# main are never cancelled.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  UNIT: not docs and not slow and not integration and not validation
 
 jobs:
-  # Which packages' base installs this change can break (scripts/ci_select.py).
-  changes:
-    uses: ./.github/workflows/changes.yml
+  scope:
+    uses: ./.github/workflows/stack-top.yml
     permissions:
       contents: read
       pull-requests: read
 
+  # Every package builds (sdist, then wheel from the sdist), and every sdist
+  # and wheel carries the license text.
+  package:
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - name: Per-package LICENSE copies match the root LICENSE
+        run: for f in packages/*/LICENSE; do cmp LICENSE "$f"; done
+      - name: Build every package
+        run: uv build --all-packages -o dist
+      - name: Every sdist and wheel carries the license text
+        run: |
+          for f in dist/*.tar.gz; do tar tzf "$f" | grep -q '/LICENSE$' || { echo "no LICENSE in $f"; exit 1; }; done
+          for f in dist/*.whl; do unzip -l "$f" | grep -q 'dist-info/licenses/LICENSE' || { echo "no LICENSE in $f"; exit 1; }; done
+
   geotoolz-base:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.base), 'geotoolz-ops')
+    needs: scope
+    if: >-
+      needs.scope.outputs.code == 'true' && (needs.scope.outputs.packages == '*'
+      || contains(format(' {0} ', needs.scope.outputs.packages), ' geotoolz-ops '))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -123,8 +148,10 @@ jobs:
   # the test suite passes with every extras-gated test skipping cleanly.
   # (ci.yml runs the same suite with every extra installed.)
   geotoolz-catalog-base:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.base), 'geotoolz-catalog')
+    needs: scope
+    if: >-
+      needs.scope.outputs.code == 'true' && (needs.scope.outputs.packages == '*'
+      || contains(format(' {0} ', needs.scope.outputs.packages), ' geotoolz-catalog '))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -215,7 +242,7 @@ jobs:
       # package's fail_under floor is for the all-extras run in ci.yml.
       - name: Test geotoolz-catalog (base install)
         working-directory: packages/geotoolz-catalog
-        run: uv run --no-sync pytest -q --no-cov -m "not live and not slow"
+        run: uv run --no-sync pytest -q --no-cov -m "$UNIT"
 
   # `pip install geotoolz-patcher` without extras: every module imports
   # (bar the [pipekit] bridge, which is itself that extra's entry point),
@@ -224,8 +251,10 @@ jobs:
   # suite passes with every extras-gated test skipping cleanly. (ci.yml
   # runs the same suite with every extra installed.)
   geotoolz-patcher-base:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.base), 'geotoolz-patcher')
+    needs: scope
+    if: >-
+      needs.scope.outputs.code == 'true' && (needs.scope.outputs.packages == '*'
+      || contains(format(' {0} ', needs.scope.outputs.packages), ' geotoolz-patcher '))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -307,7 +336,7 @@ jobs:
       # package's fail_under floor is for the all-extras run in ci.yml.
       - name: Test geotoolz-patcher (base install)
         working-directory: packages/geotoolz-patcher
-        run: uv run --no-sync pytest -q --no-cov
+        run: uv run --no-sync pytest -q --no-cov -m "$UNIT"
 
   # `pip install geotoolz-products` without extras: every module imports,
   # the reference reader loads a GeoArray, extra-backed features fail only
@@ -315,8 +344,10 @@ jobs:
   # test suite passes with every extras-gated test skipping cleanly.
   # Crucially, geotoolz itself is absent: readers never depend on it.
   geotoolz-products-base:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.base), 'geotoolz-products')
+    needs: scope
+    if: >-
+      needs.scope.outputs.code == 'true' && (needs.scope.outputs.packages == '*'
+      || contains(format(' {0} ', needs.scope.outputs.packages), ' geotoolz-products '))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -409,14 +440,16 @@ jobs:
       # package's fail_under floor is for the all-extras run in ci.yml.
       - name: Test geotoolz-products (base install)
         working-directory: packages/geotoolz-products
-        run: uv run --no-sync pytest -q --no-cov -m "not slow and not live and not integration"
+        run: uv run --no-sync pytest -q --no-cov -m "$UNIT"
 
   # `pip install geotoolz-cloud` without extras: the client pool works,
   # every module imports, and COG reads fail only when used, naming the
   # `[cog]` extra; the test suite passes with the COG tests skipping.
   geotoolz-cloud-base:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.base), 'geotoolz-cloud')
+    needs: scope
+    if: >-
+      needs.scope.outputs.code == 'true' && (needs.scope.outputs.packages == '*'
+      || contains(format(' {0} ', needs.scope.outputs.packages), ' geotoolz-cloud '))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -462,7 +495,7 @@ jobs:
           PY
       - name: Test geotoolz-cloud (base install)
         working-directory: packages/geotoolz-cloud
-        run: uv run --no-sync pytest -q --no-cov
+        run: uv run --no-sync pytest -q --no-cov -m "$UNIT"
 
   # `pip install geotoolz-array` without extras: NumPy carriers, Grid,
   # windows and crops work, JAX is never imported, and to_jax / footprint /
@@ -470,8 +503,10 @@ jobs:
   # `[georeader]` extra (gate GC3); the test suite passes with the JAX,
   # shapely, georeader and oracle tests skipping.
   geotoolz-array-base:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.base), 'geotoolz-array')
+    needs: scope
+    if: >-
+      needs.scope.outputs.code == 'true' && (needs.scope.outputs.packages == '*'
+      || contains(format(' {0} ', needs.scope.outputs.packages), ' geotoolz-array '))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -531,15 +566,17 @@ jobs:
           PY
       - name: Test geotoolz-array (base install)
         working-directory: packages/geotoolz-array
-        run: uv run --no-sync pytest -q --no-cov
+        run: uv run --no-sync pytest -q --no-cov -m "$UNIT"
 
   # `pip install xrtoolz-ops` without extras: viz, metrics and ocn import
   # without cartopy (the optional `[maps]` extra), and the base pulls neither
   # JAX nor scikit-learn (geostack gate B1). einx is allowed: geoops's
   # kernels under xrops.grad need it.
   xrtoolz-ops-base:
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.base), 'xrtoolz-ops')
+    needs: scope
+    if: >-
+      needs.scope.outputs.code == 'true' && (needs.scope.outputs.packages == '*'
+      || contains(format(' {0} ', needs.scope.outputs.packages), ' xrtoolz-ops '))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

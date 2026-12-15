@@ -6,6 +6,7 @@ on:
   # No branch filter: stacked PRs (base = another feature branch) must
   # get the same checks as PRs into main.
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,19 +18,18 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Whether the site can change: docs/, mkdocs.yml, any package's src
-  # (mkdocstrings renders the docstrings), changelogs or READMEs
-  # (scripts/ci_select.py).
-  changes:
-    uses: ./.github/workflows/changes.yml
+  # Whether docs or source changed, and no pull request stacked on this one
+  # builds the site instead.
+  scope:
+    uses: ./.github/workflows/stack-top.yml
     permissions:
       contents: read
       pull-requests: read
 
   build:
     name: docs build
-    needs: changes
-    if: needs.changes.outputs.docs == 'true'
+    needs: scope
+    if: needs.scope.outputs.docs-build == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

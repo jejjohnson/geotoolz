@@ -28,7 +28,7 @@ from pathlib import Path
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[1]
 
 #: this repository's packages: distribution -> (pyproject, import roots)
 PACKAGES: dict[str, tuple[str, tuple[str, ...]]] = {

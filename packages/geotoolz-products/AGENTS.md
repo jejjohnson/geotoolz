@@ -90,9 +90,9 @@ Object-store reads go through geotoolz-cloud (`geocloud.hdf.open_hdf5`,
   `to_georeader` / `from_georeader`).
 - Every reader is asserted to be a `geoarray.RasterSource`; inputs that
   accept a raster are tested to refuse a `GeoTensor`.
-- `live` marks tests against real APIs needing credentials (always
-  deselected); `integration` marks tests that download real public data
-  (run manually via the "Extended Tests" workflow); `slow` for long builds.
+- `validation` marks the tests that need the network: those that download real
+  public data run weekly, and those that also carry `live` call a real API that
+  needs credentials and skip without them. `slow` is for long builds.
 - Coverage gate: 80 %.
 - Each reader gets a docs page under `docs/products/` with a typed,
   shape-annotated example.

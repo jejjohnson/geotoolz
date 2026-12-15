@@ -61,7 +61,7 @@ check-env-%:
 # ---------------------------------------------------------------------------
 # Phony declarations
 # ---------------------------------------------------------------------------
-.PHONY: help install lint imports format typecheck test test-all test-slow test-doctest test-cov \
+.PHONY: test test-docs test-extended test-all help install lint imports format typecheck test-doctest test-cov \
         precommit build clean version docs docs-check docs-api docs-serve \
         gh-labels gh-sub gh-block gh-show
 
@@ -139,55 +139,34 @@ typecheck: ## 🔬 Type-check with ty (all packages)
 ##@ Testing
 # ===========================================================================
 
-test: ## 🧪 Run fast tests across all packages (no coverage)
-	@printf "$(YELLOW)>>> Running fast tests (no coverage)...$(RESET)\n"
-	cd packages/geotoolz-ops && uv run pytest -v -o addopts=--strict-markers -m "not slow and not integration"
-	cd packages/geotoolz && uv run pytest -v -o addopts=--strict-markers
-	cd packages/geotoolz-patcher && uv run pytest -v -o addopts=--strict-markers
-	cd packages/geotoolz-catalog && uv run pytest -v -o addopts="--strict-markers --ignore=tests/bench -m 'not live'"
-	cd packages/geotoolz-products && uv run pytest -v -o addopts=--strict-markers -m "not slow and not live and not integration"
-	cd packages/geotoolz-cloud && uv run pytest -v -o addopts=--strict-markers
-	cd packages/geotoolz-array && uv run pytest -v -o addopts=--strict-markers
-	cd packages/xrtoolz-products && uv run pytest -v -o addopts=--strict-markers -m "not slow and not integration"
-	cd packages/xrtoolz-ops && uv run pytest -v -o addopts=--strict-markers -m "not slow and not integration"
-	cd packages/xrtoolz && uv run pytest -v -o addopts=--strict-markers -m "not slow and not integration"
-	@printf "$(GREEN)>>> ✅ Tests passed!$(RESET)\n"
+test: ## 🧪 Run the unit tier: unmarked tests, no coverage
+	@printf "$(YELLOW)>>> Running the unit tests...$(RESET)\n"
+	uv run --script .github/scripts/ci.py run unit
+	@printf "$(GREEN)>>> ✅ Passed!$(RESET)\n"
 
-test-all: ## 🧪 Run ALL tests including slow/integration (no coverage)
-	@printf "$(YELLOW)>>> Running full test suite (no coverage)...$(RESET)\n"
-	cd packages/geotoolz-ops && uv run pytest -v -o addopts=--strict-markers
-	cd packages/geotoolz-patcher && uv run pytest -v -o addopts=--strict-markers
-	cd packages/geotoolz-catalog && uv run pytest -v -o addopts="--strict-markers --ignore=tests/bench -m 'not live'"
-	cd packages/geotoolz-products && uv run pytest -v -o addopts=--strict-markers -m "not live"
-	cd packages/geotoolz-cloud && uv run pytest -v -o addopts=--strict-markers
-	cd packages/geotoolz-array && uv run pytest -v -o addopts=--strict-markers
-	cd packages/xrtoolz-products && uv run pytest -v -o addopts=--strict-markers
-	cd packages/xrtoolz-ops && uv run pytest -v -o addopts=--strict-markers
-	cd packages/xrtoolz && uv run pytest -v -o addopts=--strict-markers
-	@printf "$(GREEN)>>> ✅ Tests passed!$(RESET)\n"
+test-docs: ## 📚 Run the tests that read a README, a page or a notebook
+	@printf "$(YELLOW)>>> Running the docs tests...$(RESET)\n"
+	uv run --script .github/scripts/ci.py run docs
+	@printf "$(GREEN)>>> ✅ Passed!$(RESET)\n"
 
-test-slow: ## 🐢 Run only the slow/integration tiers (no coverage)
-	@printf "$(YELLOW)>>> Running slow/integration tests (no coverage)...$(RESET)\n"
-	cd packages/geotoolz-ops && uv run pytest -v -o addopts=--strict-markers -m "slow or integration"
-	cd packages/geotoolz-products && uv run pytest -v -o addopts=--strict-markers -m "slow or integration"
-	cd packages/xrtoolz-products && (uv run pytest -v -o addopts=--strict-markers -m "slow or integration" || [ $$? -eq 5 ])
-	cd packages/xrtoolz-ops && (uv run pytest -v -o addopts=--strict-markers -m "slow or integration" || [ $$? -eq 5 ])
-	@printf "$(GREEN)>>> ✅ Tests passed!$(RESET)\n"
+test-extended: ## 🐢 Run the slow and integration tests (CI runs them after the merge)
+	@printf "$(YELLOW)>>> Running the extended tests...$(RESET)\n"
+	uv run --script .github/scripts/ci.py run extended
+	@printf "$(GREEN)>>> ✅ Passed!$(RESET)\n"
+
+test-all: ## 🧪 Run every tier, validation included
+	@printf "$(YELLOW)>>> Running every test...$(RESET)\n"
+	uv run --script .github/scripts/ci.py run all
+	@printf "$(GREEN)>>> ✅ Passed!$(RESET)\n"
 
 test-doctest: ## 📚 Run the xrops docstring examples (doctests): xrops.Operator, xrops.grad
 	cd packages/xrtoolz-ops && uv run pytest --doctest-modules src/xrops/_src src/xrops/grad --no-cov -q
 
-test-cov: ## 📊 Run fast tests with coverage reports (same tier as CI)
+test-cov: ## 📊 Run every package's unit and docs tests with its own coverage floor
 	@printf "$(YELLOW)>>> Running tests with coverage...$(RESET)\n"
-	cd packages/geotoolz-ops && uv run pytest -v -m "not slow and not integration"
-	cd packages/geotoolz-patcher && uv run pytest -v
-	cd packages/geotoolz-catalog && uv run pytest -v
-	cd packages/geotoolz-products && uv run pytest -v -m "not slow and not live and not integration"
-	cd packages/geotoolz-cloud && uv run pytest -v
-	cd packages/geotoolz-array && uv run pytest -v
-	cd packages/xrtoolz-products && uv run pytest -v -m "not slow and not integration"
-	cd packages/xrtoolz-ops && uv run pytest -v -m "not slow and not integration"
-	cd packages/xrtoolz && uv run pytest -v -m "not slow and not integration"
+	for package in geotoolz-ops geotoolz-array geotoolz-patcher geotoolz-catalog geotoolz-cloud geotoolz-products xrtoolz-ops xrtoolz-products; do \
+		(cd packages/$$package && uv run pytest -v -m "not slow and not integration and not validation") || exit 1; \
+	done
 	@printf "$(GREEN)>>> ✅ Coverage reports generated!$(RESET)\n"
 
 # ===========================================================================

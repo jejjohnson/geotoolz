@@ -3,7 +3,7 @@ name: Deploy Docs
 on:
   push:
     branches: [main]
-    # The site's inputs (the same rule as ci_select.py's docs build): a merge
+    # The site's inputs (as in docs.yml): a merge
     # that touches none of them would redeploy the same site.
     paths:
       - docs/**

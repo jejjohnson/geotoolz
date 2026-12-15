@@ -15,7 +15,7 @@ make docs-serve    # build, then serve public/ at http://127.0.0.1:8000
 make docs-api      # build only the API reference into site/
 ```
 
-mystmd is a Node CLI: install it with `npm install -g mystmd`. `.github/workflows/docs.yml` builds and checks the site on every pull request whose changes reach it (`scripts/ci_select.py`), and `.github/workflows/pages.yml` deploys `public/` from `main` with GitHub Actions.
+mystmd is a Node CLI: install it with `npm install -g mystmd`. `.github/workflows/docs.yml` builds and checks the site on every pull request that changes docs or source, and `.github/workflows/pages.yml` deploys `public/` from `main` with GitHub Actions.
 
 ## The table of contents
 

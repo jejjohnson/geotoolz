@@ -3,10 +3,10 @@
 The bucket is anonymous and free, so these need only network access: they
 list one archived 10-minute slot and download two small files (~3 MB, one
 full-disk B13 segment; ~1 MB, the Japan-area B13 scan). Marked
-``integration``: they run from the "Extended Tests" workflow or
-``make test-slow``, never in the automatic CI tier::
+``validation``, as every test that needs the network: they run weekly
+(``full-tests.yml``), never on a pull request::
 
-    pytest -m integration tests/himawari
+    pytest -m validation tests/himawari
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from geoproducts import himawari
 from geoproducts.himawari import aws
 
 
-pytestmark = pytest.mark.integration
+pytestmark = pytest.mark.validation
 
 # A fixed, archived slot: the bucket keeps the full record.
 SLOT = datetime(2026, 10, 7, 3, 0)

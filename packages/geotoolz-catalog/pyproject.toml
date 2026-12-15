@@ -222,6 +222,7 @@ invalid-return-type = "ignore"
 unresolved-attribute = "ignore"
 
 [tool.pytest.ini_options]
+xfail_strict = true
 filterwarnings = [
     # W2 (jejjohnson/geostack#67): no carrier in this package or its tests
     # takes its dims from the data's rank (geotoolz-array 0.3 deprecation).
@@ -239,15 +240,11 @@ python_files = ["test_*.py", "bench_*.py"]
 # ``uv run pytest tests/bench --benchmark-only``.
 addopts = "--cov=src/geocatalog --cov-report=term-missing --cov-report=xml:coverage.xml --ignore=tests/bench -m 'not live' --strict-markers"
 markers = [
-    # Tests that hit real external services (Planetary Computer, NASA
-    # CMR, etc.). Skipped by default — `addopts` filters them out — so
-    # CI is deterministic and offline-friendly. Run on demand with
-    # ``uv run pytest -m live --no-cov``.
-    "live: requires network access to a real upstream API",
-    # Tests that take tens of seconds (the Hypothesis property suites).
-    # They still run in CI's all-extras job; deselect locally with
-    # ``-m "not slow"`` for a quick loop.
-    "slow: takes tens of seconds; still runs in the all-extras CI job",
+    "docs: reads a README, a docs page, a notebook or a skill card",
+    "slow: correct but over the 5 s unit budget; runs after the merge",
+    "integration: an end-to-end workflow, or several stack libraries together; runs after the merge",
+    "validation: compares with a reference outside the repository, or needs the network; runs weekly",
+    "live: calls a real external API; always with `validation`",
 ]
 
 [tool.coverage.run]

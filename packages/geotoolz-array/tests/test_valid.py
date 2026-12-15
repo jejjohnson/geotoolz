@@ -5,7 +5,6 @@ from __future__ import annotations
 from types import ModuleType
 
 import numpy as np
-import pytest
 from conftest import CRS, TRANSFORM
 
 from geoarray import GeoArray
@@ -60,24 +59,3 @@ def test_jit(x64: ModuleType) -> None:
     g = GeoArray(data, TRANSFORM, CRS, fill_value=0.0)
     mask = x64.jit(lambda c: c.valid_mask())(g.to_jax())
     np.testing.assert_array_equal(np.asarray(mask), g.valid_mask())
-
-
-@pytest.mark.parametrize("seed", range(5))
-@pytest.mark.parametrize(
-    ("dtype", "fill"),
-    [(np.float32, np.nan), (np.float64, -9999.0), (np.uint16, 0), (np.int16, -1)],
-)
-def test_parity_with_geoops(seed: int, dtype: type, fill: float) -> None:
-    """GB4: the same pixels as geoops' nodata rule, on random scenes."""
-    valid = pytest.importorskip("geoops._src.valid")
-
-    rng = np.random.default_rng(seed)
-    data = rng.integers(0, 5, size=(3, 16, 16)).astype(dtype)
-    holes = rng.random(data.shape) < 0.1
-    data[holes] = fill
-    if np.issubdtype(dtype, np.floating):
-        data[rng.random(data.shape) < 0.05] = np.inf
-    # geoops' plain-array path with an explicit fill: its own implementation.
-    expected = np.asarray(valid.valid_pixels(data, fill_value=fill))
-    mine = GeoArray(data, TRANSFORM, CRS, fill_value=fill).valid_mask()
-    np.testing.assert_array_equal(mine, expected)

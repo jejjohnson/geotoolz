@@ -433,6 +433,7 @@ class TestEarthAccessAuthStatus:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.validation
 @pytest.mark.live
 class TestEarthAccessLive:
     """End-to-end against the real NASA CMR via earthaccess.

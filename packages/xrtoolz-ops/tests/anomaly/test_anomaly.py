@@ -171,6 +171,7 @@ def test_smoothing_fills_an_empty_day_and_leaves_an_empty_window():
     assert np.isnan(float(smooth.sel(dayofyear=200)))
 
 
+@pytest.mark.slow
 def test_smoothing_keeps_dims_names_attrs_and_laziness(ds_global):
     ds_global["ssh"].attrs["units"] = "m"
     expected = calculate_climatology_smoothed(ds_global, window=5)

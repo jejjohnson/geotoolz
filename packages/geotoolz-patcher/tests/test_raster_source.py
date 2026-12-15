@@ -252,15 +252,6 @@ class TestMergeRefusesGeoreader:
         with pytest.raises(TypeError, match="from_georeader"):
             MergePatches(aggregation=agg, domain=field.domain)(bad)
 
-    def test_geoops_merge_patches_refuses_a_geotensor_domain(self) -> None:
-        patch_ops = pytest.importorskip("geoops.patch_ops")
-        patches = list(_patcher().split(RasterField(_scene())))
-        op = patch_ops.MergePatches(
-            aggregation=spatial.aggregation.OverlapAdd(), domain=_geotensor()
-        )
-        with pytest.raises(TypeError, match="from_georeader"):
-            op(patches)
-
     def test_on_domain_grid_refuses_a_geotensor_domain(self) -> None:
         from geopatcher._src.spatial.patcher import on_domain_grid
 

@@ -244,8 +244,8 @@ Run from the repository root (see the root [`Makefile`](../../Makefile)):
 
 ```bash
 make install     # uv sync --all-packages --all-groups --all-extras + pre-commit hooks
-make test        # fast tier of all four packages (geotoolz: -m "not slow and not integration")
-make test-all    # + geotoolz slow / integration tiers
+make test        # the unit tests of every package
+make test-all    # every tier
 make lint        # ruff check .   (entire repo)
 make format      # ruff format . && ruff check --fix .
 make typecheck   # ty check, per package
@@ -257,8 +257,8 @@ geotoolz's own tests run from this directory, so its pytest config
 
 ```bash
 cd packages/geotoolz-ops
-uv run pytest -m "not slow and not integration"   # fast tier, as in CI
-uv run pytest tests/test_indices.py -v            # one file
+uv run pytest -m "not slow and not integration and not validation"   # unit and docs tests, as in CI
+uv run pytest tests/test_indices.py -v                               # one file
 ```
 
 Pre-commit checklist (mirrors CI), from the repository root:

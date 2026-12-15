@@ -203,6 +203,7 @@ def test_gap_fill_idw_matches_legacy(radius: int, power: float) -> None:
     np.testing.assert_allclose(got, want, rtol=0, atol=1e-9)
 
 
+@pytest.mark.slow
 def test_gap_fill_idw_matches_legacy_per_plane() -> None:
     arr = _gappy(shape=(2, 3, 16, 16), seed=3)
     got = gap_fill_idw(arr, power=2.0, radius=3)

@@ -131,6 +131,7 @@ invalid-argument-type = "ignore"
 invalid-return-type = "ignore"
 
 [tool.pytest.ini_options]
+xfail_strict = true
 filterwarnings = [
     # W2 (jejjohnson/geostack#67): no carrier in this package or its tests
     # takes its dims from the data's rank (geotoolz-array 0.3 deprecation).
@@ -138,6 +139,12 @@ filterwarnings = [
 ]
 testpaths = ["tests"]
 addopts = "--cov=src/geocloud --cov-report=term-missing --cov-report=xml:coverage.xml --strict-markers"
+markers = [
+    "docs: reads a README, a docs page, a notebook or a skill card",
+    "slow: correct but over the 5 s unit budget; runs after the merge",
+    "integration: an end-to-end workflow, or several stack libraries together; runs after the merge",
+    "validation: compares with a reference outside the repository, or needs the network; runs weekly",
+]
 
 [tool.coverage.run]
 source = ["src/geocloud"]
