@@ -75,6 +75,10 @@ project:
               title: "Normalise for training and inference"
             - file: operators/io.md
               title: "Read HDF and NetCDF files"
+        - title: "Design"
+          children:
+            - file: operators/design/viewers.md
+              title: "Carriers on a map (lonboard, JupyterGIS)"
         - title: "Tutorials"
           children:
             - file: operators/notebooks/operators_lake_tahoe.ipynb
