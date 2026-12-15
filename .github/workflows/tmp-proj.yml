@@ -1,0 +1,24 @@
+name: tmp proj
+on:
+  push:
+    branches: [fix/weekly-run]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: astral-sh/setup-uv@v7
+      - run: |
+          curl -sI https://cdn.proj.org/us_nga_egm08_25.tif | head -5
+          curl -s -o /dev/null -w "%{http_code}\n" -r 0-16383 https://cdn.proj.org/us_nga_egm08_25.tif
+          cat > gd.py <<'P'
+          import pyproj
+          from pyproj import network
+          from pyproj.transformer import TransformerGroup
+          network.set_network_enabled(True)
+          g = TransformerGroup("EPSG:4326+3855", "EPSG:4979", always_xy=True)
+          print(g.best_available, g.transformers[0].transform([150.0, 12.0], [-30.0, 55.0], [0.0, 0.0]))
+          P
+          env | grep -iE "proj|cert|curl" || true
+          PROJ_DEBUG=3 uv run --no-project --python 3.12 --with pyproj==3.7.2 gd.py 2>&1 | tail -40
