@@ -7,18 +7,26 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: "3.12"
+      PROJ_DEBUG: "3"
     steps:
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
+      - run: uv sync -q --frozen --all-packages --all-groups --all-extras
       - run: |
-          curl -sI https://cdn.proj.org/us_nga_egm08_25.tif | head -5
-          curl -s -o /dev/null -w "%{http_code}\n" -r 0-16383 https://cdn.proj.org/us_nga_egm08_25.tif
-          cat > gd.py <<'P'
-          import pyproj
-          from pyproj import network
+          cat > /tmp/gd.py <<'P'
+          import pyproj, certifi, sys
+          from pyproj import network, datadir
           from pyproj.transformer import TransformerGroup
           network.set_network_enabled(True)
+          print(pyproj.__version__, pyproj.proj_version_str, certifi.where(), datadir.get_data_dir())
           g = TransformerGroup("EPSG:4326+3855", "EPSG:4979", always_xy=True)
           print(g.best_available, g.transformers[0].transform([150.0, 12.0], [-30.0, 55.0], [0.0, 0.0]))
           P
-          env | grep -iE "proj|cert|curl" || true
-          PROJ_DEBUG=3 uv run --no-project --python 3.12 --with pyproj==3.7.2 gd.py 2>&1 | tail -40
+          uv run --no-sync python /tmp/gd.py 2>&1 | tail -30
+      - working-directory: packages/geotoolz-ops
+        run: |
+          t=tests/test_to_ellipsoidal.py
+          uv run --no-sync pytest -s -q -m validation --no-cov $t 2>&1 | grep -iE "proj|curl|passed|failed|Error" | head -40 || true
+          echo ==== whole; uv run --no-sync pytest -s -q -m validation --no-cov tests 2>&1 | grep -iE "pj_|proj_|curl|passed|failed|Error" | head -40 || true
