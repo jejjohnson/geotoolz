@@ -109,10 +109,10 @@ class ParsedURI:
         if self.scheme == "":
             return Path(self.raw)
         if self.scheme == "file":
-            path = self.path
+            path = url2pathname(self.path)
             if self.netloc and self.netloc != "localhost":
-                path = f"//{self.netloc}{path}"  # UNC share
-            return Path(url2pathname(path))
+                path = f"//{self.netloc}{path}"  # UNC share; 3.14 refuses it above
+            return Path(path)
         return None
 
     def gdal_path(self) -> str | None:

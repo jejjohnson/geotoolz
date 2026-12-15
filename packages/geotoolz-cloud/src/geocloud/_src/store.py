@@ -148,10 +148,10 @@ def local_path(location: Location) -> Path | None:
     if head.lower() != "file":
         return None
     parts = urlsplit(text)
-    path = parts.path
+    path = url2pathname(parts.path)
     if parts.netloc and parts.netloc.lower() != "localhost":
-        path = f"//{parts.netloc}{path}"  # a UNC share
-    return Path(url2pathname(path))
+        path = f"//{parts.netloc}{path}"  # a UNC share; 3.14 refuses it above
+    return Path(path)
 
 
 def _absolute(path: Path) -> Path:
