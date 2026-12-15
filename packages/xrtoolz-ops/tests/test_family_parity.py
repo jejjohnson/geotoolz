@@ -5,6 +5,8 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "family_parity.py"
 spec = importlib.util.spec_from_file_location("family_parity", SCRIPT)
@@ -19,6 +21,7 @@ def test_every_shared_family_names_its_job() -> None:
     assert set(geo) & set(xr) == set(fp.SAME_JOB)
 
 
+@pytest.mark.docs
 def test_the_checked_in_table_is_current() -> None:
     geo, xr = fp.families("geoops"), fp.families("xrops")
     assert fp.PAGE.read_text(encoding="utf-8") == fp.table(geo, xr, fp.SAME_JOB), (

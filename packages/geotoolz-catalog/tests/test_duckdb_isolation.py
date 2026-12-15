@@ -56,6 +56,7 @@ def test_set_algebra_creates_no_named_views() -> None:
     assert _user_views(a.con) == 0
 
 
+@pytest.mark.slow
 def test_derived_catalogs_stable_across_later_operations() -> None:
     a = DuckDBGeoCatalog.from_memory(_mem("a", shapely.box(0, 0, 10, 10)))
     x = a.intersect(_mem("b", shapely.box(5, 5, 6, 6)))
