@@ -30,6 +30,10 @@ members = [
     "xrtoolz-ops",
     "xrtoolz-products",
 ]
+constraints = [
+    { name = "pyhdf", marker = "python_full_version < '3.14'", specifier = "<0.11.7" },
+    { name = "pyhdf", marker = "python_full_version >= '3.14'", specifier = ">=0.11.7" },
+]
 overrides = [
     { name = "pipekit-array", extras = ["numpy", "compat"], git = "https://github.com/jejjohnson/pipekit?subdirectory=packages%2Fpipekit-array&tag=pipekit-array-v0.3.4" },
     { name = "pipekit-ops", git = "https://github.com/jejjohnson/pipekit?subdirectory=packages%2Fpipekit-ops&tag=pipekit-array-v0.3.4" },
@@ -1898,7 +1902,8 @@ fsspec = [
     { name = "fsspec" },
 ]
 hdf4 = [
-    { name = "pyhdf" },
+    { name = "pyhdf", version = "0.11.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.14'" },
+    { name = "pyhdf", version = "0.11.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.14'" },
 ]
 hdf5 = [
     { name = "h5py" },
@@ -5224,10 +5229,43 @@ wheels = [
 
 [[package]]
 name = "pyhdf"
+version = "0.11.6"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version == '3.13.*' and platform_machine == 'ARM64' and sys_platform == 'win32'",
+    "python_full_version < '3.13' and platform_machine == 'ARM64' and sys_platform == 'win32'",
+    "python_full_version == '3.13.*' and platform_machine != 'ARM64' and sys_platform == 'win32'",
+    "python_full_version < '3.13' and platform_machine != 'ARM64' and sys_platform == 'win32'",
+    "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten'",
+    "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+]
+dependencies = [
+    { name = "numpy", marker = "python_full_version < '3.14'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b8/7b/ce37450155a25fe6edebb6aa7a4e3d928833ae88db73de4e47071973e836/pyhdf-0.11.6.tar.gz", hash = "sha256:9f6de3dd0a9651581e11e9a20f33ba16f4c79fb316c76082060ab33aeef98c5a", size = 150021, upload-time = "2025-01-05T04:02:36.913Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2e/ac/6dec1412b0fe5b441c242e9d1216adfec331f4b56bf46c095979b5dc4c4b/pyhdf-0.11.6-cp312-cp312-macosx_14_0_arm64.whl", hash = "sha256:053142ed95142cf946d66281e8c864d2197a32ef0d15927098dd42a7c578fafa", size = 533888, upload-time = "2025-01-05T04:03:57.337Z" },
+    { url = "https://files.pythonhosted.org/packages/98/c7/2f4622b8b24585eab712aaa8d515e81673164ce5ffc2e99772fbc50d42dc/pyhdf-0.11.6-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:4ae014b96a5cab50226a8ee69f06275a37e9f0b3641694e34737196f593254c6", size = 780339, upload-time = "2025-01-05T04:04:00.116Z" },
+    { url = "https://files.pythonhosted.org/packages/1f/c4/69f0d35e789be4b0bc18ccfcaa3c59de9cf2ac3713cadb76bc93caf2f9b9/pyhdf-0.11.6-cp312-cp312-win_amd64.whl", hash = "sha256:39265924b78d43bef273ab512139a8ff5459991b8f7729563177e45b51b64a28", size = 188656, upload-time = "2025-01-05T04:04:02.457Z" },
+    { url = "https://files.pythonhosted.org/packages/51/fe/96a539be4a88cd4fbab3c30c8f0a89c0af69c4348ab3183bc586da498ee3/pyhdf-0.11.6-cp313-cp313-macosx_14_0_arm64.whl", hash = "sha256:5f681a6c50ce8d452d7cca0d41f24f7706ced85e0651a12d71051ebd2261af16", size = 533896, upload-time = "2025-01-05T04:04:06.556Z" },
+    { url = "https://files.pythonhosted.org/packages/09/de/7a274c2dcbfc7a1c8d65f0d1e5bda2829fdaf509f39e97463348661bab93/pyhdf-0.11.6-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:b068905a11a095444cea19b128c23cbb0e5935a4a3bde764a2288b59ec0eb4a5", size = 780316, upload-time = "2025-01-05T04:04:07.914Z" },
+    { url = "https://files.pythonhosted.org/packages/4b/ac/0849725e532eb4cc3578afce74685d0f0c8b8fe65cf18b688c7240cec54e/pyhdf-0.11.6-cp313-cp313-win_amd64.whl", hash = "sha256:2cce1f316ecc22472661a73470b4a7c92ce19ad17dbf58eed0615eecf6c8827d", size = 188666, upload-time = "2025-01-05T04:04:09.201Z" },
+]
+
+[[package]]
+name = "pyhdf"
 version = "0.11.7"
 source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version >= '3.14' and platform_machine == 'ARM64' and sys_platform == 'win32'",
+    "python_full_version >= '3.14' and platform_machine != 'ARM64' and sys_platform == 'win32'",
+    "python_full_version >= '3.14' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+]
 dependencies = [
-    { name = "numpy" },
+    { name = "numpy", marker = "python_full_version >= '3.14'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/2d/cf/5717eee8aed4afd493aecf111c1a459ee7569f27671df6aacf40c39599f3/pyhdf-0.11.7.tar.gz", hash = "sha256:5c015589e0d01c191f70855a016ccd8c19106aba7390c9204f3e2a1b7080d335", size = 156049, upload-time = "2026-07-11T20:04:22.993Z" }
 wheels = [

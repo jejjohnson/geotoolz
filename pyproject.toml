@@ -76,6 +76,12 @@ override-dependencies = [
     "pipekit-ops @ git+https://github.com/jejjohnson/pipekit@pipekit-array-v0.3.4#subdirectory=packages/pipekit-ops",
     "pipekit-train[equinox] @ git+https://github.com/jejjohnson/pipekit@pipekit-array-v0.3.4#subdirectory=packages/pipekit-train",
 ]
+# pyhdf 0.11.7 has the first wheel for Python 3.14, and its Apple Silicon wheels
+# need macOS 26; 0.11.6 still has wheels for macOS 14.
+constraint-dependencies = [
+    "pyhdf<0.11.7; python_version < '3.14'",
+    "pyhdf>=0.11.7; python_version >= '3.14'",
+]
 
 [build-system]
 requires = ["hatchling"]
