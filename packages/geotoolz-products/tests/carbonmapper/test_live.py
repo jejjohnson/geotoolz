@@ -34,6 +34,7 @@ from geoproducts.carbonmapper.products import CMCollectionSpec, _parse_asset_url
 
 
 pytestmark = [
+    pytest.mark.validation,
     pytest.mark.live,
     pytest.mark.skipif(
         os.environ.get("CARBONMAPPER_LIVE") != "1",

@@ -85,9 +85,10 @@ xrops's calculus is `xrops.grad`, on geoops's difference kernels (`geotoolz-ops`
 
 ```bash
 make install              # uv sync --all-packages --all-groups --all-extras + hooks
-make test                 # Fast tier across all three packages
-make test-all             # Everything, including slow/integration
-make test-slow            # Only the slow/integration tiers
+make test                 # The unit tier, every package
+make test-docs            # The tests that read a README, a page or a notebook
+make test-extended        # The slow and integration tests
+make test-all             # Every tier
 make test-doctest         # Docstring examples in xrops.Operator and xrops.grad
 make format               # Auto-fix: ruff format . && ruff check --fix .
 make lint                 # Lint code: ruff check .
@@ -107,19 +108,7 @@ cd packages/xrtoolz-ops && uv run pytest tests/grad/test_spherical.py -v
 
 ### Test tiers
 
-Tests are markered `slow` / `integration` (strict markers, registered in
-each package's `pyproject.toml`). Automatic CI runs only the fast tier, as
-one parallel job per package, each from its own directory so its pytest and
-coverage config applies. On a pull request it runs only the packages the change
-can affect, on Python 3.13: `xrtoolz-products` also runs `xrtoolz-ops` and
-`xrtoolz`, `xrtoolz-ops` also runs `xrtoolz`, any package change or a change to
-`scripts/` or `docs/xarray/api/families.md` also runs `xrtoolz-ops` (its
-dependency-rule and family-parity tests scan every package), shared config
-(`pyproject.toml`, `uv.lock`, `.python-version`, `ci.yml`) runs everything, and
-docs or notebooks alone run nothing. On `main` every package runs on 3.12 and
-3.13. The "Tests passed" check summarises the matrix. The slow and integration tiers run manually via the "Extended Tests"
-workflow (`workflow_dispatch`) or `make test-slow`. Never add a slow or
-network-touching test without one of these markers.
+The tiers are those of the root `AGENTS.md` ("Test tiers"): an unmarked test takes at most 5 s, and `docs`, `slow`, `integration` and `validation` mark the rest. Never add a slow or network-touching test without its marker.
 
 ### Pre-commit checklist (all four must pass)
 

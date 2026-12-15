@@ -165,7 +165,7 @@ def test_a_pixel_off_the_grid_raises(egm2008_grid: None) -> None:
         gz.geom.ToEllipsoidal()(_dem(np.zeros((2, 2)), lon=150.0, lat=-30.0))
 
 
-@pytest.mark.integration
+@pytest.mark.validation
 def test_the_undulation_matches_proj_network_test_value() -> None:
     """Over PROJ's network (cdn.proj.org): the full grid, a second PROJ value."""
     network = pyproj_network.is_network_enabled()

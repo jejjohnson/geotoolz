@@ -358,6 +358,7 @@ class TestCMRGeometryHardening:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.validation
 @pytest.mark.live
 class TestCMRLive:
     """End-to-end against real NASA CMR. Skipped by default."""

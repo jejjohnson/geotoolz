@@ -233,15 +233,15 @@ no-matching-overload = "warn"
 unresolved-attribute = "warn"
 
 [tool.pytest.ini_options]
+xfail_strict = true
 testpaths = ["tests"]
 addopts = "--cov=src/xrops --cov-report=term-missing --cov-report=xml:coverage.xml --strict-markers"
-# Tier markers. The default CI run excludes `slow` and `integration`
-# (see .github/workflows/ci.yml); the extended tiers run manually via
-# the "Extended Tests" workflow_dispatch workflow or `make test-slow`.
 markers = [
+    "docs: reads a README, a docs page, a notebook or a skill card",
+    "slow: correct but over the 5 s unit budget; runs after the merge",
+    "integration: an end-to-end workflow, or several stack libraries together; runs after the merge",
+    "validation: compares with a reference outside the repository, or needs the network; runs weekly",
     "dask: exercises dask-backed (chunked) xarray inputs",
-    "slow: long-running tests (subprocess isolation checks, heavy optional deps) — excluded from the default CI run",
-    "integration: tests that touch external services or real remote data — run manually, never in automatic CI",
 ]
 
 [tool.coverage.run]

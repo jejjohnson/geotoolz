@@ -16,6 +16,10 @@ import re
 from pathlib import Path
 from types import ModuleType
 
+import pytest
+
+
+pytestmark = pytest.mark.docs
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PACKAGE_ROOT = REPO_ROOT / "packages" / "geotoolz-ops"

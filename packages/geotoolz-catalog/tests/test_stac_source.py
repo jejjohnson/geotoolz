@@ -484,6 +484,7 @@ class TestSTACSourceConstruction:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.validation
 @pytest.mark.live
 class TestSTACSourceLive:
     """End-to-end against the real Planetary Computer.

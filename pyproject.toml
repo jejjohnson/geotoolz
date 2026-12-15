@@ -216,6 +216,105 @@ known-first-party = [
 [tool.ty.environment]
 python-version = "3.12"
 
+[tool.pytest.ini_options]
+xfail_strict = true
+strict_markers = true
+# The tests that read the whole workspace. Each package under packages/ has its
+# own pytest configuration and runs from its own directory.
+testpaths = ["tests"]
+# The two umbrellas both have a tests/test_umbrella.py.
+addopts = "--import-mode=importlib"
+markers = [
+    "docs: reads a README, a docs page, a notebook or a skill card",
+    "slow: correct but over the 5 s unit budget; runs after the merge",
+    "integration: an end-to-end workflow, or several stack libraries together; runs after the merge",
+    "validation: compares with a reference outside the repository, or needs the network; runs weekly",
+]
+
+# What this repository's CI does differently from the rest of the stack; the
+# options are listed in .github/scripts/ci.py. A lane with `directory` uses the
+# pytest configuration of that package. `pytest_no_skips` (scripts/) fails a lane
+# whose tests skip: every extra is installed, so a skip hides a missing one.
+[tool.geostack.ci]
+sync = ["--all-packages", "--all-groups", "--all-extras"]
+
+[[tool.geostack.ci.lanes]]
+name = "workspace"
+paths = ["tests", "packages/geotoolz/tests", "packages/xrtoolz/tests"]
+coverage = false
+
+[[tool.geostack.ci.lanes]]
+name = "geoops"
+directory = "packages/geotoolz-ops"
+
+[[tool.geostack.ci.lanes]]
+name = "geoarray"
+directory = "packages/geotoolz-array"
+pytest = ["-p", "pytest_no_skips"]
+env = { PYTHONPATH = "../../scripts" }
+
+[[tool.geostack.ci.lanes]]
+name = "geopatcher"
+directory = "packages/geotoolz-patcher"
+pytest = ["-p", "pytest_no_skips"]
+env = { PYTHONPATH = "../../scripts" }
+
+[[tool.geostack.ci.lanes]]
+name = "geocatalog"
+directory = "packages/geotoolz-catalog"
+pytest = ["-p", "pytest_no_skips"]
+env = { PYTHONPATH = "../../scripts", HYPOTHESIS_PROFILE = "ci" }
+
+# Time handling must not depend on the runner's local zone (#235): the catalog
+# suite runs again in a zone with a UTC offset and daylight saving.
+[[tool.geostack.ci.lanes]]
+name = "geocatalog-tz"
+directory = "packages/geotoolz-catalog"
+pytest = ["-p", "pytest_no_skips"]
+env = { PYTHONPATH = "../../scripts", HYPOTHESIS_PROFILE = "ci", TZ = "America/New_York" }
+tiers = ["unit", "extended"]
+coverage = false
+
+[[tool.geostack.ci.lanes]]
+name = "geocloud"
+directory = "packages/geotoolz-cloud"
+pytest = ["-p", "pytest_no_skips"]
+env = { PYTHONPATH = "../../scripts" }
+
+[[tool.geostack.ci.lanes]]
+name = "geoproducts"
+directory = "packages/geotoolz-products"
+pytest = ["-p", "pytest_no_skips"]
+env = { PYTHONPATH = "../../scripts" }
+
+[[tool.geostack.ci.lanes]]
+name = "xrops"
+directory = "packages/xrtoolz-ops"
+pytest = ["-p", "pytest_no_skips"]
+env = { PYTHONPATH = "../../scripts" }
+
+# The docstring examples of xrops.Operator and xrops.grad.
+[[tool.geostack.ci.lanes]]
+name = "xrops-doctests"
+directory = "packages/xrtoolz-ops"
+pytest = ["-p", "pytest_no_skips", "--doctest-modules"]
+env = { PYTHONPATH = "../../scripts" }
+paths = ["src/xrops/_src", "src/xrops/grad"]
+tiers = ["unit"]
+coverage = false
+
+[[tool.geostack.ci.lanes]]
+name = "xrproducts"
+directory = "packages/xrtoolz-products"
+pytest = ["-p", "pytest_no_skips"]
+env = { PYTHONPATH = "../../scripts" }
+
+# The unit tests of every package together, combined in CI's coverage job. Each
+# package's own pyproject.toml keeps its floor for a run of its whole suite.
+[tool.coverage.report]
+show_missing = true
+fail_under = 80
+
 # Import contracts (`make imports`, run in CI's test job), checked with
 # import-linter over every geotoolz package, imports inside functions included.
 [tool.importlinter]

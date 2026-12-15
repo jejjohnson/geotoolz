@@ -199,7 +199,8 @@ Run these locally before opening a PR:
 make format       # ruff format . + ruff check --fix .   (applies changes)
 make lint         # ruff check .                         (CI-style check)
 make typecheck    # ty check
-make test         # pytest
+make test         # the unit tier of pytest
+make test-docs    # the tests that read a README, a page or a notebook
 ```
 
 Note that `make format` **mutates files** — it formats and applies autofixes. `make lint` is the CI-parity read-only check. Run `make format` first, commit the result, then run `make lint` / `make test` to verify.

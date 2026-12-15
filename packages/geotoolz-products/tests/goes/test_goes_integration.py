@@ -3,11 +3,11 @@
 The buckets are anonymous and free, so these need only network access:
 they list a fixed hour of mesoscale scans, download two small files
 (~0.4 MB C13 and ~1-2 MB C01, one minute's scan each) and check the
-reader against the file's own metadata. Marked ``integration``: they run
-from the "Extended Tests" workflow or ``make test-slow``, never in the
-automatic CI tier::
+reader against the file's own metadata. Marked ``validation``, as every test
+that needs the network: they run weekly (``full-tests.yml``), never on a pull
+request::
 
-    pytest -m integration tests/goes
+    pytest -m validation tests/goes
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from geoproducts import goes, stack
 from geoproducts.goes import aws, constants
 
 
-pytestmark = pytest.mark.integration
+pytestmark = pytest.mark.validation
 
 # A fixed, archived hour: the buckets keep the full record.
 START = datetime(2026, 10, 7, 12, 0)

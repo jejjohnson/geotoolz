@@ -14,12 +14,13 @@ honestly: what ran, what passed, what was skipped.
 uv run --group lint ruff check .          # entire repo, incl. every tests/
 uv run --group lint ruff format --check .
 make typecheck                            # ty, from each package directory
-make test                                 # whole fast tier (CI runs it per package, only the affected ones)
+make test                                 # the unit tier (CI runs it per package, only the affected ones)
+make test-docs                            # the tests that read a README, a page or a notebook
 ```
 
 While iterating, run the tests (with coverage) of the package you touched
-from its directory — `cd packages/<package> && uv run pytest -q`; geotoolz's
-fast tier is `uv run pytest -q -m "not slow and not integration"` — but
+from its directory — `cd packages/<package> && uv run pytest -q`; the
+unit and docs tiers are `-m "not slow and not integration and not validation"` — but
 `make test` must pass before the commit.
 
 ## When the public API changed
@@ -42,7 +43,7 @@ It builds the prose and notebooks with mystmd and the API reference with Zensica
 
 ## When packaging, extras or imports changed
 
-- **No-extras install** — mirror `.github/workflows/base-install.yml` for the
+- **No-extras install** — mirror `.github/workflows/environments.yml` for the
   package: a scratch environment with only its base dependencies and `dev`
   group (`UV_PROJECT_ENVIRONMENT=<scratch> uv sync --locked --package
   <dist> --no-default-groups --group dev`), then run that job's smoke

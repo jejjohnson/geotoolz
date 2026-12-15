@@ -44,4 +44,12 @@ build-backend = "hatchling.build"
 packages = ["src/xrtoolz"]
 
 [tool.pytest.ini_options]
+xfail_strict = true
+strict_markers = true
 testpaths = ["tests"]
+markers = [
+    "docs: reads a README, a docs page, a notebook or a skill card",
+    "slow: correct but over the 5 s unit budget; runs after the merge",
+    "integration: an end-to-end workflow, or several stack libraries together; runs after the merge",
+    "validation: compares with a reference outside the repository, or needs the network; runs weekly",
+]

@@ -19,7 +19,7 @@ The essentials, in case you only read this file:
     and a georeader `GeoTensor` refused.
 - Reuse the shared toolkits in each package's `_src/` instead of writing new
   helpers; add missing helpers there, not inline.
-- Before committing: `make test`, `uv run --group lint ruff check .`,
+- Before committing: `make test`, `make test-docs`, `uv run --group lint ruff check .`,
   `uv run --group lint ruff format --check .`, `make typecheck` — always from
   the repo root.
 - Path-scoped standards live in `.github/instructions/`; code review follows

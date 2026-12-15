@@ -17,16 +17,16 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Which packages this change can affect (scripts/ci_select.py).
-  changes:
-    uses: ./.github/workflows/changes.yml
+  # Which packages this change can affect: a list of folders, or * for all.
+  scope:
+    uses: ./.github/workflows/stack-top.yml
     permissions:
       contents: read
       pull-requests: read
 
   typecheck:
-    needs: changes
-    if: needs.changes.outputs.typecheck != '[]'
+    needs: scope
+    if: needs.scope.outputs.packages != ''
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -42,10 +42,11 @@ jobs:
       # umbrellas (geotoolz, xrtoolz) hold no code and are skipped.
       - name: Typecheck the selected packages
         env:
-          PACKAGES: ${{ needs.changes.outputs.typecheck }}
+          PACKAGES: ${{ needs.scope.outputs.packages }}
         run: |
           status=0
-          for package in $(jq -r '.[]' <<< "$PACKAGES"); do
+          [[ "$PACKAGES" == "*" ]] && PACKAGES=$(ls packages)
+          for package in $PACKAGES; do
             [[ "$package" == "geotoolz" || "$package" == "xrtoolz" ]] && continue
             module=$(basename "$(find "packages/$package/src" -mindepth 1 -maxdepth 1 -type d ! -name '*.egg-info' | head -1)")
             echo "::group::$package ($module)"

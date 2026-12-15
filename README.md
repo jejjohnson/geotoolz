@@ -304,7 +304,7 @@ Contributors start from [`AGENTS.md`](AGENTS.md).
 
 ```bash
 make install              # uv sync (all packages, groups, extras) + hooks
-make test                 # fast tier across all six packages
+make test                 # the unit tests of every package
 make lint                 # ruff check .  (entire repo)
 make format               # ruff format + ruff check --fix
 make typecheck            # ty per package

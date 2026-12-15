@@ -127,9 +127,7 @@ spellings.
   `AGENTS.md`. The test walks every class on its own; register a new
   operator's constructor arguments in `CTOR_KWARGS` / `RUNTIME_CTOR_KWARGS`
   when it needs any.
-- Tiers: `slow` and `integration` markers; the fast tier
-  (`-m "not slow and not integration"`) runs in CI, the rest via the
-  "Extended Tests" workflow.
+- Tiers: see "Test tiers" in the root `AGENTS.md`.
 - Coverage gate: 65 % (`[tool.coverage.report] fail_under`).
 - Run from this directory: `uv run pytest tests/test_indices.py -v`.
 - jaxtyping annotations need ruff's `F722` ignore, configured in this

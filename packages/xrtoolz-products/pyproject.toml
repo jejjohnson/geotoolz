@@ -136,11 +136,14 @@ known-first-party = ["xrtoolz", "xrproducts"]
 python-version = "3.12"
 
 [tool.pytest.ini_options]
+xfail_strict = true
 testpaths = ["tests"]
 addopts = "--cov=src/xrproducts --cov-report=term-missing --cov-report=xml:coverage.xml --strict-markers"
 markers = [
-    "slow: long-running tests — excluded from the default CI run",
-    "integration: tests that touch external services — run manually, never in automatic CI",
+    "docs: reads a README, a docs page, a notebook or a skill card",
+    "slow: correct but over the 5 s unit budget; runs after the merge",
+    "integration: an end-to-end workflow, or several stack libraries together; runs after the merge",
+    "validation: compares with a reference outside the repository, or needs the network; runs weekly",
 ]
 
 [tool.coverage.run]

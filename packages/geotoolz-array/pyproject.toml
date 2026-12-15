@@ -112,8 +112,15 @@ lines-after-imports = 2
 python-version = "3.12"
 
 [tool.pytest.ini_options]
+xfail_strict = true
 testpaths = ["tests"]
 addopts = "--cov=src/geoarray --cov-report=term-missing --cov-report=xml:coverage.xml --strict-markers"
+markers = [
+    "docs: reads a README, a docs page, a notebook or a skill card",
+    "slow: correct but over the 5 s unit budget; runs after the merge",
+    "integration: an end-to-end workflow, or several stack libraries together; runs after the merge",
+    "validation: compares with a reference outside the repository, or needs the network; runs weekly",
+]
 
 [tool.coverage.run]
 source = ["src/geoarray"]
