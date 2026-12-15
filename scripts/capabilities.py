@@ -34,6 +34,7 @@ import inspect
 import pkgutil
 import sys
 import types
+import typing
 from collections import defaultdict
 from pathlib import Path
 
@@ -134,11 +135,19 @@ def _stable_repr(obj: object) -> str:
     if isinstance(obj, set | frozenset):
         items = ", ".join(sorted(repr(item) for item in obj))
         return f"{type(obj).__name__}({{{items}}})"
+    if _is_union(obj):
+        args = typing.get_args(obj)
+        return " | ".join(a.__name__ if type(a) is type else repr(a) for a in args)
     return repr(obj)
 
 
+def _is_union(obj: object) -> bool:
+    """A union alias: callable up to Python 3.13 only, and never a function."""
+    return typing.get_origin(obj) in (typing.Union, types.UnionType)
+
+
 def _summary(obj: object, *, home: tuple[str, ...] = tuple(PACKAGES)) -> str:
-    if not callable(obj):
+    if not callable(obj) or _is_union(obj):
         value = _stable_repr(obj)
         return f"`{value if len(value) <= 60 else value[:57] + '...'}`".replace(
             "|", "\\|"
@@ -154,7 +163,7 @@ def _summary(obj: object, *, home: tuple[str, ...] = tuple(PACKAGES)) -> str:
 def _kind(obj: object) -> str:
     if inspect.isclass(obj):
         return "class"
-    if callable(obj):
+    if callable(obj) and not _is_union(obj):
         return "function"
     return "constant"
 

@@ -1057,7 +1057,7 @@ current).
 |---|---|---|
 | `HDF4_SIGNATURE` | constant | `b'\x0e\x03\x13\x01'` |
 | `HDF5_SIGNATURE` | constant | `b'\x89HDF\r\n\x1a\n'` |
-| `HdfSource` | function | Re-exported from `typing`. |
+| `HdfSource` | constant | `str \| os.PathLike[str] \| typing.IO[bytes]` |
 | `PackedVariable` | class | How to decode one CF-packed variable. |
 | `affine_from_geotransform` | function | Parse a GDAL ``GeoTransform`` attribute into an ``Affine``. |
 | `attr` | function | An HDF5 attribute as a plain Python scalar / ``str`` (arrays kept). |
