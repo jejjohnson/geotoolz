@@ -1,15 +1,15 @@
 # Design: putting GeoStack carriers on a map, in lonboard and JupyterGIS
 
-**Status:** Draft, 15 Dec 2026, for the owner's decisions in §9
+**Status:** Accepted, 15 Dec 2026, with the owner's decisions in §10.1
 **Author:** jejjohnson, with Claude
 **Affects:** `geoops.viz` (new functions, two new extras), `geocloud.cog.CogSource` (read only); outside geotoolz, GeoStack's `viz` pixi environment (removed) and geoapps' `lab` dependency group (new)
-**Pins:** geotoolz `main` at `4a0928c`; lonboard 0.17.0, jupytergis 0.18.9 (with jupyter-tiler 0.10.0), rioxarray 0.23.0, leafmap 0.64.8, read in a scratch environment on 15 Dec 2026
+**Pins:** geotoolz `main` at `4a0928c`; lonboard 0.17.0, jupytergis 0.18.9 (and jupyter-tiler 0.10.0, read for the rejected option of D5), rioxarray 0.23.0, leafmap 0.64.8, read in a scratch environment on 15 Dec 2026
 
 ## 0. Summary
 
 GeoStack keeps a pixi environment, `viz`, of about thirty packages for looking at data in a notebook. Half of it is the data-access layer that geotoolz already declares as extras (obstore, icechunk, zarr, async-geotiff, pystac-client, duckdb, xvec). The other half is viewers (lonboard, JupyterGIS, leafmap, localtileserver, hvplot, …) that no geotoolz code imports, so nothing tests that they still work with the carriers. This page proposes three things:
 
-- **A small viewer bridge in `geoops.viz`**: four functions that turn a `GeoArray`, a COG, `GeoPoints` or a footprint into a lonboard layer, and one that puts a `GeoArray` into a JupyterGIS document with its nodata intact. The colours come from the colour functions `geoops.viz` already has; the viewers only place pixels (D1 to D5).
+- **A small viewer bridge in `geoops.viz`**: functions that turn a `GeoArray`, a COG, `GeoPoints` or a footprint into a lonboard layer and put them on a map with no basemap unless asked (D8), and one that adds a COG to a JupyterGIS document by URL, coloured as geotoolz colours it (D5). The colours come from the colour functions `geoops.viz` already has; the viewers only place pixels (D1 to D5).
 - **Two extras that list only what that bridge imports**: `geotoolz-ops[lonboard]` and `geotoolz-ops[jupytergis]` (D6).
 - **The environment moves to the app that uses it.** GeoStack's `viz` environment is removed, and geoapps gets a `lab` dependency group built from geotoolz extras plus the viewers that stay outside geotoolz (D7).
 
@@ -48,12 +48,12 @@ Read at the pins:
 
 ### 1.3 What the carriers already give
 
-- `GeoArray.to_xarray()` writes CF `spatial_ref` and `GeoTransform`, and rioxarray reads them back: on a 10 m UTM 29N test array, `da.rio.crs` is `EPSG:32629` and `da.rio.transform()` is the array's transform. So a `GeoArray` already reaches JupyterGIS's tiler in one call.
-- Its `fill_value` lands in `encoding["_FillValue"]`, so rioxarray reports `rio.encoded_nodata = -9999` and `rio.nodata = nan`, while the in-memory values still hold −9999. A tiler reading that `DataArray` colours the fill pixels as data. This is the one gap a JupyterGIS helper has to close (D5).
+- `GeoArray.to_xarray()` writes CF `spatial_ref` and `GeoTransform`, and rioxarray reads them back: on a 10 m UTM 29N test array, `da.rio.crs` is `EPSG:32629` and `da.rio.transform()` is the array's transform. So a `GeoArray` already reaches JupyterGIS's in-kernel tiler in one call.
+- Its `fill_value` lands in `encoding["_FillValue"]`, so rioxarray reports `rio.encoded_nodata = -9999` and `rio.nodata = nan`, while the in-memory values still hold −9999. A tiler reading that `DataArray` colours the fill pixels as data. That gap, and the tiler's life ending with the kernel's, are why D5 sends JupyterGIS a COG instead.
 - `geocloud.cog.CogSource` keeps the parsed `async_geotiff.GeoTIFF` as `level` (at `ifd_index = 0`), the same object lonboard's `RasterLayer.from_geotiff` takes, opened through geotoolz's own obstore pool and credentials.
 - `geoops.viz` already owns colour: `rgba_from_scalar(arr, cmap, vmin=, vmax=, nan_color=)`, `rgba_from_categories`, `ensure_rgba` and `stretch_to_uint8` return `(4, H, W)` uint8 RGBA with non-finite pixels transparent.
 
-So the viewers need three things from geotoolz: a picture in the right place (colour from `geoops.viz`, position from the grid), a COG handed over with geotoolz's credentials, and nodata that survives the trip.
+So the viewers need three things from geotoolz: a picture in the right place (colour from `geoops.viz`, position from the grid), a COG handed over with geotoolz's credentials, and nodata that survives the trip. The last point is why a shared JupyterGIS document takes a COG rather than an in-memory `DataArray` (D5): a COG carries its nodata in its header, and outlives the kernel that wrote it.
 
 ## 2. User stories
 
@@ -61,7 +61,7 @@ On the running example:
 
 - **The reviewer checking a plume.** "Show α over the Sentinel-2 true colour, with the plume outlines and the watch area, in the notebook where I ran the chain." One map, four layers, colours that match the figures `geoops.viz` makes elsewhere.
 - **The analyst browsing a COG on Azure.** "Draw this 10 980 × 10 980 Sentinel-2 COG from `az://…` without loading it." The tiles stream at the zoom the map shows, with the credentials `geocloud.credentials` already holds.
-- **The team sharing a map.** "Put α and the outlines into a `.jGIS` document my colleague opens in JupyterLab." JupyterGIS's collaborative documents, with fill pixels transparent.
+- **The team sharing a map.** "Put α and the outlines into a `.jGIS` document my colleague opens in JupyterLab tomorrow." JupyterGIS's collaborative documents, with fill pixels transparent, still drawing after the kernel that made them has stopped.
 - **The station plot.** "Show the 40 in-situ methane sensors as points coloured by their mean enhancement." A `GeoPoints` with one value per point.
 
 ## 3. Background: how a raster reaches a web map
@@ -83,10 +83,10 @@ The cost differs by path. A bitmap is one PNG of H × W pixels sent once, so it 
 | Colour: colormaps, stretches, RGBA, nodata transparency | `geoops.viz` (exists) |
 | Reprojection to EPSG:3857 | `geoops.geom.Reproject` (exists) |
 | Opening a COG with credentials | `geocloud.cog.CogSource` (exists) |
-| A carrier as an xarray `DataArray` | `geoarray.GeoArray.to_xarray` (exists) |
 | A carrier as a lonboard layer, a JupyterGIS layer | `geoops.viz` (this page) |
 | Drawing, interaction, basemaps, tiles in the browser | lonboard, JupyterGIS |
-| A tile server (TiTiler, localtileserver) | JupyterGIS's tiler, or eoAPI in geoapps; never geotoolz |
+| A tile server (TiTiler, localtileserver) | eoAPI / titiler in geoapps; never geotoolz |
+| Writing the COG a shared document points at | `geocloud.cog.write_cog` (exists), called by the user or the app |
 | Which viewers a team installs, and the JupyterLab server | the app's environment (geoapps `lab`, D7) |
 
 Where does X go:
@@ -113,17 +113,26 @@ Not in scope: leafmap, folium, ipyleaflet, hvplot and the rest of §1.1's viewer
 
 **D3: two viewers, lonboard and JupyterGIS.** lonboard is the in-notebook viewer: GPU rendering, millions of points, and a tiled COG layer that reads through async-geotiff. JupyterGIS is the shared one: a document several people edit, with the QGIS-like layer panel. leafmap is left out because it wraps other backends rather than adding one, and geoapps' web app already covers the MapLibre case.
 
-**D4: the colour is computed in geotoolz, the viewer only places pixels.** Every raster layer is built from `rgba_from_scalar`, `rgba_from_categories` or `ensure_rgba`, so a colormap and a range mean the same thing in a lonboard map, a JupyterGIS layer and a matplotlib figure. The one exception is JupyterGIS's tiled path (D5), where the tiler colours each tile and the bridge passes the colormap name and range through; its colours match when the colormap name is one both matplotlib and rio-tiler know (viridis, magma, …), which the test in §8 checks for the defaults.
+**D4: the colour is computed in geotoolz, the viewer only places pixels.** Every raster layer is built from `rgba_from_scalar`, `rgba_from_categories` or `ensure_rgba`, so a colormap and a range mean the same thing in a lonboard map, a JupyterGIS layer and a matplotlib figure. The one exception is JupyterGIS (D5), which colours a GeoTIFF in the browser from its own symbology; the bridge builds that symbology from the same colormap and range, sampled as colour stops, and gate G2 (§8) checks that the colours match.
 
-**D5: a JupyterGIS raster goes through `to_xarray` and the document's tiler, with nodata made explicit.** Options:
+**D5: a JupyterGIS raster is a COG the browser reads by URL.** Options:
 
-- (A) Write a COG and add it with `add_geotiff_layer(url)`. It needs a URL the browser can reach, which a local file in a remote kernel is not.
-- (B) `add_data_array_layer(ga.to_xarray())`, as is. It works today but colours fill pixels as data (§1.3).
-- (C) (B), after replacing fill pixels by NaN and setting `rio.write_nodata(nan)`. Chosen.
+- (A) `add_data_array_layer(ga.to_xarray())`, as is. JupyterGIS starts a TiTiler inside the notebook kernel and the document stores that server's URL. It colours fill pixels as data (§1.3), and the layer stops drawing when the kernel stops, so a document shared with a colleague, or reopened after a restart, shows a broken layer.
+- (B) (A), after replacing fill pixels by NaN and setting `rio.write_nodata(nan)`. It fixes the nodata but not the kernel's lifetime.
+- (C) Write a COG (`geocloud.cog.write_cog`) to storage the browser can reach, and add it with `add_geotiff_layer(url, symbology=...)`. Chosen by the owner (§10.1): the document then outlives the session, the nodata travels in the COG's header, and in geoapps the COG is the evidence the chain already stores.
 
-**D6: two extras, listing only what the bridge imports.** `geotoolz-ops[lonboard] = ["lonboard>=0.17,<0.18", "pillow>=10"]` (Pillow encodes the bitmap PNG) and `geotoolz-ops[jupytergis] = ["jupytergis[tiler]>=0.18", "rioxarray>=0.15"]`. `cog_layer` also needs `[cloud]`, and says so in its `ImportError`. The umbrella `geotoolz` re-exports both extras. No other viewer becomes an extra until code imports it.
+The COG holds the values, not colours, so a reader can still query a pixel's α; the bridge builds the layer's symbology from the colormap and range (D4). A pre-coloured RGBA COG is the fallback if G2 fails. The URL must be one the browser can fetch with range requests: a public URL, the app's tile or file server, or a signed URL (which expires, and with it the layer). The storage must allow the viewer's origin (CORS). The bridge takes a URL; writing and serving the COG are the caller's.
+
+**D6: two extras, listing only what the bridge imports.** `geotoolz-ops[lonboard] = ["lonboard>=0.17,<0.18", "pillow>=10"]` (Pillow encodes the bitmap PNG) and `geotoolz-ops[jupytergis] = ["jupytergis>=0.18,<0.19", "matplotlib>=3.10.8"]` (matplotlib samples the colormap into stops). `cog_layer` also needs `[cloud]`, and says so in its `ImportError`. The umbrella `geotoolz` re-exports both extras. No other viewer becomes an extra until code imports it.
 
 **D7: the environment moves to geoapps, and GeoStack's `viz` goes.** A list of packages for analysts is a property of the app analysts use, not of the libraries. geoapps gets a `lab` uv dependency group: JupyterLab, `geotoolz-ops[viz,lonboard,jupytergis,cloud,vector-cube]`, `geotoolz-cloud[cog,icechunk]`, `geotoolz-catalog[stac,duckdb]`, and the viewers of §1.1 that stay outside geotoolz (leafmap, hvplot, datashader, …) at the team's choice. Under uv, rasterio and pyogrio each bring their own GDAL rather than one shared `libgdal`; for viewing that is acceptable, and a clash is the trigger to give geoapps a pixi manifest for that group alone. GeoStack keeps its `jupyterlab` server and its library kernels, and its JupyterLab tutorial points at geoapps for viewing.
+
+**D8: no basemap unless asked.** lonboard draws CARTO's Positron by default, fetched by the browser from CARTO's servers for whatever area is on screen, so a map zoomed on an unpublished plume tells a third party where it is. Options:
+
+- (A) Keep lonboard's default. A familiar background on the first call, and a third-party request on every one.
+- (B) `show(..., basemap=None)` by default, with `basemap="carto"` or any MapLibre style as an explicit choice. Chosen by the owner (§10.1): a library does not call an outside service it was not asked to, tests stay offline, and the context a reviewer needs is better given by the scene's own true colour underneath (§2) than by a street map. A team that wants a basemap sets it once, in geoapps `lab`.
+
+The cost is a blank background when `show(alpha)` is called with nothing else; the docstring and the how-to show the true-colour-underneath pattern first. The layer functions are unaffected: they return layers, and a user who builds a `lonboard.Map` by hand gets lonboard's own default.
 
 ## 6. API proposal
 
@@ -223,43 +232,50 @@ def footprints_layer(
 ```python
 # proposed (D1)
 def show(
-    *items: GeoArray | CogSource | GeoPoints | BaseLayer, **map_kwargs: Any
+    *items: GeoArray | CogSource | GeoPoints | BaseLayer,
+    basemap: str | MaplibreBasemap | None = None,
+    **map_kwargs: Any,
 ) -> lonboard.Map: ...
 
 
 m = show(background, alpha_layer, footprints_layer(result.outlines))
 ```
 
-`show` passes layers through and turns carriers into layers with the defaults above, in the order given (first at the bottom).
+`show` passes layers through and turns carriers into layers with the defaults above, in the order given (first at the bottom). It draws no basemap unless `basemap` names one: `"carto"` for lonboard's Positron, or a MapLibre style URL or `MaplibreBasemap` (D8).
 
-### 6.5 A `GeoArray` in a JupyterGIS document (D5)
+### 6.5 A COG in a JupyterGIS document (D5)
 
 ```python
 # proposed (D5)
-async def add_to_jupytergis(
+def add_to_jupytergis(
     doc: GISDocument,
-    image: GeoArray["band y x"],
+    url: str,
     *,
     name: str,
     cmap: str = "viridis",
-    vmin: float | None = None,
-    vmax: float | None = None,
+    vmin: float,
+    vmax: float,
+    n_stops: int = 16,
     **layer_kwargs: Any,
 ) -> str: ...
 ```
 
 ```python
-# today (geoarray)
-# (1, H, W) → DataArray with CF spatial_ref + GeoTransform
-da = alpha.to_xarray()
+# Shapes: H × W = 512 × 512 α pixels at 60 m, UTM 13N
+# today (geocloud.cog)
+# α written as a single-band COG, fill value in its header
+write_cog(alpha, "az://evidence/EMIT_20260901T170512/alpha.tif")
+# user
+# a URL the browser can range-read (public, the app's server, or signed)
+url = evidence_url("EMIT_20260901T170512/alpha.tif")
 # proposed (D5)
-# fill pixels → NaN, rio.write_nodata(NaN); then the document's own tiler
-layer_id = await add_to_jupytergis(
-    doc, alpha, name="α (mol m⁻²)", cmap="magma", vmin=0, vmax=0.5
+# stops cₖ = cmap(k / (n − 1)) at αₖ = α_min + k (α_max − α_min) / (n − 1), k = 0 … n − 1
+layer_id = add_to_jupytergis(
+    doc, url, name="α (mol m⁻²)", cmap="magma", vmin=0, vmax=0.5
 )
 ```
 
-It is `async` because `GISDocument.add_data_array_layer` is. Vectors need no helper: `doc.add_geoparquet_layer(path)` and `doc.add_geojson_layer(data=...)` already take what geocatalog and shapely write.
+`vmin` and `vmax` are required: the document is read by people who never saw the data's range, so the range is a choice, not a statistic. Vectors need no helper: `doc.add_geoparquet_layer(path)` and `doc.add_geojson_layer(data=...)` already take what geocatalog and shapely write.
 
 ## 7. What it builds on
 
@@ -269,10 +285,11 @@ It is `async` because `GISDocument.add_data_array_layer` is. Vectors need no hel
 | `geoops.geom.Reproject` | today (geoops) | the bitmap's EPSG:3857 grid |
 | `geoops.geom.Georeference` | today (geoops) | named in the `GeoSwath` error |
 | `geocloud.cog.CogSource` (`level`) | today (geocloud) | the COG handed to lonboard |
-| `geoarray.GeoArray.to_xarray`, `geoarray.footprint` | today (geoarray) | JupyterGIS; scene outlines |
+| `geocloud.cog.write_cog` | today (geocloud) | the COG a shared document points at |
+| `geoarray.footprint` | today (geoarray) | scene outlines |
 | `geoops._src.optional` | today (geoops) | lazy imports with install hints |
 | `lonboard.BitmapLayer`, `RasterLayer.from_geotiff`, `ScatterplotLayer`, `PolygonLayer`, `Map` | today (lonboard 0.17) | the lonboard half |
-| `jupytergis.GISDocument.add_data_array_layer` | today (jupytergis 0.18, `[tiler]`) | the JupyterGIS half |
+| `jupytergis.GISDocument.add_geotiff_layer` (with `symbology=`) | today (jupytergis 0.18) | the JupyterGIS half |
 
 ## 8. Testing, and the gates before it ships
 
@@ -281,13 +298,14 @@ The unit tests build layers without a browser: lonboard layers are traitlets obj
 - `bitmap_layer`: bounds equal π⁻¹ of the EPSG:3857 grid's corners to 1e-9°; the PNG is H_m × W_m with α's colours and transparent fill pixels; a `GeoSwath` and an oversized raster raise.
 - `cog_layer`: on a small COG written with `geocloud.cog.write_cog` into a `geocloud.store.mount` stand-in store, `render_tile` on each tile returns a PNG whose pixels match the colour functions with the fixed limits.
 - `points_layer`, `footprints_layer`: positions in lon and lat, padding dropped, colours as above.
-- `add_to_jupytergis`: the `DataArray` it hands the tiler has NaN where the `GeoArray` had its fill value and `rio.nodata` NaN; the tiler itself is not started in unit tests.
+- `add_to_jupytergis`: the layer it adds to a `GISDocument` holds the URL and a symbology whose stops are the colormap sampled at `n_stops` values between `vmin` and `vmax`; no browser is started.
+- `show`: with no `basemap` the map's basemap is `None`; with `basemap="carto"` it is lonboard's Positron.
 - The extras: importing `geoops.viz` without lonboard or JupyterGIS works, and calling a bridge function raises naming the extra.
 
 Two gates need a real browser, run once with Playwright on the page's running example before the functions ship:
 
 - **G1, the bitmap's projection.** Draw a checkerboard `GeoArray` of known lon/lat squares with `bitmap_layer` and a `PolygonLayer` of the same squares; the edges must coincide at a mid-latitude (45° N) and a high one (70° N). If deck.gl places a lon/lat-bounded image linearly in lon/lat, §3's reprojection target becomes EPSG:4326.
-- **G2, the JupyterGIS colours.** α through `add_to_jupytergis` and through `bitmap_layer` with the same colormap and range: the rendered colours agree to within one 8-bit step, and fill pixels are transparent in both.
+- **G2, the JupyterGIS colours.** α written as a COG and added with `add_to_jupytergis`, and α through `bitmap_layer`, with the same colormap and range: the rendered colours agree to within one 8-bit step between stops, and fill pixels are transparent in both. If JupyterGIS's symbology cannot colour a GeoTIFF band from stops, `add_to_jupytergis` writes nothing new: the fallback is a pre-coloured RGBA COG from `rgba_from_scalar`, recorded as a new decision.
 
 ## 9. Plan
 
@@ -303,10 +321,13 @@ Steps 4 and 5 do not wait on 1 to 3: geoapps' `lab` can start from the viewers a
 
 ## 10. Open questions
 
-- **Owner:** keep JupyterGIS's tiler path (D5), or require a COG and `add_geotiff_layer` so the shared document does not depend on a kernel's tile server staying up?
-- **Owner:** should `show` keep lonboard's default basemap (CARTO's Positron without labels, fetched from an outside service), or draw none unless asked, for scenes that must not reach a third-party tile host?
 - How large can a bitmap be before the notebook's comm chokes? `max_pixels` = 2²⁴ is a guess to be measured in G1.
 - Does a `GeoArray` with a time dimension get a slider (lonboard has none built in), or is a time step chosen with `isel` first? The proposal says `isel` first.
+
+### 10.1 Owner decisions, 15 Dec 2026
+
+- **JupyterGIS rasters go through a COG by URL** (D5, option C), not JupyterGIS's in-kernel tiler: a shared document must keep drawing after the kernel that made it stops.
+- **No basemap by default** (D8, option B): `show` draws none unless `basemap` names one.
 
 ## 11. References
 
