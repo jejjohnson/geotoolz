@@ -66,7 +66,7 @@ III · Find and fetch (15)
     ├── ★ 6.2 Sentinel-2 and Landsat on one grid  [Caldor Fire]
     ├──   6.3 EMIT: an imaging spectrometer, 285 bands  [Cuprite]
     ├──   6.4 GOES and Himawari: a full disc every ten minutes  [GOES storm]
-    └──   6.5 Sentinel-1: radar amplitude in slant range  [Valencia flood]
+    └──   6.5 Sentinel-1: radar amplitude in ground range (GRD)  [Valencia flood]
 
 IV · From counts to a map (L0 to L1) (17)
 ├── 7 Radiometry
@@ -85,7 +85,7 @@ IV · From counts to a map (L0 to L1) (17)
 │   ├──   9.1 The antimeridian: scenes that cross 180°  [Hunga Tonga]
 │   ├──   9.2 Bowtie: the overlapping scans of MODIS and VIIRS  [toy sensor]
 │   ├──   9.3 Parallax: clouds seen from geostationary orbit  [Hunga Tonga]
-│   └── ★ 9.4 SAR terrain correction: slant range to ground  [Valencia flood]
+│   └── ★ 9.4 SAR terrain correction: from radar geometry to a map  [Valencia flood]
 └── 10 Line them up
     ├── ★ 10.1 Co-registration by phase correlation  [Caldor Fire]
     ├──   10.2 Optical flow: TV-L1 and iterative Lucas–Kanade  [Caldor Fire]
@@ -438,7 +438,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 
 **ELI5.** Every camera maker writes its photos a little differently: one puts the date in the name, one in a hidden note, one counts the colours backwards. A good translator reads each of them and hands you the same thing every time: a picture, where it is, and what each colour means. That translator is a product reader.
 
-**What it is.** The first notebook states the contract: a product is a raster source that reads a window, calibrates on the way, and returns a `GeoArray` with its metadata. It uses the toy sensor, so that every part of the contract can be seen. The second puts Sentinel-2 at 10 and 20 m and Landsat at 30 m on one grid, across MGRS and WRS tiles. The third reads EMIT, an imaging spectrometer with 285 bands, its wavelengths, its bad bands and its angles. The fourth reads GOES and Himawari, which see a full disc every ten minutes on a fixed grid. The fifth reads Sentinel-1 radar in slant range, and calibrates it to backscatter.
+**What it is.** The first notebook states the contract: a product is a raster source that reads a window, calibrates on the way, and returns a `GeoArray` with its metadata. It uses the toy sensor, so that every part of the contract can be seen. The second puts Sentinel-2 at 10 and 20 m and Landsat at 30 m on one grid, across MGRS and WRS tiles. The third reads EMIT, an imaging spectrometer with 285 bands, its wavelengths, its bad bands and its angles. The fourth reads GOES and Himawari, which see a full disc every ten minutes on a fixed grid. The fifth reads Sentinel-1 GRD, radar amplitude in radar geometry with its columns already in ground range on the ellipsoid, and calibrates it to backscatter.
 
 **The essence.** Learn each format once, inside a reader, and never again in a notebook.
 
@@ -467,7 +467,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 | 6.2 ★ | Sentinel-2 and Landsat on one grid | Caldor Fire | 10, 20 and 30 m, MGRS and WRS tiles, read and reproject like | new |
 | 6.3 | EMIT: an imaging spectrometer, 285 bands | Cuprite | L1B radiance, wavelengths, bad bands, observation angles | new, from [EMIT L1B](../products/emit.md) |
 | 6.4 | GOES and Himawari: a full disc every ten minutes | GOES storm | fixed grid, L1b and L2, recipes, segments | rework, [GOES mesoscale](../products/notebooks/goes_mesoscale.ipynb), [Himawari over Japan](../products/notebooks/himawari_japan.ipynb) |
-| 6.5 | Sentinel-1: radar amplitude in slant range | Valencia flood | GRD, calibration to sigma nought, polarisations, slant range | new, from [Sentinel-1 GRD](../products/sentinel1.md) |
+| 6.5 | Sentinel-1: radar amplitude in ground range (GRD) | Valencia flood | GRD, calibration to sigma nought, polarisations, radar geometry | new, from [Sentinel-1 GRD](../products/sentinel1.md) |
 
 (atm-part-4)=
 ## Part IV · From counts to a map (L0 to L1)
@@ -521,7 +521,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 
 **Read more.** [The concepts of the operators](../operators/concepts.md).
 
-**Where it breaks.** Forget the cosine of the solar zenith angle, and reflectance is 15% too high at 30°, twice too high at 60°, and almost three times too high at 70°, which is a winter morning at high latitude. Forget the Earth–Sun distance, and a January scene and a July scene of the same field differ by 7% for no reason on the ground.
+**Where it breaks.** Forget the cosine of the solar zenith angle, and reflectance comes out 13% too low at 30°, half the truth at 60°, and a third of it at 70°, which is a winter morning at high latitude. Forget the Earth–Sun distance, and a January scene and a July scene of the same field differ by 7% for no reason on the ground.
 
 | # | Tutorial | Runs on | Key concepts | Status |
 | --- | --- | --- | --- | --- |
@@ -574,7 +574,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 
 **ELI5.** Look at a tall tree from straight below and its top is right above its root. Walk away and look again, and the top seems to lean away from you, over someone else's garden. Satellites look at the Earth from the side much of the time, so tall things, steep hills and the edges of their view all land in the wrong place unless you put them back.
 
-**What it is.** The first notebook takes a scene that crosses 180° of longitude, near Tonga, and splits its footprint so that it doesn't wrap around the world. The second corrects the bowtie of scanning radiometers, whose scans overlap more and more towards the edge. The third corrects the parallax of clouds seen from geostationary orbit, which appear displaced away from the satellite by an amount that grows with their height. The fourth takes Sentinel-1 from slant range to the ground with a digital elevation model, and maps where the terrain squeezes, folds or hides the ground.
+**What it is.** The first notebook takes a scene that crosses 180° of longitude, near Tonga, and splits its footprint so that it doesn't wrap around the world. The second corrects the bowtie of scanning radiometers, whose scans overlap more and more towards the edge. The third corrects the parallax of clouds seen from geostationary orbit, which appear displaced away from the satellite by an amount that grows with their height. The fourth takes Sentinel-1 GRD, whose columns are in ground range on the ellipsoid and ignore the hills, onto a map grid with a digital elevation model, and maps where the terrain squeezes, folds or hides the ground.
 
 **The essence.** Where a pixel lands depends on the height of what it saw and the angle it was seen from.
 
@@ -604,7 +604,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 | 9.1 | The antimeridian: scenes that cross 180° | Hunga Tonga | longitudes that wrap, split footprints, a scene across 180° | new |
 | 9.2 | Bowtie: the overlapping scans of MODIS and VIIRS | toy sensor | scan geometry, growing pixels, duplicate rows, bowtie correction | new |
 | 9.3 | Parallax: clouds seen from geostationary orbit | Hunga Tonga | viewing angle, cloud-top height, shifted clouds | rework, [GOES mesoscale](../products/notebooks/goes_mesoscale.ipynb) |
-| 9.4 ★ | SAR terrain correction: slant range to ground | Valencia flood | range-Doppler, DEM, foreshortening, layover, shadow | new, from [SAR terrain correction](../operators/how-to/sar-terrain-correction.md) |
+| 9.4 ★ | SAR terrain correction: from radar geometry to a map | Valencia flood | range-Doppler, DEM, foreshortening, layover, shadow | new, from [SAR terrain correction](../operators/how-to/sar-terrain-correction.md) |
 
 (atm-ch10)=
 ### 10 · Line them up
@@ -1039,7 +1039,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 
 **Read more.** [Journal and resume](../patcher/recipes/journal-and-resume.md) and [patch across CRSs](../patcher/recipes/mixed-crs.md).
 
-**Where it breaks.** At 40° N, inside its own zone, UTM is never more than 0.04% off. Keep using the same zone 6° past its central meridian, the middle of the next zone, and distances are 0.7% too long and areas 1.4% too large. At 12° they are 1.3% and 2.5%: a burned area summed on the wrong zone is wrong by more than most fire statistics admit.
+**Where it breaks.** At 40° N, inside its own zone, UTM is never more than 0.04% off. Keep using the same zone 6° past its central meridian, the middle of the next zone, and distances are 0.28% too long and areas 0.57% too large. At 9°, the far edge of the next zone, they are 0.7% and 1.4%, and at 12° they are 1.3% and 2.5%: the error grows with the square of the distance from the meridian.
 
 | # | Tutorial | Runs on | Key concepts | Status |
 | --- | --- | --- | --- | --- |
