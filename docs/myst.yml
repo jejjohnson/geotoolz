@@ -55,6 +55,10 @@ project:
       title: "Capability index"
     - file: agents.md
       title: "Building with agents"
+    - title: "Tutorials"
+      children:
+        - file: tutorials/archive-to-map.md
+          title: "From the archive to the map"
     - title: "Operators — geotoolz"
       children:
         - file: operators/index.md
