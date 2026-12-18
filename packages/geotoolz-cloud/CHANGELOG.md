@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.2](https://github.com/jejjohnson/geotoolz/compare/geotoolz-cloud-v0.7.1...geotoolz-cloud-v0.7.2) (2026-12-18)
+
+
+### Features
+
+* **cloud:** geocloud.icechunk opens Icechunk repositories by URI with the stack's credentials ([#876](https://github.com/jejjohnson/geotoolz/issues/876)) ([c2bc070](https://github.com/jejjohnson/geotoolz/commit/c2bc070712f18f5219f0bb89c2f7d07e974a21ba)), refs [#860](https://github.com/jejjohnson/geotoolz/issues/860)
+
+
+### Bug Fixes
+
+* read network-share file uris on python 3.14 ([#923](https://github.com/jejjohnson/geotoolz/issues/923)) ([2f63fde](https://github.com/jejjohnson/geotoolz/commit/2f63fde606a60276e1a2ee26182c4c7badd1650c))
+
 ## [0.7.1](https://github.com/jejjohnson/geotoolz/compare/geotoolz-cloud-v0.7.0...geotoolz-cloud-v0.7.1) (2026-10-27)
 
 
