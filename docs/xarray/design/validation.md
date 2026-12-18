@@ -412,7 +412,7 @@ scores = {
 
 ### Notes / Open Questions
 
-- `xrtoolz.extremes` remains deferred to `xtremax`; `phenomena` is broader because it covers object/event definitions, detection, matching, and verification.
+- `xrtoolz.extremes` remains deferred to pyrox-xtreme (`pyrox_xtreme`); `phenomena` is broader because it covers object/event definitions, detection, matching, and verification.
 - Event definitions should be explicit and reusable so that prediction and reference fields are thresholded consistently.
 - Object outputs should remain xarray-native and preserve event IDs, time bounds, geometry summaries, and matched-pair metadata.
 

@@ -308,19 +308,18 @@ scores = gt.metrics.RMSE(variable="ssh", reference=truth_ds)(recon_ds, truth_ds)
 
 ---
 
-## With xtremax (Extreme Event Analysis)
+## With pyrox-xtreme (Extreme Event Analysis)
 
 ```python
-from xtremax.xarray import block_maxima
-from xtremax.models import nonstationary_gev
+from pyrox_xtreme.extraction import temporal_block_maxima
 
-# geo_toolz preprocesses, then xtremax analyzes extremes
+# geo_toolz preprocesses, then pyrox-xtreme analyzes extremes
 preprocess = gt.Sequential([gt.validation.ValidateCoords(), gt.detrend.RemoveClimatology(clim)])
 ds_clean = preprocess(xr.open_dataset("daily_temperature.nc"))
 
-# xtremax: extract annual maxima and fit GEV
-annual_max = block_maxima.temporal_block_maxima(ds_clean["tmax"], block="year")
-# ... fit nonstationary GEV with GMST covariate
+# pyrox-xtreme: extract annual maxima and fit GEV
+annual_max = temporal_block_maxima(ds_clean["tmax"], "YS")
+# ... fit a nonstationary GEV with a GMST covariate (pyrox_xtreme.distributions, pyrox_xtreme.primitives)
 ```
 
 ---
@@ -415,7 +414,7 @@ scores = eval_pipeline(analysis, reference)
 | Learned DA | geo_toolz → vardax → geo_toolz | ML-augmented reconstruction |
 | Full DA orchestration | geo_toolz → xr_assimilate → geo_toolz | End-to-end DA pipeline |
 | Ocean model evaluation | somax output → geo_toolz metrics/spectral | Compare model vs observations |
-| Extreme analysis | geo_toolz → xtremax | Temperature/precipitation extremes |
+| Extreme analysis | geo_toolz → pyrox-xtreme | Temperature/precipitation extremes |
 | Kronecker GP | geo_toolz.Regrid → gaussx.KroneckerOp | Spatiotemporal GP on regular grid |
 | Ensemble diagnostics | geo_toolz.metrics + gaussx.ensemble_cov | Spread/spectrum from DA output |
 | Methane retrieval | geo_toolz → methanex → geo_toolz | Satellite methane pipeline |

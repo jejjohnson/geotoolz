@@ -582,11 +582,11 @@ The basis encoders take a single `variable` (rather than the aspirational `coord
 
 ## `extremes` — *Deferred*
 
-Extreme-value statistics (block maxima/minima, peaks over threshold, point process counts/stats) live in the standalone **xtremax** package (master_plan Layer 3). `xrtoolz` does not own the implementation.
+Extreme-value statistics (block maxima/minima, peaks over threshold, point process counts/stats) live in **pyrox-xtreme**, the extremes package of pyrox (`pyrox_xtreme`). `xrtoolz` does not own the implementation.
 
 If a thin xarray wrapper / Operator surface is needed later, it would be added as `xrtoolz.extremes` (parallel to how `xrtoolz.assimilate` wraps filterX), but no work is planned in v0.x.
 
-Until then: use `xtremax` directly, or hand-author a `Lambda(...)` operator over an xtremax function for a one-off pipeline.
+Until then: use `pyrox_xtreme` directly (its `extraction` module already works on xarray), or hand-author a `Lambda(...)` operator over a `pyrox_xtreme` function for a one-off pipeline.
 
 ---
 

@@ -3,7 +3,7 @@
 geotoolz sits in GeoStack, tier 1 (operators on arrays and geoarray carriers).
 Its packages must not import or depend on filterax, finitevolX, gauss_flows,
 geonnax, kernellib, manipy, optax_bayes, plumax, pyrox, radtrax, sesmax,
-spectraldiffx, vardax, xtremax: they sit above it, or beside it in the same
+spectraldiffx, vardax: they sit above it, or beside it in the same
 tier. Every import of a stack library is declared, as a dependency or an extra,
 and what importing a package runs needs a dependency. Its packages form no
 cycle. Dev, docs and tutorial dependency groups are not checked. Inside
@@ -88,12 +88,12 @@ FORBIDDEN: dict[str, str] = {
     "pyrox_gp": "pyrox-gp",
     "pyrox_lgm": "pyrox-lgm",
     "pyrox_nn": "pyrox-nn",
+    "pyrox_xtreme": "pyrox-xtreme",
     "radtrax": "radtrax",
     "sesmax": "sesmax",
     "sesmax_core": "sesmax-core",
     "spectraldiffx": "spectraldiffx",
     "vardax": "vardax",
-    "xtremax": "xtremax",
 }
 
 #: stack libraries geotoolz may use: import name -> distribution
