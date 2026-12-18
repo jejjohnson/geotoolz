@@ -1291,7 +1291,7 @@ These subjects use fields and are taught elsewhere, on purpose.
 - **Taught in the [data assimilation series](https://jejjohnson.github.io/vardax/notebooks/tutorials/):** combining observations with a model.
 - **Taught in the [Gaussian-process series](https://jejjohnson.github.io/pyrox/tutorials/):** gap filling and interpolation with an error bar.
 - **Taught in the [methane series](https://jejjohnson.github.io/plumax/tutorials/):** plumes and emission rates from methane columns.
-- **Not planned here:** the statistics of extremes beyond thresholds and spells, such as return levels, which belong to pyrox-xtreme, and trends with their significance.
+- **Not planned here:** the statistics of extremes beyond thresholds and spells, such as return levels, which belong to pyrox-xtreme and its series [Extremes and events](https://jejjohnson.github.io/pyrox/extremes-and-events), and trends with their significance.
 
 (mta-build-list)=
 ## What has to be built first
