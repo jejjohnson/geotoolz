@@ -639,7 +639,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 
 **Read more.** [xrtoolz grad](../xarray/packages/grad.md) and [the grad quickstart](../xarray/notebooks/xrgrad_quickstart.ipynb).
 
-**Where it breaks.** Use 111 km for a degree of longitude everywhere, and the eastward gradient is 1.15 times too large at 30°, 1.41 times at 45°, 2 times at 60° and 3.9 times at 75°. At a coast, a centred gradient on a toy quarter-degree coastline loses 3.2% of the ocean cells, and the vorticity of a geostrophic flow, which is two derivatives deep, loses 6.5%.
+**Where it breaks.** Use 111 km for a degree of longitude everywhere, and the distance between cells is too large, so the eastward gradient comes out too small by a factor of $\cos \varphi$. The true gradient is 1.15 times the computed one at 30°, 1.41 times at 45°, 2 times at 60° and 3.9 times at 75°. At a coast, a centred gradient on a toy quarter-degree coastline loses 3.2% of the ocean cells, and the vorticity of a geostrophic flow, which is two derivatives deep, loses 6.5%.
 
 | # | Tutorial | Runs on | Key concepts | Status |
 | --- | --- | --- | --- | --- |
