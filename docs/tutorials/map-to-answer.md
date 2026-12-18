@@ -19,7 +19,7 @@ A chapter is one subject and a notebook is one sitting with one idea. Each chapt
 
 **Where this series starts.** It starts where the carrier changes. Up to level L2 a scene is a raster with a transform and bands, and the first series works on it as a `GeoArray`. From level L3 a field is a cube with named dimensions, such as time, depth, latitude and longitude, and this series works on it with xarray. Notebook [1.2](#mta-ch1) of this series is also notebook 21.4, the last of the first.
 
-**Who does what.** [xrops](../xarray/index.md) holds the operators on fields, xrproducts reads the archives by name, [geopatcher](../patcher/index.md) cuts cubes into pieces, [geocatalog](../catalog/index.md) matches fields with observations, and [geocloud](../cloud/index.md) stores them. A few chapters borrow from neighbours of the stack: geophysix for the thermodynamics of air and xtremax for thresholds and spells. Every step is a `pipekit_ops.Operator`, so any two of them chain with `Sequential` or `|`. Each chapter has an *Under the hood* paragraph that names the operators it uses.
+**Who does what.** [xrops](../xarray/index.md) holds the operators on fields, xrproducts reads the archives by name, [geopatcher](../patcher/index.md) cuts cubes into pieces, [geocatalog](../catalog/index.md) matches fields with observations, and [geocloud](../cloud/index.md) stores them. A few chapters borrow from neighbours of the stack: geophysix for the thermodynamics of air and pyrox-xtreme for thresholds and spells. Every step is a `pipekit_ops.Operator`, so any two of them chain with `Sequential` or `|`. Each chapter has an *Under the hood* paragraph that names the operators it uses.
 
 **What the letters mean.** [One table](#mta-symbols) holds the symbols that every chapter shares, with their shapes, and each chapter adds its own before its equations.
 
@@ -795,7 +795,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 - A spell is a run of at least three consecutive days with $f > \tau(d)$
 - Height correction: $T_\text{valley} = T_\text{cell} + \Gamma (z_\text{cell} - z_\text{valley})$
 
-**Under the hood.** `xrops.atm.ColumnIntegral` computes IVT, `xrops.interpolate.ResampleTime` builds totals, `xtremax.extraction.temporal_threshold`, grouped by day of year, gives the threshold, `xtremax.extraction.decluster_runs` turns runs of exceedances into events, and `xrops.interpolate.Refine` and `Downscale` sharpen the field.
+**Under the hood.** `xrops.atm.ColumnIntegral` computes IVT, `xrops.interpolate.ResampleTime` builds totals, `pyrox_xtreme.extraction.temporal_threshold`, grouped by day of year, gives the threshold, `pyrox_xtreme.extraction.decluster_runs` turns runs of exceedances into events, and `xrops.interpolate.Refine` and `Downscale` sharpen the field.
 
 **Read more.** [The xarray lane](../xarray/index.md).
 
@@ -1291,7 +1291,7 @@ These subjects use fields and are taught elsewhere, on purpose.
 - **Taught in the [data assimilation series](https://jejjohnson.github.io/vardax/notebooks/tutorials/):** combining observations with a model.
 - **Taught in the [Gaussian-process series](https://jejjohnson.github.io/pyrox/tutorials/):** gap filling and interpolation with an error bar.
 - **Taught in the [methane series](https://jejjohnson.github.io/plumax/tutorials/):** plumes and emission rates from methane columns.
-- **Not planned here:** the statistics of extremes beyond thresholds and spells, such as return levels, which belong to xtremax, and trends with their significance.
+- **Not planned here:** the statistics of extremes beyond thresholds and spells, such as return levels, which belong to pyrox-xtreme and its series [Extremes and events](https://jejjohnson.github.io/pyrox/extremes-and-events), and trends with their significance.
 
 (mta-build-list)=
 ## What has to be built first
@@ -1300,8 +1300,8 @@ Three notebooks carry a ⚒, and none of them is on the core path. Sea ice (16.1
 
 | For | What is missing | Issue |
 | --- | --- | --- |
-| 15.5 | SPI and SPEI: fit a distribution to accumulated rain, or rain minus evaporation, and map it to a standard normal | none yet |
-| 16.4 | a reader for ice-sheet altimetry tracks, with crossovers | none yet |
+| 15.5 | SPI and SPEI: fit a distribution to accumulated rain, or rain minus evaporation, and map it to a standard normal | [geotoolz#934](https://github.com/jejjohnson/geotoolz/issues/934) |
+| 16.4 | a reader for ice-sheet altimetry tracks, with crossovers | [geotoolz#935](https://github.com/jejjohnson/geotoolz/issues/935) |
 | 24.2 | writing several groups of an Icechunk repository in one transaction | [geotoolz#665](https://github.com/jejjohnson/geotoolz/issues/665) |
 
 (mta-written)=
