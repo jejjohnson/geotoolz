@@ -295,7 +295,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 **Key equations**
 
 - Pixel to place, at the corner: $\begin{pmatrix} x \\ y \end{pmatrix} = \begin{pmatrix} \Delta x & 0 \\ 0 & \Delta y \end{pmatrix} \begin{pmatrix} j \\ i \end{pmatrix} + \begin{pmatrix} x_0 \\ y_0 \end{pmatrix}$
-- At the centre: replace $(j, i)$ by $(j + \tfrac{1}{2}, i + \tfrac{1}{2})$
+- At the centre: replace $(j, i)$ by $(j + \frac{1}{2}, i + \frac{1}{2})$
 - Place to pixel: $j = \lfloor (x - x_0) / \Delta x \rfloor$ and $i = \lfloor (y - y_0) / \Delta y \rfloor$
 
 **Under the hood.** `geoarray.GeoArray` is the carrier, with `sel`, `isel`, `crop`, `pad`, `pixel_coords` and `to_pixel`. `geoarray.interop.georeader` crosses to georeader, and the [when-to-jit how-to](../array/how-to/when-to-jit.md) says which fields are static.
@@ -417,7 +417,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 
 - Tiles touched by a window at a random offset, per axis: on average $1 + (w - 1)/t$
 - Bytes read against bytes needed: about $\left( \frac{t + w - 1}{w} \right)^2$
-- Unpacking a variable: $p = a \, p_\text{packed} + c$, except where $p_\text{packed}$ equals the fill value
+- Unpacking a variable: $p = a p_\text{packed} + c$, except where $p_\text{packed}$ equals the fill value
 
 **Under the hood.** `geocloud.cog` reads windows with `read_from_window`, `read_from_bounds` and `AsyncCogReader`, `geocloud.files` moves files, and `geocloud.credentials.set_credentials` registers access once. `geocloud.hdf.read_hdf` and `read_netcdf` read packed variables, `geocatalog.staging.stage` and `geocloud.cache.localize` stage them, and `geoops.io.LoadFromEE` reads from Earth Engine.
 
@@ -452,7 +452,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 
 **Key equations**
 
-- Landsat Collection 2 surface reflectance: $\rho = 2.75 \times 10^{-5} \, q - 0.2$
+- Landsat Collection 2 surface reflectance: $\rho = 2.75 \times 10^{-5} q - 0.2$
 - Sentinel-1 backscatter: $\sigma^0 = q^2 / A^2$, and in decibels $10 \log_{10} \sigma^0$
 
 **Under the hood.** `geoproducts.ProductReader` is the contract, and `geoproducts.toy_sensor.Reader` is the smallest example. `geoproducts.emit.read_l1b`, `geoproducts.goes.Reader`, `geoproducts.himawari.Reader` and `geoproducts.sentinel1.read_grd` read real sensors, and `geoops.io.ReadReprojectLike` puts two of them on one grid.
@@ -511,10 +511,10 @@ These keep one meaning through the whole series. A bold small letter is a vector
 
 **Key equations**
 
-- Count to radiance: $L_b = g_b \, q_b + o_b$
+- Count to radiance: $L_b = g_b q_b + o_b$
 - Radiance to reflectance: $\rho_b = \frac{\pi L_b d^2}{E_b \cos \theta_s}$
 - Brightness temperature: $T_B = \frac{c_2}{\lambda \ln \left( 1 + \frac{c_1}{\lambda^5 L} \right)}$
-- One band from a spectrum: $L_b = \frac{\int S_b(\lambda) L(\lambda) \, d\lambda}{\int S_b(\lambda) \, d\lambda}$
+- One band from a spectrum: $L_b = \frac{\int S_b(\lambda) L(\lambda) \mathrm{d}\lambda}{\int S_b(\lambda) \mathrm{d}\lambda}$
 - Dark-object subtraction: $\rho_b \leftarrow \rho_b - \min_{i, j} \rho_b(i, j)$
 
 **Under the hood.** `geoops.radiometry` holds `DNToRadiance`, `RadianceToReflectance`, `DNToReflectance`, `ComputeSZA`, `EarthSunDistanceCorrection`, `BTFromRadiance`, `ApplySRF` and `DOS1`.
@@ -625,8 +625,8 @@ These keep one meaning through the whole series. A bold small letter is a vector
 
 **Key equations**
 
-- Cross-power spectrum: $R = \frac{\hat{f} \, \hat{g}^*}{|\hat{f} \, \hat{g}^*|}$, whose inverse transform peaks at $(\delta x, \delta y)$
-- Optical flow: minimise $\int |g(\mathbf{x} + \mathbf{u}) - f(\mathbf{x})| + \lambda |\nabla \mathbf{u}| \, d\mathbf{x}$
+- Cross-power spectrum: $R = \frac{\hat{f} \overline{\hat{g}}}{|\hat{f} \overline{\hat{g}}|}$, whose inverse transform peaks at $(\delta x, \delta y)$
+- Optical flow: minimise $\int |g(\mathbf{x} + \mathbf{u}) - f(\mathbf{x})| + \lambda |\nabla \mathbf{u}| \mathrm{d}\mathbf{x}$
 
 **Under the hood.** `geoops.geom.PhaseAlign`, `OpticalFlowTVL1` and `OpticalFlowILK`, and `geoops.compositing.StackMatched` for the stack.
 
@@ -675,7 +675,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 **Key equations**
 
 - One field from a quality word: $\left\lfloor Q / 2^k \right\rfloor \bmod 2^n$
-- Combining keep-masks: $m = m_1 \, m_2$; combining bad-masks: $b = \max(b_1, b_2)$
+- Combining keep-masks: $m = m_1 m_2$; combining bad-masks: $b = \max(b_1, b_2)$
 - Where the shadow falls: $h_c \tan \theta_s$ away from the cloud, opposite the Sun
 
 **Under the hood.** `geoops.qa` holds `DecodeBitmask`, `LandsatQA_PIXEL`, `MODISStateQA`, `S2SCL`, `S2QA60`, `MaskClouds`, `MaskCloudShadow`, `MaskSnow`, `MaskWater` and `MaskSaturated`. `geoops.mask` holds `LandMask`, `OceanMask`, `CountryMask`, `AltitudeMask`, `SlopeMask`, `CombineMasks`, `InvertMask`, `DilateMask`, `ErodeMask`, `OpenMask` and `CloseMask`. `S2Cloudless`, `CloudSEN12` and `OmniCloudMask` have names but no model behind them yet.
@@ -712,7 +712,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 
 **Key equations**
 
-- Speckle, multiplicative: $I = \sigma^0 \, n$, with $\mathbb{E}[n] = 1$ and $C_u = 1/\sqrt{L}$ for $L$ looks
+- Speckle, multiplicative: $I = \sigma^0 n$, with $\mathbb{E}[n] = 1$ and $C_u = 1/\sqrt{L}$ for $L$ looks
 - Lee filter: $\hat{\sigma}^0 = \bar{I} + w (I - \bar{I})$, with $w = 1 - \frac{C_u^2}{\mathrm{var}(I) / \bar{I}^2}$, clipped to $[0, 1]$
 - Laplacian fill: $\nabla^2 f = 0$ inside $\Omega$, with $f$ fixed on its edge
 - Biharmonic fill: $\nabla^4 f = 0$ inside $\Omega$
@@ -813,7 +813,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 
 - Continuum-removed spectrum: $\rho_c(\lambda) = \rho(\lambda) / c(\lambda)$
 - Depth: $D = 1 - \rho_c(\lambda_0)$
-- A Gaussian band of width $w$ sees a Gaussian absorption of width $w_a$ and depth $D$ with a depth close to $D \, w_a / \sqrt{w_a^2 + w^2}$
+- A Gaussian band of width $w$ sees a Gaussian absorption of width $w_a$ and depth $D$ with a depth close to $D w_a / \sqrt{w_a^2 + w^2}$
 
 **Under the hood.** `geoops.spectral` holds `ContinuumRemoval`, `SpectralBinning`, `SpectralSmoothing`, `SelectBands` and `BandRatio`, and `geoops.indices` holds `ClayMinerals` and `IronOxide`. `geoops.radiometry.ApplySRF` simulates the multispectral bands.
 
@@ -847,10 +847,10 @@ These keep one meaning through the whole series. A bold small letter is a vector
 
 **Key equations**
 
-- Structure tensor: $\mathbf{J} = G_\sigma * (\nabla f \, \nabla f^\top)$
+- Structure tensor: $\mathbf{J} = G_\sigma * (\nabla f \nabla f^\top)$
 - Scale-normalised blob detector: $\sigma^2 \nabla^2 (G_\sigma * f)$
 - Mask IoU: $\frac{|S \cap R|}{|S \cup R|}$
-- F1: $\frac{2 \, \text{TP}}{2 \, \text{TP} + \text{FP} + \text{FN}}$
+- F1: $\frac{2 \text{TP}}{2 \text{TP} + \text{FP} + \text{FN}}$
 
 **Under the hood.** `geoops.feature` holds `Canny`, `CornerHarris`, `StructureTensor`, `BlobLoG`, `BlobDOG`, `BlobDoH`, `PeakLocalMax`, `HoughLines`, `HoughCircles`, `HOG` and `MultiscaleBasicFeatures`. `geoops.segment` holds `SLIC`, `Felzenszwalb`, `Quickshift`, `Watershed`, `ChanVese`, `RandomWalker` and `Threshold`, and `geoops.measure` holds `LabelConnectedComponents`, `RegionProps` and `SkeletonLength`.
 
@@ -904,7 +904,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 **Key equations**
 
 - Masked median: $\hat{\rho} = \mathrm{median}\{ \rho_t : m_t = 1 \}$
-- Best available pixel: $\hat{\rho} = \rho_{t^*}$, with $t^* = \arg\max_t s_t$ and $s_t$ a weighted sum of scores for cloud distance, day of the year and angle
+- Best available pixel: $\hat{\rho} = \rho_{t^\star}$, with $t^\star = \arg\max_t s_t$ and $s_t$ a weighted sum of scores for cloud distance, day of the year and angle
 - The chance that most of $T$ dates are cloudy: $\sum_{k > T/2} \binom{T}{k} p^k (1 - p)^{T - k}$
 
 **Under the hood.** `geoops.compositing` holds `MedianComposite`, `CloudFreeComposite`, `MaxNDVIComposite`, `MinCloudComposite`, `BAPComposite`, `BlendMatched` and `StackMatched`, with the scores `cloud_distance_score`, `doy_score` and `view_angle_score`.
@@ -1032,7 +1032,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 
 **Key equations**
 
-- Scale of UTM, roughly: $k \approx k_0 \left( 1 + \tfrac{1}{2} (\Delta \lambda \cos \varphi)^2 \right)$, where $\Delta \lambda$ is the distance in longitude from the central meridian, in radians, and $\varphi$ is the latitude
+- Scale of UTM, roughly: $k \approx k_0 \left( 1 + \frac{1}{2} (\Delta \lambda \cos \varphi)^2 \right)$, where $\Delta \lambda$ is the distance in longitude from the central meridian, in radians, and $\varphi$ is the latitude
 - Areas scale with $k^2$
 
 **Under the hood.** `geopatcher.observe.PatchJournal` and `OnErrorPolicy`, `geopatcher.run.ErrorPolicy`, `PatchCache` and `prefetch_iterable`, `geopatcher.AsyncSpatialPatcher`, and `geopatcher.fields.ReprojectingRasterField` for regions across zones.
