@@ -17,7 +17,7 @@ A chapter is one subject and a notebook is one sitting with one idea. Each chapt
 
 **Two ways through.** The 40 notebooks with a ★ are the core path, which goes from one search to a map that somebody else can use, and can be read alone and in order. If you already have your scenes on disk, read [Part I](#atm-part-1) and then start at [Part IV](#atm-part-4). If your scenes are already calibrated and on one grid, start at [Part V](#atm-part-5).
 
-**Where this series stops.** It ends where the carrier changes. Up to level L2 a scene is a raster with a transform and bands, and geotoolz works on it as a `GeoArray`. From level L3 a field is a cube with named dimensions, and the second series, *From the map to the answer*, works on it with xrtoolz and xarray. The last notebook of this series, [21.4](#atm-ch21), is the first notebook of the next.
+**Where this series stops.** It ends where the carrier changes. Up to level L2 a scene is a raster with a transform and bands, and geotoolz works on it as a `GeoArray`. From level L3 a field is a cube with named dimensions, and the second series, [From the map to the answer](map-to-answer.md), works on it with xrtoolz and xarray. The last notebook of this series, [21.4](#atm-ch21), is also notebook 1.2 of the next.
 
 **Who does what.** [geoarray](../array/index.md) holds the carrier, [geocatalog](../catalog/index.md) finds the scenes, [geocloud](../cloud/index.md) moves the bytes, [geoproducts](../products/index.md) knows each sensor, [geoops](../operators/index.md) holds the operators, and [geopatcher](../patcher/index.md) cuts big things into small ones. Every step is a `pipekit_ops.Operator`, so any two of them chain with `Sequential`. Each chapter has an *Under the hood* paragraph that names the operators it uses.
 
@@ -1190,7 +1190,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 
 These subjects touch satellite data and are taught elsewhere, on purpose.
 
-- **Taught in the second geotoolz series, *From the map to the answer*:** fields on L3 grids and above, with xarray: regridding, climatologies, physics from a field, spectra, scores and Zarr.
+- **Taught in the second geotoolz series, [From the map to the answer](map-to-answer.md):** fields on L3 grids and above, with xarray: regridding, climatologies, physics from a field, spectra, scores and Zarr.
 - **Taught in the [methane series](https://jejjohnson.github.io/plumax/tutorials/):** matched filters, plume masks and emission rates from imaging spectrometers.
 - **Taught in the [data assimilation series](https://jejjohnson.github.io/vardax/notebooks/tutorials/):** combining observations with a model.
 - **Taught in the [Gaussian-process series](https://jejjohnson.github.io/pyrox/tutorials/):** priors on fields, and gap filling with an error bar.
@@ -1203,7 +1203,7 @@ One notebook carries a ⚒, and it is not on the core path.
 
 | For | What is missing | Issue |
 | --- | --- | --- |
-| 11.4 | a trained model behind `S2Cloudless`, `CloudSEN12` and `OmniCloudMask`, which today raise `ImportError` on call | none yet |
+| 11.4 | a trained model behind `S2Cloudless`, `CloudSEN12` and `OmniCloudMask`, which today raise `ImportError` on call | [geotoolz#932](https://github.com/jejjohnson/geotoolz/issues/932) |
 
 (atm-written)=
 ## Where the written pages go
