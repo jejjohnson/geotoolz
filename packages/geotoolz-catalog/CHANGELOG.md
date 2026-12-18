@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.1](https://github.com/jejjohnson/geotoolz/compare/geotoolz-catalog-v0.9.0...geotoolz-catalog-v0.9.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **catalog:** probe CMR with a query it accepts, and install on python 3.14 ([#919](https://github.com/jejjohnson/geotoolz/issues/919)) ([9af2562](https://github.com/jejjohnson/geotoolz/commit/9af2562481425036b0f1728cc0a05ee3e48be201))
+* read network-share file uris on python 3.14 ([#923](https://github.com/jejjohnson/geotoolz/issues/923)) ([2f63fde](https://github.com/jejjohnson/geotoolz/commit/2f63fde606a60276e1a2ee26182c4c7badd1650c))
+
 ## [0.9.0](https://github.com/jejjohnson/geotoolz/compare/geotoolz-catalog-v0.8.0...geotoolz-catalog-v0.9.0) (2026-10-26)
 
 
