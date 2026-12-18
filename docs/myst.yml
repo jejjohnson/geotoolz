@@ -59,6 +59,8 @@ project:
       children:
         - file: tutorials/archive-to-map.md
           title: "From the archive to the map"
+        - file: tutorials/map-to-answer.md
+          title: "From the map to the answer"
     - title: "Operators — geotoolz"
       children:
         - file: operators/index.md
