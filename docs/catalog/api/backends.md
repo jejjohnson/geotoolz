@@ -28,3 +28,4 @@ Errors about a catalog's state or artifacts derive from
 ::: geocatalog.backends.CatalogSchemaError
 ::: geocatalog.backends.CatalogMetadataError
 ::: geocatalog.backends.CatalogClosedError
+::: geocatalog.backends.CollectionSchemaError

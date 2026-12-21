@@ -11,6 +11,10 @@
   members): NetCDF / Zarr files with the run time, member, kind,
   producer and parents read into reserved columns (``[xarray-raster]``
   extra; loads lazily). Query and load them with `geocatalog.states`.
+- `create_collection` — a new Icechunk collection (a versioned Zarr
+  store whose groups carry their own rows), described by a
+  `CollectionSchema`: the spatial cell size, the longest interval and
+  the fields to index (``[icechunk]`` extra).
 - `append_files` — add files to an existing GeoParquet catalog without
   rebuilding it.
 
@@ -32,6 +36,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from geocatalog._src._lazy import lazy_getattr
+from geocatalog._src.backends.icechunk.create import create_collection
+from geocatalog._src.backends.icechunk.schema import CollectionSchema
 from geocatalog._src.formats.raster import build_raster_catalog
 from geocatalog._src.storage.streaming import append_files
 
@@ -43,11 +49,13 @@ if TYPE_CHECKING:
 
 
 __all__ = [
+    "CollectionSchema",
     "append_files",
     "build_raster_catalog",
     "build_state_catalog",
     "build_vector_catalog",
     "build_xarray_catalog",
+    "create_collection",
 ]
 
 

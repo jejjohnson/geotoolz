@@ -34,6 +34,7 @@ pip install 'geotoolz-catalog[duckdb,stac]'   # add extras as needed
 | `[earthaccess]` / `[gee]` | `EarthAccessSource` / `GEESource` | NASA Earthdata / Earth Engine discovery |
 | `[sources-all]` | `[earthaccess]` + `[stac]` + `[gee]` | Every source adapter |
 | `[cloud]` | geotoolz-cloud with its `[fsspec]` extra | `s3://` `gs://` `az://` `https://` `hf://` reads in builders and loaders (`geocloud.fs`) and `stage()` of remote URIs (`geocloud.files`), on one client pool and credential registry |
+| `[icechunk]` | geotoolz-cloud with its `[icechunk]` extra | `create_collection`: Icechunk collections |
 | `[patch]` | geotoolz-patcher, and georeader for the lazy readers | `geocatalog.patch.field_for` |
 | `[full]` | All of the above | One-shot install |
 
@@ -96,7 +97,7 @@ the step it serves:
 | Step | Namespace | Main names | Guide |
 |---|---|---|---|
 | discover | `geocatalog.sources` | `STACSource`, `CMRSource`, `EarthAccessSource`, `GEESource`, `from_stac_search` | [STAC ingestion](how-to/stac-ingestion.md) |
-| index | `geocatalog.build` | `build_raster_catalog`, `build_xarray_catalog`, `build_vector_catalog`, `build_state_catalog`, `append_files` | [Large archives](how-to/large-archives.md) |
+| index | `geocatalog.build` | `build_raster_catalog`, `build_xarray_catalog`, `build_vector_catalog`, `build_state_catalog`, `append_files`, `create_collection`, `CollectionSchema` | [Large archives](how-to/large-archives.md), [Icechunk collections](how-to/create-icechunk-collection.md) |
 | hold | `geocatalog.backends` | `InMemoryGeoCatalog`, `DuckDBGeoCatalog`, `CatalogRow`, the errors | [Backends](concepts.md#backends) |
 | join | `geocatalog.matchup` | `matchup`, `MatchupRow`, the spatial and temporal strategies | [Match sources](how-to/matchup.md) |
 | read | `geocatalog.load` | `load_raster`, `aload_raster`, `load_raster_timeseries`, `load_xarray`, `load_vector` | [Load API](https://jejjohnson.github.io/geotoolz/reference/catalog/api/load/) |
@@ -114,6 +115,7 @@ the step it serves:
 - [Quickstart](quickstart.md): local files, then Sentinel-2 from STAC.
 - How-tos: [STAC ingestion](how-to/stac-ingestion.md),
   [staging](how-to/staging.md), [large archives](how-to/large-archives.md),
+  [Icechunk collections](how-to/create-icechunk-collection.md),
   [matching sources](how-to/matchup.md),
   [catalog → patcher](how-to/catalog-to-patcher.md),
   [grid alignment](how-to/grid-alignment.md).

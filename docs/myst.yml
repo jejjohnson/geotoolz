@@ -157,6 +157,8 @@ project:
               title: "Grid alignment"
             - file: catalog/how-to/model-states.md
               title: "Model states"
+            - file: catalog/how-to/create-icechunk-collection.md
+              title: "Icechunk collections"
         - title: "Tutorials"
           children:
             - file: catalog/notebooks/end_to_end_lake_tahoe.ipynb

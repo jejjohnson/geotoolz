@@ -9,8 +9,8 @@ written against one runs on the other:
 
 `CatalogRow` is the row ``iter_rows`` yields, and `GeoCatalogError`
 (with `CatalogMetadataError`, `CatalogSchemaError`,
-`CatalogClosedError`) is what they raise. `geocatalog.open_catalog`
-picks a backend from the file for you.
+`CatalogClosedError`, `CollectionSchemaError`) is what they raise.
+`geocatalog.open_catalog` picks a backend from the file for you.
 
 ```python
 from geocatalog import open_catalog
@@ -27,6 +27,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from geocatalog._src._lazy import lazy_getattr
+from geocatalog._src.backends.icechunk.schema import CollectionSchemaError
 from geocatalog._src.backends.memory import InMemoryGeoCatalog
 from geocatalog._src.base import (
     CatalogClosedError,
@@ -46,6 +47,7 @@ __all__ = [
     "CatalogMetadataError",
     "CatalogRow",
     "CatalogSchemaError",
+    "CollectionSchemaError",
     "DuckDBGeoCatalog",
     "GeoCatalogError",
     "InMemoryGeoCatalog",
