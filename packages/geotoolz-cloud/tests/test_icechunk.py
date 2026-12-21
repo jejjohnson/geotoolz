@@ -5,13 +5,21 @@ from __future__ import annotations
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 import pytest
 
 from geocloud import credentials
-from geocloud.icechunk import RepoRef, open_dataset, open_repo, parse_uri, resolve
+from geocloud.icechunk import (
+    RepoRef,
+    merge_resolver,
+    open_dataset,
+    open_repo,
+    parse_uri,
+    resolve,
+)
 
 
 icechunk = pytest.importorskip("icechunk")
@@ -122,6 +130,42 @@ def test_resolve_branch_tag_and_id_agree() -> None:
     assert resolve(repo, written) == written
     with pytest.raises(KeyError, match="not a branch, a tag or a snapshot id"):
         resolve(repo, "nope")
+
+
+# --- merge_resolver -----------------------------------------------------------
+
+
+def test_merge_resolver_on_spec_version_2_lets_disjoint_groups_land() -> None:
+    repo = open_repo("memory://test-merge-resolver", create=True)
+    assert repo.spec_version == 2
+    assert isinstance(merge_resolver(repo), icechunk.ConflictDetector)
+
+    # A parent both writers create would conflict, so it is committed first.
+    parent = repo.writable_session("main")
+    zarr.create_group(parent.store, path="scenes")
+    parent.commit("scenes")
+
+    session = repo.writable_session("main")
+    zarr.create_group(session.store, path="scenes/a")
+    first = _write(repo, "scenes/b", np.zeros((2, 3)), "b")
+    second = session.commit("a", rebase_with=merge_resolver(repo), rebase_tries=1)
+    assert first in {s.id for s in repo.ancestry(snapshot_id=second)}
+
+
+def test_merge_resolver_follows_the_spec_version(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Which name is picked; Icechunk 3 itself is exercised by the ic3 workflow."""
+
+    class MergeResolver:
+        pass
+
+    monkeypatch.setattr(
+        icechunk, "BasicMergeConflictResolver", MergeResolver, raising=False
+    )
+    assert isinstance(merge_resolver(SimpleNamespace(spec_version=3)), MergeResolver)
+    for older in (SimpleNamespace(spec_version=1), SimpleNamespace()):
+        assert isinstance(merge_resolver(older), icechunk.ConflictDetector)
 
 
 def test_open_dataset_reads_the_committed_snapshot(tmp_path: Path) -> None:
