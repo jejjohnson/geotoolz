@@ -22,3 +22,9 @@ catalog, and append new files to a saved one.
 ## Appending to a saved catalog
 
 ::: geocatalog.build.append_files
+
+## Icechunk collections *(extras: `[icechunk]`)*
+
+::: geocatalog.build.create_collection
+
+::: geocatalog.build.CollectionSchema

@@ -38,6 +38,22 @@ settings.register_profile(
 settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "dev"))
 
 
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+) -> None:
+    """Leave ``ic3`` tests out unless ``-m`` names the marker.
+
+    They need the Icechunk 3 preview, which cannot be installed beside
+    Icechunk 2. CI passes its own ``-m``, so ``addopts`` cannot do this.
+    """
+    if "ic3" in (config.option.markexpr or ""):
+        return
+    preview = [item for item in items if item.get_closest_marker("ic3")]
+    if preview:
+        config.hook.pytest_deselected(items=preview)
+        items[:] = [item for item in items if item not in preview]
+
+
 def catalog_from_rows(
     rows: list[dict[str, Any]],
     *,

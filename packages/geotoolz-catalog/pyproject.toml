@@ -74,6 +74,10 @@ duckdb = ["duckdb>=1.1"]
 # in `geocloud.credentials` for both. Lower bound only, as for `patch`
 # below: a workspace sibling released in lockstep.
 cloud = ["geotoolz-cloud[fsspec]>=0.6"]
+# Icechunk collections (`geocatalog.build.create_collection`): the
+# repository is opened by `geocloud.icechunk`, which brings icechunk and
+# zarr. Lower bound only, as for `cloud` above.
+icechunk = ["geotoolz-cloud[icechunk]>=0.6"]
 # Streaming catalog builds (`engine="duckdb"` on the `build_*` helpers):
 # the writer itself is pyarrow (a base dependency); the sort-rewrite and
 # the resulting catalog are DuckDB.
@@ -110,7 +114,7 @@ sources-all = ["geotoolz-catalog[earthaccess,stac,gee]"]
 # The one-shot install that lights up every public surface. Composed from
 # the extras above so it cannot drift from them.
 full = [
-    "geotoolz-catalog[xarray-raster,duckdb,cloud,streaming,sources-all,patch,coverage]",
+    "geotoolz-catalog[xarray-raster,duckdb,cloud,icechunk,streaming,sources-all,patch,coverage]",
 ]
 
 [project.urls]
@@ -176,6 +180,8 @@ ignore = ["E402", "E721", "E731", "E741"]
 # noise here. Line-length (E501) is also relaxed because long dict /
 # tuple literals in tutorials are clearer on one line than split.
 "*.ipynb" = ["RUF001", "RUF002", "RUF003", "E501"]
+# The cell and interval equations of an Icechunk collection.
+"src/geocatalog/_src/backends/icechunk/*.py" = ["RUF002"]
 
 # Reuse guard rails (see AGENTS.md, "Reuse before you write"): other
 # packages are used through their public API, and object-store clients
@@ -243,6 +249,7 @@ markers = [
     "slow: correct but over the 5 s unit budget; runs after the merge",
     "integration: an end-to-end workflow, or several stack libraries together; runs after the merge",
     "validation: compares with a reference outside the repository, or needs the network; runs weekly",
+    "ic3: needs the Icechunk 3 preview; deselected unless `-m ic3` asks for it",
     "live: calls a real external API; always with `validation`",
 ]
 

@@ -42,7 +42,8 @@ REMOVED_MODULES = (
 )
 OPTIONAL = (
     "duckdb", "xarray", "rioxarray", "pystac", "pystac_client", "planetary_computer",
-    "earthaccess", "ee", "fsspec", "geopatcher", "zarr", "h3",
+    "earthaccess", "ee", "fsspec", "geopatcher", "zarr", "icechunk",
+    "geocloud", "h3",
 )  # fmt: skip
 
 

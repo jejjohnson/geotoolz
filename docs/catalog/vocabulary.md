@@ -54,6 +54,7 @@ before the hierarchy existed:
 |---|---|---|
 | `CatalogMetadataError` | `ValueError` | `strict=True` and an artifact's metadata is missing or unreadable |
 | `CatalogSchemaError` | `ValueError` | an artifact's `_schema_version` cannot be read by this release |
+| `CollectionSchemaError` | `ValueError` | an Icechunk collection's schema is invalid, or a row does not fit it |
 | `CatalogClosedError` | `RuntimeError` | a closed `DuckDBGeoCatalog` (or one derived from it) is used; also a `duckdb.ConnectionException` |
 
 Bad *arguments* are not `GeoCatalogError`s. A wrong value (an unknown
