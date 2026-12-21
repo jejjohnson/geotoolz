@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import math
 import subprocess
@@ -21,6 +22,10 @@ from geocatalog._src.backends.icechunk.schema import SCHEMA_ATTR
 from geocatalog.backends import CollectionSchemaError
 from geocatalog.build import CollectionSchema, create_collection
 
+
+needs_icechunk = pytest.mark.skipif(
+    importlib.util.find_spec("icechunk") is None, reason="needs the [icechunk] extra"
+)
 
 PERMIAN_TILE = shapely.box(-103.62, 31.52, -102.45, 32.51)
 SCHEMA = CollectionSchema(
@@ -358,9 +363,10 @@ def test_a_row_exactly_as_long_as_max_duration_is_kept() -> None:
 # --- create_collection (gate S2) ----------------------------------------------
 
 
+@needs_icechunk
 def test_create_collection_writes_the_schema_in_one_commit() -> None:
-    pytest.importorskip("icechunk")
-    zarr = pytest.importorskip("zarr")
+    import zarr
+
     repo = create_collection("memory://create-schema", SCHEMA)
     history = [snapshot.message for snapshot in repo.ancestry(branch="main")]
     assert history[0] == "Create the collection"
@@ -368,15 +374,16 @@ def test_create_collection_writes_the_schema_in_one_commit() -> None:
     assert CollectionSchema.from_attrs(root.attrs[SCHEMA_ATTR]) == SCHEMA
 
 
+@needs_icechunk
 def test_create_collection_refuses_what_is_already_there() -> None:
-    zarr = pytest.importorskip("zarr")
-    icechunk = pytest.importorskip("geocloud.icechunk")
-    pytest.importorskip("icechunk")
+    import zarr
+    from geocloud.icechunk import open_repo
+
     create_collection("memory://create-twice", SCHEMA)
     with pytest.raises(FileExistsError, match="already holds a collection"):
         create_collection("memory://create-twice", SCHEMA)
 
-    repo = icechunk.open_repo("memory://create-over-data", create=True)
+    repo = open_repo("memory://create-over-data", create=True)
     session = repo.writable_session("main")
     zarr.open_group(session.store, mode="a").create_group("scenes")
     before = session.commit("data")
@@ -385,18 +392,20 @@ def test_create_collection_refuses_what_is_already_there() -> None:
     assert repo.lookup_branch("main") == before
 
 
+@needs_icechunk
 def test_create_collection_completes_an_empty_repository() -> None:
-    icechunk = pytest.importorskip("geocloud.icechunk")
-    pytest.importorskip("icechunk")
-    icechunk.open_repo("memory://create-resumed", create=True)
+    from geocloud.icechunk import open_repo
+
+    open_repo("memory://create-resumed", create=True)
     assert create_collection("memory://create-resumed", SCHEMA)
 
 
+@needs_icechunk
 def test_create_collection_declares_the_indexes_on_spec_version_3(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    cloud = pytest.importorskip("geocloud.icechunk")
-    pytest.importorskip("icechunk")
+    from geocloud import icechunk as cloud
+
     repo = cloud.open_repo("memory://create-indexes", create=True)
     created: list[dict[str, Any]] = []
 
