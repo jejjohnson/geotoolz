@@ -3,8 +3,9 @@
 Open a repository from ``s3://``, ``gs://``, ``az://``, a local path or
 ``memory://<name>`` with the credentials `geocloud.credentials` holds for
 its bucket, authorise its virtual chunk containers, split the
-``icechunk://<repository>@<ref>/<group>`` URI a catalog row carries, and
-read a Dataset at a snapshot (``[icechunk]`` extra).
+``icechunk://<repository>@<ref>/<group>`` URI a catalog row carries, read
+a Dataset at a snapshot, and pick the conflict solver that lets concurrent
+writers of disjoint groups both commit (``[icechunk]`` extra).
 
 ```python
 from geocloud.icechunk import open_dataset, open_repo, parse_uri
@@ -22,7 +23,21 @@ cube, snapshot_id = open_dataset(
 
 from __future__ import annotations
 
-from geocloud._src.icechunk import RepoRef, open_dataset, open_repo, parse_uri, resolve
+from geocloud._src.icechunk import (
+    RepoRef,
+    merge_resolver,
+    open_dataset,
+    open_repo,
+    parse_uri,
+    resolve,
+)
 
 
-__all__ = ["RepoRef", "open_dataset", "open_repo", "parse_uri", "resolve"]
+__all__ = [
+    "RepoRef",
+    "merge_resolver",
+    "open_dataset",
+    "open_repo",
+    "parse_uri",
+    "resolve",
+]

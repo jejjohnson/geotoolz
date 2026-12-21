@@ -1355,9 +1355,10 @@ class WriteIcechunk(SinkOperator):
 
     Writing a group that already exists on the branch replaces it in a new
     snapshot; older snapshots keep the old bytes. If another writer
-    committed to the branch meanwhile, the commit is rebased once
-    (``icechunk.ConflictDetector``: disjoint groups rebase), and a conflict
-    that remains raises `GeoToolzIOError` naming the branch.
+    committed to the branch meanwhile, the commit is rebased once with
+    `geocloud.icechunk.merge_resolver` (disjoint groups both land, once the
+    parent groups they share are committed), and a conflict that remains
+    raises `GeoToolzIOError` naming the branch.
 
     The repository is opened through `geocloud.icechunk.open_repo`, with
     the credentials registered in `geocloud.credentials`, and created when
@@ -1415,6 +1416,7 @@ class WriteIcechunk(SinkOperator):
         self.chunks = mapping_from_pairs(chunks)
         self.commit = commit
         self._session: Any = None
+        self._resolver: Any = None
 
     def get_config(self) -> dict[str, Any]:
         # ``from_state`` rejects dict leaves; emit ``chunks`` as pairs.
@@ -1436,11 +1438,12 @@ class WriteIcechunk(SinkOperator):
             )
         return ref.uri
 
-    def _open_session(self) -> Any:
+    def _open_session(self) -> tuple[Any, Any]:
+        """A writable session, and the ``rebase_with`` its commit takes."""
         icechunk = _icechunk_module()
         try:
             repo = icechunk.open_repo(self._location(), create=True)
-            return repo.writable_session(self.branch)
+            return repo.writable_session(self.branch), icechunk.merge_resolver(repo)
         except ImportError as exc:
             raise GeoToolzIOError(_ICECHUNK_EXTRA) from exc
 
@@ -1448,9 +1451,9 @@ class WriteIcechunk(SinkOperator):
         named = dict(arrays) if isinstance(arrays, Mapping) else {DEFAULT_NAME: arrays}
         for gt in named.values():
             require_geoarray(gt, "WriteIcechunk")
-        session = self._session if self.commit == "none" else None
-        if session is None:
-            session = self._open_session()
+        session, resolver = self._session, self._resolver
+        if self.commit == "each" or session is None:
+            session, resolver = self._open_session()
         write_cf_group(
             session.store,
             self.group,
@@ -1459,9 +1462,9 @@ class WriteIcechunk(SinkOperator):
             feature="WriteIcechunk",
         )
         if self.commit == "none":
-            self._session = session
+            self._session, self._resolver = session, resolver
             return IcechunkWrite(self.repo, self.group, None)
-        return IcechunkWrite(self.repo, self.group, self._commit(session))
+        return IcechunkWrite(self.repo, self.group, self._commit(session, resolver))
 
     def commit_pending(self, message: str | None = None) -> str | None:
         """Commit the writes of ``commit="none"`` calls as one snapshot.
@@ -1480,18 +1483,16 @@ class WriteIcechunk(SinkOperator):
         """
         if self._session is None:
             return None
-        snapshot_id = self._commit(self._session, message)
-        self._session = None
+        snapshot_id = self._commit(self._session, self._resolver, message)
+        self._session = self._resolver = None
         return snapshot_id
 
-    def _commit(self, session: Any, message: str | None = None) -> str:
+    def _commit(self, session: Any, resolver: Any, message: str | None = None) -> str:
         import icechunk
 
         text = message or self.message or f"WriteIcechunk {self.group}"
         try:
-            return session.commit(
-                text, rebase_with=icechunk.ConflictDetector(), rebase_tries=1
-            )
+            return session.commit(text, rebase_with=resolver, rebase_tries=1)
         except (icechunk.ConflictError, icechunk.RebaseFailedError) as exc:
             raise GeoToolzIOError(
                 f"WriteIcechunk: another writer committed a conflicting change "

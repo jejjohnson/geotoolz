@@ -16,7 +16,7 @@ import icechunk
 from geocloud import credentials
 from geocloud.icechunk import open_repo
 
-credentials.set_credentials("s3://bkt", region="eu-west-1")     # once per bucket
+credentials.set_credentials("s3://bkt", region="eu-west-1")  # once per bucket
 products: icechunk.Repository = open_repo("s3://bkt/s2-site-products")
 scratch: icechunk.Repository = open_repo("memory://scratch", create=True)
 ```
@@ -67,19 +67,50 @@ from geocloud.icechunk import open_dataset, open_repo
 
 repo = open_repo("memory://cube", create=True)
 session = repo.writable_session("main")
-cube = xr.Dataset({"t2m": (("time", "y", "x"), np.zeros((4, 3, 5)))})  # (T, H, W) float64
+cube = xr.Dataset(
+    {"t2m": (("time", "y", "x"), np.zeros((4, 3, 5)))}
+)  # (T, H, W) float64
 cube.to_zarr(session.store, group="cubes/era5", consolidated=False)
 written: str = session.commit("four steps")
 repo.create_tag("train-2026-06", written)
 
 inputs: xr.Dataset
 snapshot_id: str
-inputs, snapshot_id = open_dataset("memory://cube", ref="train-2026-06", group="cubes/era5")
+inputs, snapshot_id = open_dataset(
+    "memory://cube", ref="train-2026-06", group="cubes/era5"
+)
 tree: xr.DataTree
 tree, snapshot_id = open_dataset("icechunk://memory://cube@main")
 ```
 
 The snapshot id is what pins a training set to the data it was built from: pass it as a dataset's `store_version`, as in [Pin a training set to a snapshot](https://jejjohnson.github.io/geotoolz/reference/patcher/api/integrations/).
+
+## Commit beside other writers
+
+Two jobs can write different scenes to one repository at the same time. The one that commits second finds that the branch has moved, and its commit has to be rebased onto the new tip. `merge_resolver` returns the `rebase_with` argument for that: groups only one job wrote both land, and a group both jobs changed differently fails the commit with `icechunk.RebaseFailedError`. The argument depends on the repository's spec version, because Icechunk 3 refuses the Icechunk 2 solvers, so take it from the repository instead of naming a solver.
+
+Commit the parent group before the jobs start. On an Icechunk 2 repository, two jobs that each create `scenes` on the way to their own `scenes/<id>` have both created the same group, which is a conflict.
+
+```python
+import zarr
+
+from geocloud.icechunk import merge_resolver, open_repo
+
+repo = open_repo("memory://scenes", create=True)
+parent = repo.writable_session("main")
+zarr.create_group(parent.store, path="scenes")
+parent.commit("scenes")  # the group both jobs write under
+
+job_a = repo.writable_session("main")
+job_b = repo.writable_session("main")
+zarr.create_group(job_a.store, path="scenes/S2A_20260601")
+zarr.create_group(job_b.store, path="scenes/S2B_20260603")
+
+job_a.commit("S2A", rebase_with=merge_resolver(repo))
+job_b.commit("S2B", rebase_with=merge_resolver(repo))  # rebased onto S2A's commit
+```
+
+`geoops.io.WriteIcechunk` commits this way.
 
 ## Pitfalls
 
