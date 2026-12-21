@@ -182,6 +182,7 @@ jobs:
           for module in (
               "fsspec", "duckdb", "xarray", "zarr", "pystac", "pystac_client",
               "planetary_computer", "earthaccess", "ee", "geopatcher", "geocloud",
+              "h3",
               # gate G4 (#528): the I/O packages never need JAX
               "jax", "coordax",
           ):

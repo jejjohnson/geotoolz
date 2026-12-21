@@ -16,6 +16,7 @@ namespace, named for the workflow step it serves:
 | index | `geocatalog.build` | `_src/formats/` (+ `append_files` in `_src/storage/streaming.py`) |
 | hold | `geocatalog.backends` | `_src/backends/` |
 | join | `geocatalog.matchup` | `_src/matchup/` |
+| coverage | `geocatalog.coverage` | `_src/coverage.py` |
 | read | `geocatalog.load` | `_src/formats/` |
 | model states | `geocatalog.states` | `_src/states.py` (queries, name maps), `_src/formats/states.py` (builder + loader) |
 | save / share | `geocatalog.storage` | `_src/storage/` |
