@@ -22,6 +22,7 @@ from geocatalog._src._lazy import LAZY
 NAMESPACES = (
     "backends",
     "build",
+    "coverage",
     "grid",
     "load",
     "matchup",
@@ -41,7 +42,7 @@ REMOVED_MODULES = (
 )
 OPTIONAL = (
     "duckdb", "xarray", "rioxarray", "pystac", "pystac_client", "planetary_computer",
-    "earthaccess", "ee", "fsspec", "geopatcher", "zarr",
+    "earthaccess", "ee", "fsspec", "geopatcher", "zarr", "h3",
 )  # fmt: skip
 
 

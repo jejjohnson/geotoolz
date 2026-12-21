@@ -10,6 +10,7 @@ each namespace serves is in the
 - [Build](build.md): `geocatalog.build`
 - [Backends](backends.md): `geocatalog.backends`
 - [Matchup](matchup.md): `geocatalog.matchup`
+- [Coverage](coverage.md): `geocatalog.coverage`
 - [Load](load.md): `geocatalog.load`
 - [States](states.md): `geocatalog.states`
 - [Storage](storage.md): `geocatalog.storage`

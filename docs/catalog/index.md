@@ -35,6 +35,7 @@ pip install 'geotoolz-catalog[duckdb,stac]'   # add extras as needed
 | `[sources-all]` | `[earthaccess]` + `[stac]` + `[gee]` | Every source adapter |
 | `[cloud]` | geotoolz-cloud with its `[fsspec]` extra | `s3://` `gs://` `az://` `https://` `hf://` reads in builders and loaders (`geocloud.fs`) and `stage()` of remote URIs (`geocloud.files`), on one client pool and credential registry |
 | `[patch]` | geotoolz-patcher, and georeader for the lazy readers | `geocatalog.patch.field_for` |
+| `[coverage]` | `geocatalog.coverage` (H3 cells) | Counting scenes per day and cell |
 | `[full]` | All of the above | One-shot install |
 
 ## Quickstart
@@ -99,6 +100,7 @@ the step it serves:
 | index | `geocatalog.build` | `build_raster_catalog`, `build_xarray_catalog`, `build_vector_catalog`, `build_state_catalog`, `append_files` | [Large archives](how-to/large-archives.md) |
 | hold | `geocatalog.backends` | `InMemoryGeoCatalog`, `DuckDBGeoCatalog`, `CatalogRow`, the errors | [Backends](concepts.md#backends) |
 | join | `geocatalog.matchup` | `matchup`, `MatchupRow`, the spatial and temporal strategies | [Match sources](how-to/matchup.md) |
+| coverage | `geocatalog.coverage` | `counts` per day, H3 cell and sensor, `aggregate` | [Coverage API](https://jejjohnson.github.io/geotoolz/reference/catalog/api/coverage/) |
 | read | `geocatalog.load` | `load_raster`, `aload_raster`, `load_raster_timeseries`, `load_xarray`, `load_vector` | [Load API](https://jejjohnson.github.io/geotoolz/reference/catalog/api/load/) |
 | model states | `geocatalog.states` | `load_states`, `forecasts`, `ensemble_at`, `forecast_chain`, `lead_window`, `at_time`, `latest_analysis`, `CF_NAMES` | [Model states](how-to/model-states.md) |
 | save / share | `geocatalog.storage` | `to_geoparquet`, `from_geoparquet`, `StreamingParquetWriter`, `to_stac_collection`, `CatalogBundle` | [Provenance bundles](how-to/stac-ingestion.md#record-provenance-with-a-bundle) |
