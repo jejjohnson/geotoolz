@@ -37,7 +37,14 @@ if TYPE_CHECKING:
     import xarray as xr
 
 
-__all__ = ["RepoRef", "open_dataset", "open_repo", "parse_uri", "resolve"]
+__all__ = [
+    "RepoRef",
+    "merge_resolver",
+    "open_dataset",
+    "open_repo",
+    "parse_uri",
+    "resolve",
+]
 
 SCHEME = "icechunk://"
 """The scheme of a URI that names a repository, a ref and a group."""
@@ -371,6 +378,48 @@ def _commit_root_group(repo: icechunk.Repository) -> None:
     session = repo.writable_session(_DEFAULT_BRANCH)
     zarr.open_group(session.store, mode="a")
     session.commit("Create the root group")
+
+
+def merge_resolver(repo: icechunk.Repository) -> Any:
+    """The ``rebase_with`` argument that lets writers of disjoint groups both land.
+
+    A commit whose branch moved since its session began is rebased onto the
+    new tip, and the solver for that depends on the repository's spec
+    version. Up to version 2 it is ``icechunk.ConflictDetector()``. From
+    version 3 a rebase is a merge, which refuses the Icechunk 2 solvers and
+    takes ``icechunk.BasicMergeConflictResolver()``. Both keep changes made
+    on one side only, and fail the commit with
+    ``icechunk.RebaseFailedError`` when the two sides changed the same thing
+    differently.
+
+    On spec version 2 a parent group that both writers create is such a
+    conflict: commit ``scenes`` once before two jobs write ``scenes/a`` and
+    ``scenes/b``.
+
+    Args:
+        repo: An open repository.
+
+    Returns:
+        An ``icechunk.ConflictSolver`` up to spec version 2, an
+        ``icechunk.MergeConflictResolver`` from version 3.
+
+    Raises:
+        ImportError: The ``[icechunk]`` extra is not installed.
+
+    Examples:
+        >>> repo = open_repo("memory://merge-resolver-doc", create=True)
+        >>> session = repo.writable_session("main")
+        >>> snapshot_id = session.commit(
+        ...     "an empty commit", rebase_with=merge_resolver(repo), allow_empty=True
+        ... )
+        >>> resolve(repo, "main") == snapshot_id
+        True
+    """
+    ic = _icechunk()
+    # Clients without the attribute predate spec version 3.
+    if getattr(repo, "spec_version", 2) >= 3:
+        return ic.BasicMergeConflictResolver()
+    return ic.ConflictDetector()
 
 
 def resolve(repo: icechunk.Repository, ref: str | None) -> str:
