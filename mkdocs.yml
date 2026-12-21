@@ -165,6 +165,7 @@ nav:
       - Build: catalog/api/build.md
       - Backends: catalog/api/backends.md
       - Matchup: catalog/api/matchup.md
+      - Coverage: catalog/api/coverage.md
       - Load: catalog/api/load.md
       - States: catalog/api/states.md
       - Storage: catalog/api/storage.md

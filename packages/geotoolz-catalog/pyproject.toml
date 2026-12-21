@@ -107,11 +107,14 @@ patch = [
     "georeader-spaceml>=2.1",
     "geotoolz-patcher>=0.12",
 ]
+# H3 cells for `geocatalog.coverage` (`counts`, `aggregate`); 4.1 is the
+# first release with `geo_to_cells`.
+coverage = ["h3>=4.1"]
 sources-all = ["geotoolz-catalog[earthaccess,stac,gee]"]
 # The one-shot install that lights up every public surface. Composed from
 # the extras above so it cannot drift from them.
 full = [
-    "geotoolz-catalog[xarray-raster,duckdb,cloud,icechunk,streaming,sources-all,patch]",
+    "geotoolz-catalog[xarray-raster,duckdb,cloud,icechunk,streaming,sources-all,patch,coverage]",
 ]
 
 [project.urls]

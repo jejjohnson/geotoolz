@@ -19,6 +19,8 @@ Everything else lives in one sub-namespace per step of the workflow:
   the errors.
 - join — `geocatalog.matchup`: `matchup` and its spatial / temporal
   strategies.
+- coverage — `geocatalog.coverage`: `counts` of scenes per day, H3 cell and
+  sensor, `aggregate` to coarser cells.
 - read — `geocatalog.load`: `load_raster`, `load_raster_timeseries`,
   `load_xarray`.
 - model states — `geocatalog.states`: `load_states` (forecast cubes by
@@ -65,6 +67,7 @@ from loguru import logger as _logger
 from geocatalog import (
     backends,
     build,
+    coverage,
     grid,
     load,
     matchup,
@@ -95,6 +98,7 @@ __all__ = [
     "__version__",
     "backends",
     "build",
+    "coverage",
     "grid",
     "intersect",
     "load",
