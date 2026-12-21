@@ -6,7 +6,6 @@ import datetime as dt
 import sys
 from typing import Any
 
-import h3
 import pandas as pd
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -18,6 +17,8 @@ from hypothesis import given, settings, strategies as st
 from geocatalog.coverage import aggregate, counts
 from geocatalog.sources import SourceRow
 
+
+h3 = pytest.importorskip("h3")
 
 COVERAGE_SCHEMA = pa.schema(
     {
