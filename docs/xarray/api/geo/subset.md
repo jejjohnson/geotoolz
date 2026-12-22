@@ -25,6 +25,13 @@ GeoJSON polygons.
 
 ::: xrops.mask.operators.ApplyMask
 
+The ocean mask of a model grid comes from its depths, not from a coastline:
+Natural Earth's 110 m coast is too coarse for a grid of a few kilometres.
+`BathymetryToMask` also returns the depth that agrees with the mask, for
+instance to build the C-grid masks of `gridax.Mask2D.from_mask`.
+
+::: xrops.mask.operators.BathymetryToMask
+
 ## Functional primitives (Layer 0)
 
 These pure functions back the operators above; each takes `xr.DataArray`/`xr.Dataset` and a `dim:` argument.
@@ -46,6 +53,8 @@ These pure functions back the operators above; each takes `xr.DataArray`/`xr.Dat
 ::: xrops.mask.add_country_mask
 
 ::: xrops.mask.apply_mask
+
+::: xrops.mask.bathymetry_to_mask
 
 ## Region registry
 

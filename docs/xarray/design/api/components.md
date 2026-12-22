@@ -149,6 +149,11 @@ class AddOceanMask:
 
 class AddCountryMask:
     def __init__(self, country: str): ...
+
+class BathymetryToMask:  # from a depth field, not from regionmask
+    def __init__(self, *, variable: str = "bathymetry", min_depth: float = 20.0,
+                 min_area_cells: int = 4, fill_lakes: bool = True,
+                 remove_spurs: bool = True, mask_name: str = "mask"): ...
 ```
 
 ---
