@@ -34,19 +34,18 @@ import rasterio
 import rasterio.windows
 from geoarray import GeoArray, Grid, RasterSource
 from geoarray.interop.georeader import from_georeader, source_to_georeader
+from geocontracts import BBox
 from georeader import read
 from georeader.rasterize import rasterize_from_geopandas, rasterize_geopandas_like
 from shapely.geometry import Point, box
 from shapely.geometry.base import BaseGeometry
 
 from geoproducts._src.carrier import require_source
-from geoproducts._src.query import validate_lonlat_bbox
+from geoproducts._src.query import single_box
 from geoproducts.carbonmapper.api_queries import CMTileItem
 from geoproducts.carbonmapper.products import rio_env_options_for
 from geoproducts.carbonmapper.source import CMSource
 
-
-BBox = tuple[float, float, float, float]  # (W, S, E, N) in WGS-84
 
 #: Anything we know how to extract a (lon, lat) pair from.
 SourceLike = CMSource | Point | tuple[float, float]
@@ -359,23 +358,22 @@ class CMSourceRaster:
             )
         )
 
-    def read_window(self, bounds_4326: BBox) -> GeoArray:
-        """Read a WGS-84 bbox window of the source mask.
+    def read_window(self, bbox: BBox) -> GeoArray:
+        """Read a lon/lat box of the source mask.
 
         Raises:
-            ValueError: If the bbox is malformed or crosses the
-                antimeridian (``W > E``) — split such windows in two.
+            ValueError: If ``bbox`` crosses the antimeridian — read each box
+                of ``bbox.split_antimeridian()``.
         """
-        validate_lonlat_bbox(bounds_4326)
-        return self.read_polygon(box(*bounds_4326))
+        return self.read_polygon(box(*single_box(bbox).bounds))
 
     def read_window_to_crs(
         self,
-        bounds_4326: BBox,
+        bbox: BBox,
         crs_dst: str,
     ) -> GeoArray:
         """Read a window then reproject the mask to ``crs_dst``."""
-        crop = self.read_window(bounds_4326)
+        crop = self.read_window(bbox)
         return from_georeader(read.read_to_crs(source_to_georeader(crop), crs_dst))
 
     # ---- Repr ----

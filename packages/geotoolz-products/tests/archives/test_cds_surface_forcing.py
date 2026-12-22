@@ -92,7 +92,7 @@ def test_the_monthly_form(tmp_path):
         "month": [f"{month:02d}" for month in range(1, 13)],
         "time": ["00:00"],
         "area": [45.0, -82.0, 25.0, -40.0],
-        "format": "netcdf",
+        "data_format": "netcdf",
     }
 
 

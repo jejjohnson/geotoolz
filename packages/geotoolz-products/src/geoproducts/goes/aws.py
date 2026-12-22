@@ -19,8 +19,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from geocontracts import TimeRange
+
 from geoproducts._src import s3
-from geoproducts._src.query import as_utc
 
 
 __all__ = [
@@ -109,18 +110,16 @@ def parse_key(key: str, *, size: int | None = None) -> ABIFile:
 def list_files(
     *,
     satellite: str | int,
-    start: datetime,
-    end: datetime | None = None,
+    time: TimeRange,
     product: str = "ABI-L1b-RadC",
     channel: int | str | None = None,
     sector: str | None = None,
 ) -> list[ABIFile]:
-    """List the ABI files whose scan starts in ``[start, end)``.
+    """List the ABI files whose scan starts within ``time``.
 
     Args:
         satellite: ``"G16"`` … ``"G19"`` (or ``16`` … ``19``).
-        start: Window start. Naive datetimes are taken as UTC.
-        end: Window end (exclusive). Default: ``start`` plus one hour.
+        time: The window, both ends included.
         product: Bucket product prefix, e.g. ``"ABI-L1b-RadF"`` (full disk),
             ``"ABI-L1b-RadC"`` (CONUS / PACUS), ``"ABI-L1b-RadM"``
             (mesoscale), or an L2 product such as ``"ABI-L2-ACMC"`` (clear
@@ -134,27 +133,22 @@ def list_files(
         The matching files, sorted by scan start then channel.
 
     Raises:
-        ValueError: ``end`` is not after ``start``, or ``channel`` /
-            ``satellite`` is out of range.
+        ValueError: ``channel`` / ``satellite`` is out of range.
         ImportError: geotoolz-cloud is not installed (``[goes]`` extra).
         Exception: The bucket listing failed (obstore's error; transient
             errors are retried first).
     """
-    start = as_utc(start)
-    end = start + timedelta(hours=1) if end is None else as_utc(end)
-    if end <= start:
-        raise ValueError(f"end ({end}) must be after start ({start}).")
     wanted_channel = None if channel is None else _channel_name(channel)
     files: list[ABIFile] = []
-    hour = start.replace(minute=0, second=0, microsecond=0)
-    while hour < end:
+    hour = time.start.floor("h")
+    while hour <= time.end:
         prefix = f"{product}/{hour:%Y}/{hour:%j}/{hour:%H}/"
         for key, size in s3.list_objects(bucket(satellite), prefix, extra="goes"):
             try:
                 item = parse_key(key, size=size)
             except ValueError:
                 continue
-            if not start <= item.start < end:
+            if not time.start <= item.start <= time.end:
                 continue
             if wanted_channel is not None and item.channel != wanted_channel:
                 continue

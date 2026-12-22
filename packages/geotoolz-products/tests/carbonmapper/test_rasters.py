@@ -10,6 +10,7 @@ import pytest
 import rasterio
 import requests as _requests
 from geoarray import GeoArray, Grid, RasterSource
+from geocontracts import BBox
 from georeader.rasterio_reader import RasterioReader
 from rasterio.transform import from_bounds as t_from_bounds
 from shapely.geometry import box
@@ -160,7 +161,7 @@ class TestCMImageRasterReadHelpers:
         # Reproject scene-CRS bounds via the WGS-84 entry point — bounds
         # transformed to a small lon/lat box that overlaps the scene.
         crops = ir.read_window_to_crs(
-            (-104.5, 31.0, -104.4, 31.1),
+            BBox.from_bounds(-104.5, 31.0, -104.4, 31.1),
             "EPSG:32613",
             bands=("cmf",),
         )
@@ -171,11 +172,11 @@ class TestCMImageRasterReadHelpers:
 
     def test_read_window_uses_bbox(self, tmp_path):
         ir = CMImageRaster.from_local(_make_l2b_dir(tmp_path))
-        # `read_window` interprets bounds as EPSG:4326 (W, S, E, N).
+        # `read_window` takes a lon/lat box.
         # Pick a bbox in lon/lat that overlaps the synthetic scene's
         # UTM-13N footprint (centred near western Texas).
         crops = ir.read_window(
-            (-104.5, 31.5, -104.0, 32.0),
+            BBox.from_bounds(-104.5, 31.5, -104.0, 32.0),
             bands=("cmf",),
         )
         # NOTE: this reads through the reproject path; we just assert
@@ -199,7 +200,7 @@ class TestCMImageRasterFromCmTileItem:
                 tzinfo=__import__("datetime").timezone.utc,
             ),
             platform="Tanager1",
-            bbox=(0, 0, 1, 1),
+            bbox=BBox(0, 1, 0, 1),
             geometry=box(0, 0, 1, 1),
             asset_urls={
                 "cmf.tif": "https://x/cmf.tif",
@@ -235,7 +236,7 @@ class TestCMImageRasterFromCmTileItem:
             collection="l2b-ch4-mfa-v3a",
             datetime=_dt.datetime(2025, 1, 1, tzinfo=_dt.UTC),
             platform="Tanager1",
-            bbox=(0, 0, 1, 1),
+            bbox=BBox(0, 1, 0, 1),
             geometry=box(0, 0, 1, 1),
             asset_urls={
                 "cmf.tif": "https://x/cmf.tif",
@@ -249,7 +250,7 @@ class TestCMImageRasterFromCmTileItem:
             collection="l2b-rgb-v3a",
             datetime=_dt.datetime(2025, 1, 1, tzinfo=_dt.UTC),
             platform="Tanager1",
-            bbox=(0, 0, 1, 1),
+            bbox=BBox(0, 1, 0, 1),
             geometry=box(0, 0, 1, 1),
             asset_urls={"rgb.tif": "https://x/rgb.tif"},
             properties={},
@@ -268,7 +269,7 @@ class TestCMImageRasterFromCmTileItem:
             collection="l2b-ch4-mfa-v3a",
             datetime=_dt.datetime(2025, 1, 1, tzinfo=_dt.UTC),
             platform="Tanager1",
-            bbox=(0, 0, 1, 1),
+            bbox=BBox(0, 1, 0, 1),
             geometry=box(0, 0, 1, 1),
             asset_urls={"cmf.tif": "x"},
             properties={},
@@ -279,7 +280,7 @@ class TestCMImageRasterFromCmTileItem:
             collection="l2b-rgb-v3a",
             datetime=_dt.datetime(2025, 1, 1, tzinfo=_dt.UTC),
             platform="Tanager1",
-            bbox=(0, 0, 1, 1),
+            bbox=BBox(0, 1, 0, 1),
             geometry=box(0, 0, 1, 1),
             asset_urls={"rgb.tif": "x"},
             properties={},
@@ -300,7 +301,7 @@ class TestCMImageRasterFromCmTileItem:
                 tzinfo=__import__("datetime").timezone.utc,
             ),
             platform="Tanager1",
-            bbox=(0, 0, 1, 1),
+            bbox=BBox(0, 1, 0, 1),
             geometry=box(0, 0, 1, 1),
             asset_urls={
                 "cmf": "https://cm/.../cmf.tif",
@@ -1100,4 +1101,4 @@ class TestTokenScoping:
 def test_read_window_rejects_antimeridian_bbox(tmp_path):
     ir = CMImageRaster.from_local(_make_l2b_dir(tmp_path))
     with pytest.raises(ValueError, match="antimeridian"):
-        ir.read_window((179.5, 10.0, -179.5, 11.0))
+        ir.read_window(BBox(179.5, -179.5, 10.0, 11.0))

@@ -83,10 +83,6 @@ ALLOWED_SHARED_NAMES: dict[str, str] = {
         "grid along a new axis; geoproducts.stack reads several product readers "
         "onto one grid first"
     ),
-    "BBox": (
-        "geocontracts.BBox is the validated lon/lat box; geoproducts.carbonmapper's "
-        "is the type alias of its API's (west, south, east, north) tuple"
-    ),
     "resolve": (
         "one verb on two things: geocontracts.resolve looks a variable name up in "
         "the registry; geocloud.icechunk.resolve finds a ref's snapshot"

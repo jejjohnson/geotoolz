@@ -127,7 +127,7 @@ Same as :data:`REANALYSIS` but serialises :class:`PressureLevels` to the
 
 REANALYSIS_MONTHLY = CDSFormProfile(
     family="reanalysis-monthly",
-    format_key="format",
+    format_key="data_format",
     format_default="netcdf",
     fixed={"time": ["00:00"]},
     includes_product_type=True,

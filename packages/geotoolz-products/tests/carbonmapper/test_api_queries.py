@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 
 import pytest
 import requests
+from geocontracts import BBox, TimeRange
 
 from geoproducts.carbonmapper import api_queries as aq
 from geoproducts.carbonmapper.plume import CMRawPlume
@@ -66,7 +67,7 @@ def test_cmtileitem_from_stac_parses_basics():
     assert item.scene_id == "tan20251212t185057c20s4001"
     assert item.collection == "l2b-ch4-mfa-v3a"
     assert item.platform == "Tanager1"
-    assert item.bbox == (-103.6, 31.4, -103.4, 31.6)
+    assert item.bbox.bounds == (-103.6, 31.4, -103.4, 31.6)
     assert item.datetime == datetime(2025, 12, 12, 18, 50, 57, tzinfo=UTC)
     assert set(item.asset_urls) == {"cmf", "rgb", "uncertainty", "artifact-mask"}
     assert item.geometry.geom_type == "Polygon"
@@ -705,7 +706,7 @@ def test_list_tiles_for_source_uses_plume_version_and_chunks(monkeypatch):
 def test_list_tiles_defaults_to_all_known_versions_and_dedupes(monkeypatch):
     captured = {}
 
-    def fake_search(*, collections, bbox, datetime_range, limit, token):
+    def fake_search(*, collections, bbox, time, limit, token):
         captured["collections"] = collections
         old = _stac_item("tan-A")
         new = _stac_item("tan-A")
@@ -899,45 +900,79 @@ class TestListPlumesDateAxes:
         monkeypatch.setattr(aq._dl, "get_plumes_annotated", fake)
         return captured
 
-    def test_published_at_bounds_become_interval(self, monkeypatch):
-        cap = self._capture(monkeypatch)
-        aq.list_plumes(
-            "tok",
-            published_at_min=datetime(2026, 3, 1, tzinfo=UTC),
-            published_at_max=datetime(2026, 4, 1, tzinfo=UTC),
-        )
-        assert cap["published_at_range"] == (
-            "2026-03-01T00:00:00Z/2026-04-01T00:00:00Z"
-        )
-        assert cap["datetime_range"] is None
-
-    def test_published_at_min_only_is_open_ended(self, monkeypatch):
-        cap = self._capture(monkeypatch)
-        aq.list_plumes(
-            "tok",
-            published_at_min=datetime(2026, 3, 1, tzinfo=UTC),
-        )
-        assert cap["published_at_range"] == "2026-03-01T00:00:00Z/.."
-
     def test_axes_are_independent(self, monkeypatch):
         cap = self._capture(monkeypatch)
-        aq.list_plumes(
-            "tok",
-            datetime_min=datetime(2025, 11, 1, tzinfo=UTC),
-            published_at_max=datetime(2026, 4, 1, tzinfo=UTC),
-        )
-        assert cap["datetime_range"] == "2025-11-01T00:00:00Z/.."
-        assert cap["published_at_range"] == "../2026-04-01T00:00:00Z"
+        time = TimeRange.parse("2025-11-01", "2025-12-01")
+        published = TimeRange.parse("2026-03-01", "2026-04-01")
+        aq.list_plumes("tok", time=time, published_at=published)
+        assert (cap["time"], cap["published_at"]) == (time, published)
 
     def test_unset_by_default(self, monkeypatch):
         cap = self._capture(monkeypatch)
         aq.list_plumes("tok")
-        assert cap["published_at_range"] is None
+        assert cap["time"] is None and cap["published_at"] is None
 
-    def test_naive_datetimes_are_utc_with_z(self, monkeypatch):
-        cap = self._capture(monkeypatch)
-        aq.list_plumes("tok", datetime_min=datetime(2026, 3, 1))
-        assert cap["datetime_range"] == "2026-03-01T00:00:00Z/.."
+
+class TestAcrossTheAntimeridian:
+    """A listing asks for each side of ±180° and merges what comes back."""
+
+    BOX = BBox(179.0, -179.0, -18.0, -16.0)  # Fiji
+    SIDES = ((179.0, -18.0, 180.0, -16.0), (-180.0, -18.0, -179.0, -16.0))
+
+    def test_list_plumes(self, monkeypatch):
+        rows = {
+            self.SIDES[0]: [
+                {"plume_id": "both-A", "scene_timestamp": "2026-01-02T00:00:00Z"},
+                {"plume_id": "west-A", "scene_timestamp": "2026-01-01T00:00:00Z"},
+            ],
+            self.SIDES[1]: [
+                {"plume_id": "east-A", "scene_timestamp": "2026-01-03T00:00:00Z"},
+                {"plume_id": "both-A", "scene_timestamp": "2026-01-02T00:00:00Z"},
+            ],
+        }
+        monkeypatch.setattr(
+            aq._dl,
+            "get_plumes_annotated",
+            lambda **kw: {"items": rows[kw["bbox"].bounds]},
+        )
+        plumes = aq.list_plumes("tok", bbox=self.BOX)
+        assert [p.plume_id for p in plumes] == ["east-A", "both-A", "west-A"]
+        newest = aq.list_plumes("tok", bbox=self.BOX, limit=1)
+        assert [p.plume_id for p in newest] == ["east-A"]
+
+    def test_list_tiles(self, monkeypatch):
+        asked = []
+
+        def fake_search(*, collections, bbox, time, limit, token):
+            asked.append(bbox.bounds)
+            return {"features": [_stac_item("both"), _stac_item(f"t{len(asked)}")]}
+
+        monkeypatch.setattr(aq._dl, "stac_search", fake_search)
+        tiles = aq.list_tiles("tok", bbox=self.BOX)
+        assert tuple(asked) == self.SIDES
+        assert sorted(t.scene_id for t in tiles) == ["both", "t1", "t2"]
+
+    def test_list_sources(self, monkeypatch):
+        asked = []
+
+        def feature(name):
+            return {
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [180.0, -17.0]},
+                "properties": {"source_name": name, "sector": "1B2"},
+            }
+
+        def fake_request(method, url, *, params, **kwargs):
+            asked.append([v for k, v in params if k == "bbox"])
+            resp = MagicMock()
+            features = [feature("both"), feature(f"s{len(asked)}")]
+            resp.json.return_value = {"features": features}
+            return resp
+
+        monkeypatch.setattr(aq._dl, "_request", fake_request)
+        sources = aq.list_sources("tok", bbox=self.BOX)
+        assert asked == [[str(v) for v in side] for side in self.SIDES]
+        assert sorted(s.source_name for s in sources) == ["both", "s1", "s2"]
 
 
 class TestListPlumesPagination:
@@ -1023,7 +1058,7 @@ def test_list_plumes_for_tile_filters_by_scene_day_and_prefix(monkeypatch):
     plumes = aq.list_plumes_for_tile("tok", scene)
     assert [p.plume_id for p in plumes] == [f"{scene}-A", f"{scene}-B"]
     assert captured["plume_gas"] is None
-    assert captured["datetime_range"] == ("2025-05-31T00:00:00Z/2025-06-03T00:00:00Z")
+    assert captured["time"] == TimeRange.parse("2025-05-31", "2025-06-03")
 
 
 def test_list_sources_retries_429(monkeypatch):

@@ -73,10 +73,11 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
 import requests
+from geocontracts import BBox, TimeRange
 from shapely.geometry import shape
 from shapely.geometry.base import BaseGeometry
 
-from geoproducts._src.query import as_utc, time_interval
+from geoproducts._src.query import as_utc, boxes_of
 from geoproducts.carbonmapper import download as _dl
 from geoproducts.carbonmapper.plume import CMRawPlume, Gas
 from geoproducts.carbonmapper.products import (
@@ -93,8 +94,6 @@ if TYPE_CHECKING:
     # module load without a cycle. `TYPE_CHECKING` keeps the annotation
     # available to checkers without triggering the runtime import.
     from geoproducts.carbonmapper.rasters import CMImageRaster
-
-BBox = tuple[float, float, float, float]  # (W, S, E, N) WGS-84
 
 _log = logging.getLogger(__name__)
 
@@ -199,7 +198,7 @@ class CMTileItem:
     platform:
         ``properties["platform"]`` — ``"Tanager1"``, ``"EMIT"``, etc.
     bbox:
-        ``(W, S, E, N)`` in WGS-84 decimal degrees.
+        The box of the scene, a `geocontracts.BBox`.
     geometry:
         Shapely geometry (typically a Polygon) of the scene footprint.
     asset_urls:
@@ -237,7 +236,7 @@ class CMTileItem:
     collection: str
     datetime: datetime
     platform: str
-    bbox: tuple[float, float, float, float]
+    bbox: BBox
     geometry: BaseGeometry
     asset_urls: Mapping[str, str] = field(hash=False)
     properties: Mapping[str, Any] = field(hash=False)
@@ -309,7 +308,7 @@ class CMTileItem:
             collection=str(item.get("collection", "")),
             datetime=dt,
             platform=str(props.get("platform", "")),
-            bbox=(float(bbox[0]), float(bbox[1]), float(bbox[2]), float(bbox[3])),
+            bbox=BBox.from_bounds(*(float(v) for v in bbox)),
             geometry=geom,
             asset_urls=asset_urls,
             properties=props,
@@ -585,10 +584,8 @@ def list_plumes(
     bbox: BBox | None = None,
     sectors: list[str] | None = None,
     instruments: list[str] | None = None,
-    datetime_min: datetime | None = None,
-    datetime_max: datetime | None = None,
-    published_at_min: datetime | None = None,
-    published_at_max: datetime | None = None,
+    time: TimeRange | None = None,
+    published_at: TimeRange | None = None,
     gas: Gas | Literal["CH4", "CO2"] | None = Gas.CH4,
     limit: int = 1_000,
 ) -> list[CMRawPlume]:
@@ -608,20 +605,21 @@ def list_plumes(
     token:
         Bearer token.
     bbox:
-        ``(W, S, E, N)`` WGS-84 spatial filter.
+        Spatial filter, a `geocontracts.BBox`. One across the antimeridian
+        is asked for in two parts, and the results are merged.
     sectors:
         IPCC sector codes — e.g. ``["1B2", "6A"]``.
     instruments:
         Instrument short codes — e.g. ``["emi", "tan"]`` or
         :class:`Instrument` members like ``[Instrument.EMIT, Instrument.TANAGER]``.
-    datetime_min, datetime_max:
-        Optional UTC bounds — combined into an RFC 3339 interval.
-        Filters on **observation time** (``scene_timestamp``).
-    published_at_min, published_at_max:
-        Optional UTC bounds on **publication date** (``published_at``).
-        Carbon Mapper frequently publishes plumes weeks-to-months
-        after acquisition, so this is the axis to poll for newly
-        published data — e.g. ``published_at_min=last_poll_time``.
+    time:
+        A `geocontracts.TimeRange` on **observation time**
+        (``scene_timestamp``).
+    published_at:
+        A `geocontracts.TimeRange` on **publication date**. Carbon Mapper
+        frequently publishes plumes weeks-to-months after acquisition, so
+        this is the axis to poll for newly published data: from the last
+        poll to now.
     gas:
         :data:`Gas.CH4` (default), :data:`Gas.CO2`, or ``None`` for
         both gases. Plain strings (``"CH4"`` / ``"CO2"``) work too.
@@ -638,28 +636,54 @@ def list_plumes(
     --------
     Permian methane plumes for Q1 2025 from EMIT and Tanager:
 
-    >>> from datetime import datetime, timezone
     >>> plumes = list_plumes(  # doctest: +SKIP
     ...     token,
-    ...     bbox=(-104.5, 31.0, -101.5, 33.5),
+    ...     bbox=BBox.from_bounds(-104.5, 31.0, -101.5, 33.5),
     ...     instruments=["emi", "tan"],
-    ...     datetime_min=datetime(2025, 1, 1, tzinfo=timezone.utc),
-    ...     datetime_max=datetime(2025, 4, 1, tzinfo=timezone.utc),
+    ...     time=TimeRange.parse("2025-01-01", "2025-04-01"),
     ...     limit=500,
     ... )
     >>> sum(p.emission_auto or 0 for p in plumes)  # doctest: +SKIP
     412350.0
     """
-    dt_range = time_interval(datetime_min, datetime_max)
-    pub_range = time_interval(published_at_min, published_at_max)
+    boxes = boxes_of(bbox)
+    parts = [
+        _annotated_rows(
+            token,
+            bbox=box,
+            time=time,
+            published_at=published_at,
+            sectors=sectors,
+            instruments=instruments,
+            gas=gas,
+            limit=limit,
+        )
+        for box in boxes
+    ]
+    rows = parts[0] if len(parts) == 1 else _dl.merge_plumes(parts)
+    return [CMRawPlume(**row) for row in rows[:limit]]
+
+
+def _annotated_rows(
+    token: str,
+    *,
+    bbox: BBox | None,
+    time: TimeRange | None,
+    published_at: TimeRange | None,
+    sectors: list[str] | None,
+    instruments: list[str] | None,
+    gas: Gas | Literal["CH4", "CO2"] | None,
+    limit: int,
+) -> list[Mapping[str, Any]]:
+    """The pages of one annotated-plumes query, up to ``limit`` rows."""
     rows: list[Mapping[str, Any]] = []
     while len(rows) < limit:
         page_size = min(_ANNOTATED_PAGE_SIZE, limit - len(rows))
         result = _dl.get_plumes_annotated(
             plume_gas=None if gas is None else str(gas),
             bbox=bbox,
-            datetime_range=dt_range,
-            published_at_range=pub_range,
+            time=time,
+            published_at=published_at,
             sectors=sectors,
             instruments=instruments,
             limit=page_size,
@@ -671,15 +695,14 @@ def list_plumes(
         total = result.get("total_count") if isinstance(result, Mapping) else None
         if len(page) < page_size or (total is not None and len(rows) >= total):
             break
-    return [CMRawPlume(**row) for row in rows[:limit]]
+    return rows
 
 
 def list_tiles(
     token: str,
     *,
     bbox: BBox | None = None,
-    datetime_min: datetime | None = None,
-    datetime_max: datetime | None = None,
+    time: TimeRange | None = None,
     collection: str | Sequence[str] | None = None,
     limit: int = 1_000,
 ) -> list[CMTileItem]:
@@ -694,9 +717,10 @@ def list_tiles(
     token:
         Bearer token.
     bbox:
-        ``(W, S, E, N)`` WGS-84 spatial filter.
-    datetime_min, datetime_max:
-        Optional UTC bounds.
+        Spatial filter, a `geocontracts.BBox`. One across the antimeridian
+        is asked for in two parts, and the results are merged.
+    time:
+        A `geocontracts.TimeRange` on acquisition time.
     collection:
         One STAC collection id or several. ``None`` (default) searches
         every known CH4 L2B version
@@ -712,7 +736,7 @@ def list_tiles(
     Examples
     --------
     >>> tiles = list_tiles(  # doctest: +SKIP
-    ...     token, bbox=(-104.5, 31.0, -101.5, 33.5), limit=10,
+    ...     token, bbox=BBox.from_bounds(-104.5, 31.0, -101.5, 33.5), limit=10,
     ... )
     >>> {t.platform for t in tiles}  # doctest: +SKIP
     {'Tanager1', 'EMIT'}
@@ -727,16 +751,18 @@ def list_tiles(
         collections = [collection]
     else:
         collections = list(collection)
-    dt_range = time_interval(datetime_min, datetime_max)
-    result = _dl.stac_search(
-        collections=collections,
-        bbox=bbox,
-        datetime_range=dt_range,
-        limit=limit,
-        token=token,
-    )
-    features = result.get("features", []) if isinstance(result, Mapping) else []
-    return _dedupe_newest([CMTileItem.from_stac_item(f) for f in features])
+    boxes = boxes_of(bbox)
+    features: list[Mapping[str, Any]] = []
+    for box in boxes:
+        result = _dl.stac_search(
+            collections=collections, bbox=box, time=time, limit=limit, token=token
+        )
+        if isinstance(result, Mapping):
+            features.extend(result.get("features", []))
+    tiles = _dedupe_newest([CMTileItem.from_stac_item(f) for f in features])
+    if len(boxes) > 1:
+        tiles = sorted(tiles, key=lambda tile: tile.datetime, reverse=True)[:limit]
+    return tiles
 
 
 def list_sources(
@@ -757,8 +783,8 @@ def list_sources(
     token:
         Bearer token.
     bbox:
-        ``(W, S, E, N)`` WGS-84 spatial filter (REST repeated-keys
-        encoding).
+        Spatial filter, a `geocontracts.BBox`. One across the antimeridian
+        is asked for in two parts, and the results are merged.
     sectors:
         IPCC sector codes.
     gas:
@@ -775,7 +801,7 @@ def list_sources(
 
     >>> sources = list_sources(  # doctest: +SKIP
     ...     token,
-    ...     bbox=(-104.5, 31.0, -101.5, 33.5),
+    ...     bbox=BBox.from_bounds(-104.5, 31.0, -101.5, 33.5),
     ...     sectors=["1B2"],
     ... )
     >>> sorted(sources, key=lambda s: -(s.emission_auto or 0))[:3]  # doctest: +SKIP
@@ -783,25 +809,30 @@ def list_sources(
     """
     # The source listing lives at `/catalog/sources.geojson` and returns a
     # GeoJSON FeatureCollection. Query it with REST repeated-keys bbox.
-    params: list[tuple[str, str]] = []
-    if gas is not None:
-        params.append(("plume_gas", str(gas)))
-    for key, values in _dl._rest_bbox_params(bbox).items():
-        params.extend((key, v) for v in values)
-    if sectors:
-        for s in sectors:
-            params.append(("sectors", s))
-    resp = _dl._request(
-        "GET",
-        f"{_dl.CATALOG_URL}/sources.geojson",
-        params=params,
-        headers=_dl._headers(token),
-        timeout=60,
-    )
-    resp.raise_for_status()
-    fc = resp.json()
-    features = fc.get("features", []) if isinstance(fc, Mapping) else []
-    return [CMSource.from_geojson_feature(f) for f in features]
+    found: list[CMSource] = []
+    for box in boxes_of(bbox):
+        params: list[tuple[str, str]] = []
+        if gas is not None:
+            params.append(("plume_gas", str(gas)))
+        for key, values in _dl._rest_bbox_params(box).items():
+            params.extend((key, v) for v in values)
+        if sectors:
+            for s in sectors:
+                params.append(("sectors", s))
+        resp = _dl._request(
+            "GET",
+            f"{_dl.CATALOG_URL}/sources.geojson",
+            params=params,
+            headers=_dl._headers(token),
+            timeout=60,
+        )
+        resp.raise_for_status()
+        fc = resp.json()
+        features = fc.get("features", []) if isinstance(fc, Mapping) else []
+        found.extend(CMSource.from_geojson_feature(f) for f in features)
+    if bbox is None or not bbox.to_180().crosses_antimeridian:
+        return found
+    return list({source.source_name: source for source in found}.values())
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -1228,11 +1259,11 @@ def list_plumes_for_tile(
     >>> [p.plume_id[-1] for p in plumes]  # doctest: +SKIP
     ['A', 'B', 'C', 'E']
     """
-    dt_min = dt_max = None
+    time = None
     try:
         yyyy, mm, dd = parse_item_date(scene_id)
         day = datetime(int(yyyy), int(mm), int(dd), tzinfo=UTC)
-        dt_min, dt_max = day - timedelta(days=1), day + timedelta(days=2)
+        time = TimeRange.parse(day - timedelta(days=1), day + timedelta(days=2))
     except ValueError:
         _log.warning(
             "scene_id %r carries no date; listing plumes unfiltered",
@@ -1240,8 +1271,7 @@ def list_plumes_for_tile(
         )
     plumes = list_plumes(
         token,
-        datetime_min=dt_min,
-        datetime_max=dt_max,
+        time=time,
         gas=gas,
         limit=1_000_000,
     )
@@ -1430,7 +1460,6 @@ def _dedupe_newest(tiles: list[CMTileItem]) -> list[CMTileItem]:
 
 __all__ = [
     "DEFAULT_L2B_COLLECTION",
-    "BBox",
     "CMAPIError",
     "CMPlumeNotFound",
     "CMSceneNotPublished",

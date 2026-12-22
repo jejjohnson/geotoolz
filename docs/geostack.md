@@ -84,6 +84,7 @@ from geoarray import GeoArray
 import geocatalog as gc
 import geopatcher as gp
 import geoops as gz
+from geocontracts import BBox
 from geoproducts import carbonmapper as cm
 from geoops.patch_ops import ApplyToChips, GridSampler, MergePatches
 from radtrax.geo import SBMP                            # pip install "radtrax[geo]"
@@ -94,7 +95,7 @@ utm: str = "EPSG:32613"                                                         
 # 1 · products — known oil & gas methane sources (Carbon Mapper, typed records)
 config: cm.CarbonMapperConfig = cm.CarbonMapperConfig.load()   # ~/.geoproducts/auth_carbonmapper.json or env
 token: str = config.get_token() or config.refresh_access_token()
-sources: list[cm.CMSource] = cm.list_sources(token, bbox=bbox_lonlat, sectors=["1B2"])
+sources: list[cm.CMSource] = cm.list_sources(token, bbox=BBox.from_bounds(*bbox_lonlat), sectors=["1B2"])
 
 # 2 · catalog — June 2025 Sentinel-2 SWIR bands on a 20 m UTM grid
 aoi: gc.GeoSlice = gc.GeoSlice(

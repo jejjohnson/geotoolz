@@ -30,13 +30,15 @@ from __future__ import annotations
 import json
 import logging
 import time
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any, cast
 
 import requests
+from geocontracts import BBox, TimeRange
 
 from geoproducts._src.net import retry_after_seconds, retrying, stream_to_file
-from geoproducts._src.query import BBox, validate_lonlat_bbox
+from geoproducts._src.query import boxes_of, single_box
 
 
 logger = logging.getLogger(__name__)
@@ -62,8 +64,7 @@ def _rest_bbox_params(bbox: BBox | None) -> dict[str, list[str]]:
     Parameters
     ----------
     bbox:
-        ``(west_lon, south_lat, east_lon, north_lat)`` in WGS-84 decimal
-        degrees, or ``None`` to omit the bbox.
+        The box, or ``None`` to omit the bbox.
 
     Returns
     -------
@@ -74,26 +75,25 @@ def _rest_bbox_params(bbox: BBox | None) -> dict[str, list[str]]:
     Raises
     ------
     ValueError
-        If ``bbox`` is malformed — see
-        :func:`~geoproducts._src.query.validate_lonlat_bbox`.
+        If ``bbox`` crosses the antimeridian — see
+        :func:`~geoproducts._src.query.single_box`.
 
     Examples
     --------
     >>> _rest_bbox_params(None)
     {}
-    >>> _rest_bbox_params((-104.5, 31.0, -101.5, 33.5))
+    >>> _rest_bbox_params(BBox.from_bounds(-104.5, 31.0, -101.5, 33.5))
     {'bbox': ['-104.5', '31.0', '-101.5', '33.5']}
 
     Typical caller pattern:
 
     >>> params = {"limit": 25}
-    >>> params.update(_rest_bbox_params((-104.5, 31.0, -101.5, 33.5)))
+    >>> params.update(_rest_bbox_params(BBox.from_bounds(-104.5, 31.0, -101.5, 33.5)))
     >>> # ?limit=25&bbox=-104.5&bbox=31.0&bbox=-101.5&bbox=33.5
     """
     if bbox is None:
         return {}
-    validate_lonlat_bbox(bbox)
-    return {"bbox": [str(v) for v in bbox]}
+    return {"bbox": [str(v) for v in single_box(bbox).bounds]}
 
 
 def _stac_bbox_param(bbox: BBox | None) -> dict[str, str]:
@@ -108,8 +108,7 @@ def _stac_bbox_param(bbox: BBox | None) -> dict[str, str]:
     Parameters
     ----------
     bbox:
-        ``(west_lon, south_lat, east_lon, north_lat)`` in WGS-84 decimal
-        degrees, or ``None`` to omit the bbox.
+        The box, or ``None`` to omit the bbox.
 
     Returns
     -------
@@ -120,20 +119,19 @@ def _stac_bbox_param(bbox: BBox | None) -> dict[str, str]:
     Raises
     ------
     ValueError
-        If ``bbox`` is malformed — see
-        :func:`~geoproducts._src.query.validate_lonlat_bbox`.
+        If ``bbox`` crosses the antimeridian — see
+        :func:`~geoproducts._src.query.single_box`.
 
     Examples
     --------
     >>> _stac_bbox_param(None)
     {}
-    >>> _stac_bbox_param((-104.5, 31.0, -101.5, 33.5))
+    >>> _stac_bbox_param(BBox.from_bounds(-104.5, 31.0, -101.5, 33.5))
     {'bbox': '-104.5,31.0,-101.5,33.5'}
     """
     if bbox is None:
         return {}
-    validate_lonlat_bbox(bbox)
-    return {"bbox": ",".join(str(v) for v in bbox)}
+    return {"bbox": ",".join(str(v) for v in single_box(bbox).bounds)}
 
 
 def _headers(token: str | None = None) -> dict[str, str]:
@@ -295,11 +293,11 @@ def refresh_token(refresh: str) -> dict:
 def get_plumes_annotated(
     *,
     plume_gas: str | None = None,
-    bbox: tuple[float, float, float, float] | None = None,
-    datetime_range: str | None = None,
-    published_at_range: str | None = None,
-    created_at_range: str | None = None,
-    modified_at_range: str | None = None,
+    bbox: BBox | None = None,
+    time: TimeRange | None = None,
+    published_at: TimeRange | None = None,
+    created_at: TimeRange | None = None,
+    modified_at: TimeRange | None = None,
     sectors: list[str] | None = None,
     instruments: list[str] | None = None,
     emission_min: int | None = None,
@@ -324,29 +322,27 @@ def get_plumes_annotated(
         Gas species to filter by.  ``"CH4"`` (methane) or ``"CO2"``
         (carbon dioxide).  Omit to return both gases.
     bbox:
-        Bounding-box spatial filter as
-        ``(west_lon, south_lat, east_lon, north_lat)`` in WGS 84 decimal
-        degrees.  Example: ``(-104.5, 31.0, -101.5, 33.5)`` for the
-        Permian Basin.
-    datetime_range:
-        RFC 3339 time interval string, e.g.
-        ``"2024-01-01T00:00:00Z/2024-06-01T00:00:00Z"``.  Either bound
-        may be replaced with ``".."`` to indicate open-ended.  Filters
-        on **observation time** (``scene_timestamp``) — for "what was
-        *published* this period?" use *published_at_range* instead:
+        Spatial filter, a `geocontracts.BBox`. The API takes no box across
+        the antimeridian, so one raises: call once per box of
+        ``bbox.split_antimeridian()``.  Example:
+        ``BBox.from_bounds(-104.5, 31.0, -101.5, 33.5)`` for the Permian
+        Basin.
+    time:
+        A `geocontracts.TimeRange` on **observation time**
+        (``scene_timestamp``) — for "what was
+        *published* this period?" use *published_at* instead:
         Carbon Mapper frequently publishes plumes weeks-to-months
         after acquisition.
-    published_at_range:
-        RFC 3339 interval (same format as *datetime_range*) filtering
-        on **publication date** (``published_at``) — the axis ingest
-        pipelines polling for newly published plumes need.  Sent as
-        the API's ``published_at_datetime`` param.
-    created_at_range:
-        RFC 3339 interval filtering on catalog-record **creation
-        date** (``created_at``).
-    modified_at_range:
-        RFC 3339 interval filtering on catalog-record **modification
-        date** (``modified_at``).
+    published_at:
+        A `geocontracts.TimeRange` on **publication date**
+        (``published_at``) — the axis ingest pipelines polling for newly
+        published plumes need: from the last poll to now.  Sent as the
+        API's ``published_at_datetime`` param.
+    created_at:
+        A `geocontracts.TimeRange` on catalog-record **creation date**.
+    modified_at:
+        A `geocontracts.TimeRange` on catalog-record **modification
+        date**.
     sectors:
         One or more IPCC sector codes to filter by.  Common values:
         ``"1B2"`` (Oil & Gas), ``"6A"`` (Solid Waste), ``"1B1a"``
@@ -417,7 +413,7 @@ def get_plumes_annotated(
 
     >>> result = get_plumes_annotated(
     ...     plume_gas="CH4",
-    ...     bbox=(-104.5, 31.0, -101.5, 33.5),
+    ...     bbox=BBox.from_bounds(-104.5, 31.0, -101.5, 33.5),
     ...     qualities=["good"],
     ...     limit=10,
     ... )
@@ -447,14 +443,14 @@ def get_plumes_annotated(
     if plume_gas:
         params["plume_gas"] = plume_gas
     params.update(_rest_bbox_params(bbox))
-    if datetime_range:
-        params["datetime"] = datetime_range
-    if published_at_range:
-        params["published_at_datetime"] = published_at_range
-    if created_at_range:
-        params["created_at"] = created_at_range
-    if modified_at_range:
-        params["modified_at"] = modified_at_range
+    if time is not None:
+        params["datetime"] = time.as_rfc3339()
+    if published_at is not None:
+        params["published_at_datetime"] = published_at.as_rfc3339()
+    if created_at is not None:
+        params["created_at"] = created_at.as_rfc3339()
+    if modified_at is not None:
+        params["modified_at"] = modified_at.as_rfc3339()
     if sectors:
         params["sectors"] = sectors
     if instruments:
@@ -504,11 +500,11 @@ def get_plume_by_id(plume_id: str, token: str | None = None) -> dict:
 def get_plumes_csv(
     *,
     plume_gas: str | None = None,
-    bbox: tuple[float, float, float, float] | None = None,
-    datetime_range: str | None = None,
-    published_at_range: str | None = None,
-    created_at_range: str | None = None,
-    modified_at_range: str | None = None,
+    bbox: BBox | None = None,
+    time: TimeRange | None = None,
+    published_at: TimeRange | None = None,
+    created_at: TimeRange | None = None,
+    modified_at: TimeRange | None = None,
     sectors: list[str] | None = None,
     instruments: list[str] | None = None,
     limit: int = 50_000,
@@ -527,21 +523,20 @@ def get_plumes_csv(
     plume_gas:
         Gas species filter — ``"CH4"`` or ``"CO2"``.
     bbox:
-        Bounding-box spatial filter as
-        ``(west_lon, south_lat, east_lon, north_lat)`` in WGS 84.
-    datetime_range:
-        RFC 3339 time interval, e.g.
-        ``"2024-01-01T00:00:00Z/2024-06-01T00:00:00Z"``.  Filters on
-        **observation time** (``scene_timestamp``).
-    published_at_range:
-        RFC 3339 interval filtering on **publication date** — sent as
+        Spatial filter, a `geocontracts.BBox`. The API takes no box across
+        the antimeridian, so one raises: call once per box of
+        ``bbox.split_antimeridian()``.
+    time:
+        A `geocontracts.TimeRange` on **observation time**
+        (``scene_timestamp``).
+    published_at:
+        A `geocontracts.TimeRange` on **publication date** — sent as
         the API's ``published_at_datetime`` param.  See
         :func:`get_plumes_annotated`.
-    created_at_range:
-        RFC 3339 interval on record **creation date** (``created_at``).
-    modified_at_range:
-        RFC 3339 interval on record **modification date**
-        (``modified_at``).
+    created_at:
+        A `geocontracts.TimeRange` on record **creation date**.
+    modified_at:
+        A `geocontracts.TimeRange` on record **modification date**.
     sectors:
         IPCC sector codes to include, e.g. ``["1B2", "6A"]``.
     instruments:
@@ -572,7 +567,7 @@ def get_plumes_csv(
 
     >>> csv_text = get_plumes_csv(
     ...     plume_gas="CH4",
-    ...     bbox=(-104.5, 31.0, -101.5, 33.5),
+    ...     bbox=BBox.from_bounds(-104.5, 31.0, -101.5, 33.5),
     ...     limit=10_000,
     ... )
     >>> from pathlib import Path
@@ -586,20 +581,20 @@ def get_plumes_csv(
     .. note::
         When file-URL columns are included the server caps *limit* at
         10 000.  For larger exports paginate with *offset* or filter with
-        *bbox* / *datetime_range*.
+        *bbox* / *time*.
     """
     params: dict[str, Any] = {"limit": limit, "offset": offset}
     if plume_gas:
         params["plume_gas"] = plume_gas
     params.update(_rest_bbox_params(bbox))
-    if datetime_range:
-        params["datetime"] = datetime_range
-    if published_at_range:
-        params["published_at_datetime"] = published_at_range
-    if created_at_range:
-        params["created_at"] = created_at_range
-    if modified_at_range:
-        params["modified_at"] = modified_at_range
+    if time is not None:
+        params["datetime"] = time.as_rfc3339()
+    if published_at is not None:
+        params["published_at_datetime"] = published_at.as_rfc3339()
+    if created_at is not None:
+        params["created_at"] = created_at.as_rfc3339()
+    if modified_at is not None:
+        params["modified_at"] = modified_at.as_rfc3339()
     if sectors:
         params["sectors"] = sectors
     if instruments:
@@ -613,7 +608,7 @@ def get_plumes_csv(
 def get_sources(
     *,
     source_gas: str | None = None,
-    bbox: tuple[float, float, float, float] | None = None,
+    bbox: BBox | None = None,
     sectors: list[str] | None = None,
     token: str | None = None,
 ) -> dict:
@@ -625,8 +620,8 @@ def get_sources(
 
     Args:
         source_gas: Gas species to filter by — ``"CH4"`` or ``"CO2"``.
-        bbox: Bounding-box spatial filter as
-            ``(west_lon, south_lat, east_lon, north_lat)`` in WGS 84.
+        bbox: Spatial filter. A box across the antimeridian raises, as in
+            :func:`get_plumes_annotated`.
         sectors: IPCC sector codes to include, e.g. ``["1B2"]`` for Oil & Gas.
         token: Optional Bearer token for authenticated requests.
 
@@ -908,8 +903,8 @@ def stac_get_items(
     collection_id: str,
     *,
     limit: int = 10,
-    bbox: tuple[float, float, float, float] | None = None,
-    datetime_range: str | None = None,
+    bbox: BBox | None = None,
+    time: TimeRange | None = None,
     token: str | None = None,
 ) -> dict:
     """
@@ -923,10 +918,11 @@ def stac_get_items(
     limit:
         Maximum number of items to return.
     bbox:
-        Bounding-box spatial filter as
-        ``(west_lon, south_lat, east_lon, north_lat)`` in WGS 84.
-    datetime_range:
-        RFC 3339 time interval string.
+        Spatial filter, a `geocontracts.BBox`. The API takes no box across
+        the antimeridian, so one raises: call once per box of
+        ``bbox.split_antimeridian()``.
+    time:
+        A `geocontracts.TimeRange` on acquisition time.
     token:
         Optional Bearer token for authenticated requests.
 
@@ -945,8 +941,8 @@ def stac_get_items(
     """
     params: dict[str, Any] = {"limit": limit}
     params.update(_stac_bbox_param(bbox))
-    if datetime_range:
-        params["datetime"] = datetime_range
+    if time is not None:
+        params["datetime"] = time.as_rfc3339()
     return cast(
         dict,
         _get(
@@ -1117,8 +1113,8 @@ def get_source_plumes(
 def stac_search(
     *,
     collections: list[str] | None = None,
-    bbox: tuple[float, float, float, float] | None = None,
-    datetime_range: str | None = None,
+    bbox: BBox | None = None,
+    time: TimeRange | None = None,
     ids: list[str] | None = None,
     limit: int = 10,
     token: str | None = None,
@@ -1137,11 +1133,11 @@ def stac_search(
         collections are searched.  Example:
         ``["l2b-ch4-mfa-v3", "l4a-combined-ch4-v3a"]``.
     bbox:
-        Bounding-box spatial filter as
-        ``(west_lon, south_lat, east_lon, north_lat)`` in WGS 84.
-    datetime_range:
-        RFC 3339 time interval string, e.g.
-        ``"2024-01-01T00:00:00Z/2024-06-01T00:00:00Z"``.
+        Spatial filter, a `geocontracts.BBox`. The API takes no box across
+        the antimeridian, so one raises: call once per box of
+        ``bbox.split_antimeridian()``.
+    time:
+        A `geocontracts.TimeRange` on acquisition time.
     limit:
         Maximum number of items to return.
     token:
@@ -1170,8 +1166,8 @@ def stac_search(
 
     >>> result = stac_search(
     ...     collections=["l2b-ch4-mfa-v3"],
-    ...     bbox=(-104.5, 31.0, -101.5, 33.5),
-    ...     datetime_range="2024-01-01T00:00:00Z/2024-06-01T00:00:00Z",
+    ...     bbox=BBox.from_bounds(-104.5, 31.0, -101.5, 33.5),
+    ...     time=TimeRange.parse("2024-01-01", "2024-06-01"),
     ...     limit=5,
     ... )
     >>> for feat in result["features"]:
@@ -1181,7 +1177,7 @@ def stac_search(
 
     >>> result = stac_search(
     ...     collections=["l4a-combined-ch4-v3a", "l2b-rgb-v3a"],
-    ...     bbox=(-104.5, 31.0, -101.5, 33.5),
+    ...     bbox=BBox.from_bounds(-104.5, 31.0, -101.5, 33.5),
     ...     limit=3,
     ... )
     """
@@ -1191,8 +1187,8 @@ def stac_search(
     if ids:
         params["ids"] = ",".join(ids)
     params.update(_stac_bbox_param(bbox))
-    if datetime_range:
-        params["datetime"] = datetime_range
+    if time is not None:
+        params["datetime"] = time.as_rfc3339()
     return cast(dict, _get(f"{STAC_URL}/search", params=params, token=token))
 
 
@@ -1204,8 +1200,8 @@ def stac_search(
 def paginate_plumes(
     *,
     plume_gas: str | None = "CH4",
-    bbox: tuple[float, float, float, float] | None = None,
-    datetime_range: str | None = None,
+    bbox: BBox | None = None,
+    time: TimeRange | None = None,
     max_plumes: int = 100,
     page_size: int = 50,
     token: str | None = None,
@@ -1227,11 +1223,10 @@ def paginate_plumes(
     plume_gas:
         Gas species — ``"CH4"`` (default) or ``"CO2"``.
     bbox:
-        Bounding-box spatial filter as
-        ``(west_lon, south_lat, east_lon, north_lat)`` in WGS 84.
-    datetime_range:
-        RFC 3339 time interval, e.g.
-        ``"2024-01-01T00:00:00Z/2024-06-01T00:00:00Z"``.
+        Spatial filter, a `geocontracts.BBox`. One across the antimeridian is
+        asked for in two parts, and the plumes are merged newest first.
+    time:
+        A `geocontracts.TimeRange` on observation time.
     max_plumes:
         Maximum total number of plume dicts to return (across all pages).
     page_size:
@@ -1240,7 +1235,7 @@ def paginate_plumes(
         Optional Bearer token for authenticated requests.
     **filters:
         Any other :func:`get_plumes_annotated` filter, forwarded
-        unchanged to every page — e.g. ``published_at_range``,
+        unchanged to every page — e.g. ``published_at``,
         ``sectors``, ``instruments``, ``qualities``, ``source_name``.
 
     Returns
@@ -1255,7 +1250,7 @@ def paginate_plumes(
 
     >>> plumes = paginate_plumes(
     ...     plume_gas="CH4",
-    ...     bbox=(-104.5, 31.0, -101.5, 33.5),
+    ...     bbox=BBox.from_bounds(-104.5, 31.0, -101.5, 33.5),
     ...     max_plumes=500,
     ...     page_size=100,
     ... )
@@ -1266,6 +1261,23 @@ def paginate_plumes(
     >>> from pathlib import Path
     >>> export_plumes_to_geojson(plumes, Path("permian_ch4.geojson"))
     """
+    boxes = boxes_of(bbox)
+    if len(boxes) > 1:
+        parts = [
+            paginate_plumes(
+                plume_gas=plume_gas,
+                bbox=box,
+                time=time,
+                max_plumes=max_plumes,
+                page_size=page_size,
+                token=token,
+                **filters,
+            )
+            for box in boxes
+        ]
+        return merge_plumes(parts, descending=filters.get("sort", "desc") != "asc")[
+            :max_plumes
+        ]
     all_items: list[dict] = []
     offset = 0
     while len(all_items) < max_plumes:
@@ -1273,7 +1285,7 @@ def paginate_plumes(
         result = get_plumes_annotated(
             plume_gas=plume_gas,
             bbox=bbox,
-            datetime_range=datetime_range,
+            time=time,
             limit=batch_size,
             offset=offset,
             token=token,
@@ -1290,6 +1302,18 @@ def paginate_plumes(
         if total is not None and offset >= total:
             break
     return all_items[:max_plumes]
+
+
+def merge_plumes(
+    parts: Iterable[Iterable[Mapping[str, Any]]], *, descending: bool = True
+) -> list[Any]:
+    """The plume rows of several queries, each once, by observation time."""
+    rows = {row["plume_id"]: row for part in parts for row in part}
+    return sorted(
+        rows.values(),
+        key=lambda row: row.get("scene_timestamp") or "",
+        reverse=descending,
+    )
 
 
 def export_plumes_to_geojson(plumes: list[dict], output: Path | str) -> Path:

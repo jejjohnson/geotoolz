@@ -19,7 +19,7 @@ def test_load_cmems_prefers_explicit_args(monkeypatch):
 def test_load_cmems_falls_back_to_env(monkeypatch):
     monkeypatch.setenv("COPERNICUSMARINE_SERVICE_USERNAME", "eu")
     monkeypatch.setenv("COPERNICUSMARINE_SERVICE_PASSWORD", "ep")
-    c = load_cmems(path=Path("/nonexistent"))
+    c = load_cmems()
     assert c is not None and c.username == "eu"
 
 

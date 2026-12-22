@@ -44,19 +44,27 @@ Carbon Mapper's API host.
 ## Find plumes and sources
 
 ```python
-from datetime import datetime
+import pandas as pd
+from geocontracts import BBox, TimeRange
 
 from geoproducts import carbonmapper as cm
 
 config: cm.CarbonMapperConfig = cm.CarbonMapperConfig.load()
 token: str = config.get_token() or config.refresh_access_token()
-permian: tuple[float, float, float, float] = (-104.5, 31.5, -103.5, 32.5)   # lon/lat
+permian: BBox = BBox(lon_min=-104.5, lon_max=-103.5, lat_min=31.5, lat_max=32.5)
 
 plumes: list[cm.CMRawPlume] = cm.list_plumes(
-    token, bbox=permian, datetime_min=datetime(2025, 1, 1), gas=cm.Gas.CH4, limit=50,
+    token, bbox=permian, time=TimeRange.parse("2025-01-01", pd.Timestamp.now("UTC")), gas=cm.Gas.CH4, limit=50,
 )                                                     # ≤ 50 typed records, never raw dicts
 sources: list[cm.CMSource] = cm.list_sources(token, bbox=permian, sectors=["1B2"])  # oil & gas
 ```
+
+The API cannot take a box across the antimeridian. `list_plumes`,
+`list_tiles`, `list_sources` and `paginate_plumes` ask for each side of it
+and merge the results; the calls that make one request (`get_plumes_annotated`,
+`stac_search`, …) raise, and `BBox.split_antimeridian()` gives the two boxes.
+A `TimeRange` has two ends, so to poll for new plumes ask from the last poll to
+now: `published_at=TimeRange.parse(last_poll, pd.Timestamp.now("UTC"))`.
 
 `get_plume`, `get_source`, `list_tiles` and the `*_for_plume` /
 `*_for_source` / `*_for_tile` helpers walk between plumes, sources and
@@ -66,11 +74,13 @@ scenes; `get_plume_context` fetches all three at once.
 
 ```python
 from geoarray import GeoArray
+from geocontracts import BBox
 
 from geoproducts import carbonmapper as cm
 
 token: str = cm.CarbonMapperConfig.load().get_token() or ""
-plume: cm.CMRawPlume = cm.list_plumes(token, bbox=(-104.5, 31.5, -103.5, 32.5), limit=1)[0]
+permian: BBox = BBox(lon_min=-104.5, lon_max=-103.5, lat_min=31.5, lat_max=32.5)
+plume: cm.CMRawPlume = cm.list_plumes(token, bbox=permian, limit=1)[0]
 
 image: cm.CMPlumeImage = cm.CMPlumeImage.from_plume_id(plume.plume_id, token=token)
 cmf: GeoArray = image.tile_cmf(pad_px=64)             # (1, h, w) float32 · L2B retrieval, full resolution
@@ -87,11 +97,12 @@ plume's retrieval — to build training labels or screening masks:
 
 ```python
 from geoarray import GeoArray
+from geocontracts import BBox
 
 from geoproducts import carbonmapper as cm
 
 token: str = cm.CarbonMapperConfig.load().get_token() or ""
-permian: tuple[float, float, float, float] = (-104.5, 31.5, -103.5, 32.5)
+permian: BBox = BBox(lon_min=-104.5, lon_max=-103.5, lat_min=31.5, lat_max=32.5)
 plume: cm.CMRawPlume = cm.list_plumes(token, bbox=permian, limit=1)[0]
 cmf: GeoArray = cm.CMPlumeImage.from_plume_id(plume.plume_id, token=token).tile_cmf(pad_px=64)   # (1, h, w) float32
 

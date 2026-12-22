@@ -18,6 +18,7 @@ from pathlib import Path
 import h5py
 import numpy as np
 import pytest
+from geocontracts import TimeRange
 from rasterio.warp import transform as warp_transform
 
 from geoproducts import goes, stack
@@ -35,8 +36,7 @@ def _first(channel: int, satellite: str = "G19") -> aws.ABIFile:
     files = aws.list_files(
         satellite=satellite,
         product="ABI-L1b-RadM",
-        start=START,
-        end=END,
+        time=TimeRange.parse(START, END),
         channel=channel,
         sector="M1",
     )
@@ -55,10 +55,13 @@ def downloads(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
 
 def test_listing_finds_one_minute_mesoscale_scans() -> None:
     files = aws.list_files(
-        satellite="G19", product="ABI-L1b-RadM", start=START, end=END, channel=13
+        satellite="G19",
+        product="ABI-L1b-RadM",
+        time=TimeRange.parse(START, END),
+        channel=13,
     )
     assert {f.sector for f in files} == {"M1", "M2"}
-    assert all(START <= f.start.replace(tzinfo=None) < END for f in files)
+    assert all(START <= f.start.replace(tzinfo=None) <= END for f in files)
     assert all(f.size and f.size > 0 for f in files)
 
 
@@ -131,7 +134,10 @@ L2_END = datetime(2026, 10, 7, 18, 2)
 
 def _l2(product: str) -> aws.ABIFile:
     files = aws.list_files(
-        satellite="G19", product=product, start=L2_START, end=L2_END, sector="M1"
+        satellite="G19",
+        product=product,
+        time=TimeRange.parse(L2_START, L2_END),
+        sector="M1",
     )
     assert files, f"no {product} M1 files between {L2_START} and {L2_END}"
     return files[0]

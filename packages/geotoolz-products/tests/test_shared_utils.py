@@ -9,8 +9,10 @@ import sys
 from datetime import UTC, datetime, timedelta, timezone
 from email.utils import format_datetime
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
+from geocontracts import BBox
 
 from geoproducts._src import credentials, files, net, query, s3
 from geoproducts._src.extras import require
@@ -164,29 +166,24 @@ class TestAtomicPath:
 
 
 class TestQuery:
-    def test_valid_bbox(self) -> None:
-        query.validate_lonlat_bbox((-104.5, 31.5, -103.5, 32.5))
+    def test_boxes_of(self) -> None:
+        box = BBox(-104.5, -103.5, 31.5, 32.5)
+        assert query.boxes_of(None) == (None,)
+        assert query.boxes_of(box) == (box,)
+        assert len(query.boxes_of(BBox(170.0, -170.0, 0.0, 1.0))) == 2
+        with pytest.raises(TypeError, match="from_bounds"):
+            query.boxes_of((-104.5, 31.5, -103.5, 32.5))  # type: ignore[arg-type]
 
-    @pytest.mark.parametrize(
-        ("bbox", "match"),
-        [
-            ((0, 0, 1), "must be"),
-            ((0, -91, 1, 0), "latitudes"),
-            ((0, 2, 1, 1), "south > north"),
-            ((10, 0, -10, 1), "antimeridian"),
-        ],
-    )
-    def test_invalid_bboxes(self, bbox, match) -> None:
-        with pytest.raises(ValueError, match=match):
-            query.validate_lonlat_bbox(bbox)  # type: ignore[arg-type]
+    def test_single_box(self) -> None:
+        box = BBox(-104.5, -103.5, 31.5, 32.5)
+        assert query.single_box(box) is box
+        with pytest.raises(ValueError, match="antimeridian"):
+            query.single_box(BBox(170.0, 190.0, 0.0, 1.0))
 
     def test_times_are_utc(self) -> None:
         eastern = timezone(timedelta(hours=-4))
         aware = datetime(2026, 10, 7, 8, tzinfo=eastern)
         assert query.as_utc(aware) == datetime(2026, 10, 7, 12, tzinfo=UTC)
-        assert query.rfc3339_utc(aware) == "2026-10-07T12:00:00Z"
-        assert query.time_interval(None, aware) == "../2026-10-07T12:00:00Z"
-        assert query.time_interval(None, None) is None
 
 
 # -- credentials and extras -----------------------------------------------------
@@ -218,6 +215,49 @@ class TestCredentials:
         bad.write_text("[1, 2]")
         with pytest.raises(ValueError, match="not a JSON object"):
             credentials.read_json_config(bad)
+
+
+class TestFindCredentials:
+    VARIABLES: ClassVar[dict[str, str]] = {"url": "SVC_URL", "key": "SVC_KEY"}
+
+    @pytest.fixture
+    def places(self, tmp_path: Path, monkeypatch) -> Path:
+        """A working directory below a ``.env``, a config file, the environment."""
+        (tmp_path / ".env").write_text("SVC_URL=dot\nSVC_KEY=dot\n")
+        (tmp_path / "config").write_text("url: file\nkey: file\n")
+        (tmp_path / "work").mkdir()
+        monkeypatch.chdir(tmp_path / "work")
+        monkeypatch.setenv("SVC_URL", "env")
+        monkeypatch.setenv("SVC_KEY", "env")
+        return tmp_path
+
+    def find(self, places: Path, *, path: Path | None = None, **given: str):
+        found = credentials.find_credentials(
+            self.VARIABLES, given, path=path, default=places / "config"
+        )
+        return found and (found["url"], found["key"])
+
+    def test_the_order_of_the_places(self, places: Path, monkeypatch) -> None:
+        assert self.find(places, url="arg", key="arg") == ("arg", "arg")
+        assert self.find(places) == ("env", "env")
+        monkeypatch.delenv("SVC_KEY")
+        assert self.find(places) == ("dot", "dot")
+        (places / ".env").unlink()
+        assert self.find(places) == ("file", "file")
+        (places / "config").unlink()
+        assert self.find(places) is None
+
+    def test_places_are_never_mixed(self, places: Path) -> None:
+        assert self.find(places, url="arg") == ("env", "env")
+
+    def test_a_path_stops_the_lookup(self, places: Path) -> None:
+        assert self.find(places, path=places / "config") == ("file", "file")
+        assert self.find(places, path=places / "missing") is None
+
+    def test_a_dotenv_needs_the_full_names(self, places: Path, monkeypatch) -> None:
+        monkeypatch.delenv("SVC_KEY")
+        (places / ".env").write_text("URL=other\nKEY=other\n")
+        assert self.find(places) == ("file", "file")
 
 
 def test_require_names_the_extra() -> None:
