@@ -94,6 +94,60 @@ These are geometric estimates, from 12 000 tiles placed at random. The
 Permian box is 104.5° W to 101° W, 30.5° N to 33.5° N, and a facility is a
 box 0.05° wide.
 
+## Write products into it
+
+A transaction writes arrays and their rows, and makes them visible together
+in one commit. If anything raises inside the `with` block, nothing is
+written, so there is never a product without a row or a row without a
+product:
+
+```python
+import numpy as np
+import pandas as pd
+from geoarray import GeoArray
+
+from geocatalog import open_catalog
+from geocatalog.backends import IcechunkGeoCatalog
+from geocatalog.build import CollectionSchema, create_collection
+
+create_collection(
+    "memory://permian-write",
+    CollectionSchema(cell_degrees=0.5, fields={"algo": "string"}),
+)
+catalog: IcechunkGeoCatalog = open_catalog("icechunk://memory://permian-write@main")
+
+enhancement: GeoArray = GeoArray(                        # (1, 64, 64) float32, 20 m, UTM 13N
+    np.zeros((1, 64, 64), "float32"),
+    (20.0, 0.0, 600_000.0, 0.0, -20.0, 3_550_000.0),
+    32613,
+    dims="band y x",
+)
+overpass: pd.Timestamp = pd.Timestamp("2026-06-03T17:45:21")
+
+with catalog.transaction(message="Matched filter, June 2026") as txn:
+    key: str = txn.put(
+        "products/mf/S2A_20260603",
+        enhancement,
+        row={"kind": "product", "algo": "mf", "start_time": overpass, "end_time": overpass},
+        stamp={"pipekit:pipeline_hash": "ab12"},         # what made it
+    )
+catalog.tag("mf-2026-06", txn.snapshot)                  # a name that never moves
+latest: IcechunkGeoCatalog = catalog.at("main")          # `catalog` itself stays where it was
+```
+
+You give the `kind`, the times and any extras. The footprint, the native CRS
+and the lookup cells come from the array's own grid. `txn.uri(key)` is the
+row's `filepath`; store it as `parent` on whatever you compute from it.
+
+Pass `branch="mf-trial"` to write a run you may want to throw away. A name
+that does not exist yet becomes a branch at the catalog's snapshot.
+
+**Several writers.** Two transactions that write different keys both land,
+one commit each. Two that write the same key do not: the second raises
+`CatalogConflictError`, naming the key. On Icechunk 2 the same error comes
+when both are the first to use a new parent, such as `products/ace/`. Run the
+second one again; the parent exists by then.
+
 ## Search the collection
 
 Open a collection with an `icechunk://<repository>@<ref>` URI, where the ref

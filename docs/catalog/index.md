@@ -34,7 +34,7 @@ pip install 'geotoolz-catalog[duckdb,stac]'   # add extras as needed
 | `[earthaccess]` / `[gee]` | `EarthAccessSource` / `GEESource` | NASA Earthdata / Earth Engine discovery |
 | `[sources-all]` | `[earthaccess]` + `[stac]` + `[gee]` | Every source adapter |
 | `[cloud]` | geotoolz-cloud with its `[fsspec]` extra | `s3://` `gs://` `az://` `https://` `hf://` reads in builders and loaders (`geocloud.fs`) and `stage()` of remote URIs (`geocloud.files`), on one client pool and credential registry |
-| `[icechunk]` | geotoolz-cloud with its `[icechunk]` extra | `create_collection`, `IcechunkGeoCatalog`: Icechunk collections |
+| `[icechunk]` | geotoolz-cloud with its `[icechunk]` extra, geotoolz-ops with its `[zarr]` extra | `create_collection`, `IcechunkGeoCatalog`: Icechunk collections |
 | `[patch]` | geotoolz-patcher, and georeader for the lazy readers | `geocatalog.patch.field_for` |
 | `[coverage]` | `geocatalog.coverage` (H3 cells) | Counting scenes per day and cell |
 | `[full]` | All of the above | One-shot install |

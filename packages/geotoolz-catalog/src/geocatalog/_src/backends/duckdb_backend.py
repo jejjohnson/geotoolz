@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import threading
 import warnings
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from functools import cache, cached_property
 from pathlib import Path
@@ -53,6 +53,7 @@ from geocatalog._src._schema import (
     coerce_state_columns,
     crs_config_string,
 )
+from geocatalog._src._stac_item import reproject_geometry
 from geocatalog._src.backends.memory import (
     InMemoryGeoCatalog,
     _coerce_interval,
@@ -284,6 +285,9 @@ class DuckDBGeoCatalog:
         # drop the only reference to the owner mid-expression and leak
         # the connection in long-lived processes.
         self._owner: DuckDBGeoCatalog | None = None
+        # Where `open` read the rows; `append` writes there. Derivations have
+        # none, since their rows are not an archive's.
+        self._source: str | Path | None = None
 
     def _require_open_con(self) -> duckdb_mod.DuckDBPyConnection:
         # Derived catalogs share the owner's connection — if the owner
@@ -515,6 +519,7 @@ class DuckDBGeoCatalog:
             catalog = cls(relation, con=con, crs=crs, kind=kind, _owns_con=True)
             catalog._bbox_covering = _has_bbox_covering(relation)
             catalog._spatial_available = spatial_ok
+            catalog._source = source
         except BaseException:
             # Setup failed (bad extension load, schema mismatch, IO error,
             # invalid kind); don't leak the freshly opened connection.
@@ -1032,6 +1037,56 @@ class DuckDBGeoCatalog:
         col_type = str(types.get("end_time", "")).upper()
         return "TIMESTAMPTZ" if "TIME ZONE" in col_type else "TIMESTAMP"
 
+    def append(self, rows: Sequence[CatalogRow]) -> None:
+        """Add rows to the partitioned archive this catalog was opened from.
+
+        Wraps `geocatalog.build.append_files`: only new shards are written,
+        and a row whose ``filepath`` is already indexed is skipped. This
+        catalog keeps the rows it was opened with; open the archive again to
+        read the new ones.
+
+        Args:
+            rows: Rows with the archive's extras, stored with its types; a
+                missing one is null. A row in another CRS is reprojected to
+                the archive's. Of two rows with one ``filepath`` the first
+                is kept.
+
+        Raises:
+            ValueError: This catalog was not opened from a local directory
+                with ``key=value`` partitions (a query result, one file, a
+                glob or a URI), or a row has an extra the archive lacks.
+                Nothing is written.
+            TypeError: A value does not fit its column. Nothing is written.
+        """
+        from geocatalog._src.storage.streaming import (
+            _archive_extras,
+            _detect_partition_layout,
+            append_files,
+        )
+
+        local = self._source is not None and _scheme(self._source) is None
+        layout = _detect_partition_layout(Path(self._source)) if local else None  # type: ignore[arg-type]
+        if layout is None:
+            raise ValueError(
+                "append needs a catalog opened from a local, partitioned "
+                "GeoParquet directory; write one with to_geoparquet(..., "
+                "partition_by=...)."
+            )
+        if not rows:
+            return
+        records: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            records.setdefault(row.filepath, _row_record(row, self.crs))
+        append_files(
+            self._source,  # type: ignore[arg-type]
+            list(records),
+            lambda path: records[str(path)],
+            crs=self.crs,
+            kind=self.kind,
+            partition_by=layout,
+            schema=_archive_extras(Path(self._source)),  # type: ignore[arg-type]
+        ).close()
+
     def to_geoparquet(
         self,
         path: str | Path,
@@ -1120,6 +1175,17 @@ class DuckDBGeoCatalog:
 
 
 # ── helpers ──────────────────────────────────────────────────────────────
+
+
+def _row_record(row: CatalogRow, crs: pyproj.CRS) -> dict[str, Any]:
+    """A `CatalogRow` as the record the Parquet writer takes, in ``crs``."""
+    return {
+        **row.extras,
+        "filepath": row.filepath,
+        "geometry": reproject_geometry(row.geometry, row.crs, crs),
+        "start_time": row.interval.left,
+        "end_time": row.interval.right,
+    }
 
 
 def _quote_ident(name: str) -> str:

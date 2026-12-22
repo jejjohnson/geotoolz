@@ -74,10 +74,11 @@ duckdb = ["duckdb>=1.1"]
 # in `geocloud.credentials` for both. Lower bound only, as for `patch`
 # below: a workspace sibling released in lockstep.
 cloud = ["geotoolz-cloud[fsspec]>=0.6"]
-# Icechunk collections (`geocatalog.build.create_collection`): the
-# repository is opened by `geocloud.icechunk`, which brings icechunk and
-# zarr. Lower bound only, as for `cloud` above.
-icechunk = ["geotoolz-cloud[icechunk]>=0.6"]
+# Icechunk collections (`geocatalog.build.create_collection`,
+# `IcechunkGeoCatalog`): the repository is opened by `geocloud.icechunk`,
+# which brings icechunk and zarr, and arrays are written into it with
+# `geoops.io.WriteZarr`. Lower bounds only, as for `cloud` above.
+icechunk = ["geotoolz-cloud[icechunk]>=0.6", "geotoolz-ops[zarr]>=0.20"]
 # Streaming catalog builds (`engine="duckdb"` on the `build_*` helpers):
 # the writer itself is pyarrow (a base dependency); the sort-rewrite and
 # the resulting catalog are DuckDB.

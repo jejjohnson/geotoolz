@@ -136,7 +136,7 @@ uv add geotoolz-catalog
 | `[earthaccess]` / `[gee]` | `EarthAccessSource` / `GEESource` | NASA Earthdata / Earth Engine ingestion |
 | `[sources-all]` | `[earthaccess]` + `[stac]` + `[gee]` | Every source adapter |
 | `[cloud]` | `s3://`, `gs://`, `az://`, `https://`, `hf://` reads in the builders and loaders (`geocloud.fs`) and `stage()` of remote URIs (`geocloud.files`): one client pool and the credentials in `geocloud.credentials` (geotoolz-cloud) | Cloud object storage, local caches of cloud assets |
-| `[icechunk]` | `geocatalog.build.create_collection`, `IcechunkGeoCatalog` (geotoolz-cloud with its `[icechunk]` extra) | Icechunk collections |
+| `[icechunk]` | `geocatalog.build.create_collection`, `IcechunkGeoCatalog` (geotoolz-cloud with its `[icechunk]` extra, geotoolz-ops with its `[zarr]` extra) | Icechunk collections |
 | `[patch]` | `geocatalog.patch.field_for` — bridge to `geopatcher` (plus georeader, the engine of its lazy `materialize=False` fields) | Patcher / tiling workflows |
 | `[coverage]` | `geocatalog.coverage` (H3 cells) | Counting scenes per day and cell |
 | `[full]` | All of the above | One-shot install |
