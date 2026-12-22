@@ -23,6 +23,7 @@ from xrops.ocn._src import (
     fluxes as _fluxes,
     kinematics as _kinematics,
     ssh as _ssh,
+    weights as _weights,
 )
 from xrops.ocn._src.kinematics import Coriolis, Geometry
 
@@ -205,6 +206,56 @@ class BuildBasinBundle(Operator):
         else:
             target = mercator_local_grid(box, **grid)
         return _basin.build_basin_bundle(bathymetry, forcing, target, **options)
+
+
+# ---------- relaxation weights ---------------------------------------------
+
+
+class ComputeWeightMap(Operator):
+    """A map of weights from 0 to 1, for nudging a model or damping its edges.
+
+    Wraps :func:`xrops.ocn.compute_weight_map`, which describes the kinds. For
+    ``"observation_density"``, call it with the observations and the model grid.
+
+    Args:
+        kind: ``"distance_to_coast"``, ``"open_boundary"`` or
+            ``"observation_density"``.
+        mask: Name of the ocean mask.
+        width_km: Width of the ramp from the coast.
+        width_cells: Width of the ramp from the open sides, in cells.
+        sides: The open sides, among ``"south"``, ``"north"``, ``"west"`` and
+            ``"east"``.
+        radius_km: Smoothing radius of the observations.
+        profile: Shape of the ramps, ``"linear"``, ``"cosine"`` or ``"tanh"``.
+        dims: The (x, y) dims of ``mask``.
+        geometry: ``"spherical"`` for degrees, ``"cartesian"`` for metres.
+    """
+
+    def __init__(
+        self,
+        kind: _weights.WeightKind,
+        *,
+        mask: str = "mask",
+        width_km: float | None = None,
+        width_cells: int | None = None,
+        sides: tuple[_weights.Side, ...] = ("south", "north", "west", "east"),
+        radius_km: float | None = None,
+        profile: _weights.Profile = "cosine",
+        dims: tuple[str, str] = ("lon", "lat"),
+        geometry: Geometry = "spherical",
+    ):
+        self.kind = kind
+        self.mask = mask
+        self.width_km = width_km
+        self.width_cells = width_cells
+        self.sides = sides
+        self.radius_km = radius_km
+        self.profile = profile
+        self.dims = dims
+        self.geometry = geometry
+
+    def _apply(self, ds, grid=None):
+        return _weights.compute_weight_map(ds, grid=grid, **self.get_config())
 
 
 # ---------- SSH composition ------------------------------------------------

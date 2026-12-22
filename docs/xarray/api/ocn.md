@@ -184,3 +184,28 @@ The sea floor, coast and forcing of a regional model on its grid
 ::: xrops.ocn.validate_basin_bundle
 
 ::: xrops.ocn.open_basin_bundle
+
+## Relaxation weights
+
+Weights from 0 (the model runs free) to 1 (the full pull), for nudging a model
+towards observations or damping it near an open boundary:
+
+```python
+from xrops.ocn import compute_weight_map
+
+plane = {"dims": ("x", "y"), "geometry": "cartesian"}  # a basin bundle
+coast = compute_weight_map(bundle, "distance_to_coast", width_km=100.0, **plane)
+sponge = compute_weight_map(
+    bundle, "open_boundary", sides=("south", "east"), width_cells=10, **plane
+)
+density = compute_weight_map(
+    altimeter, "observation_density", grid=bundle, radius_km=50.0
+)
+```
+
+On a Mercator grid the widths are kilometres of the map, true at its reference
+latitude.
+
+::: xrops.ocn.operators.ComputeWeightMap
+
+::: xrops.ocn.compute_weight_map
