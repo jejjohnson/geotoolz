@@ -121,11 +121,16 @@ def seed_particles(
         lons, lats = _nodes(frame["lon"], spacing), _nodes(frame["lat"], spacing)
         y, x = (axis.ravel() for axis in np.meshgrid(lats, lons, indexing="ij"))
         if region is not None:
-            keep = region.sel(
-                lon=xr.DataArray(x, dims="particle"),
-                lat=xr.DataArray(y, dims="particle"),
-                method="nearest",
-            ).values
+            # the nearest lookup needs monotonic axes, which a wrapped longitude is not
+            keep = (
+                region.sortby(["lat", "lon"])
+                .sel(
+                    lon=xr.DataArray(x, dims="particle"),
+                    lat=xr.DataArray(y, dims="particle"),
+                    method="nearest",
+                )
+                .values
+            )
             x, y = x[keep], y[keep]
     if x.size == 0:
         raise ValueError("no particle to seed: the region has no True cell at a seed")
