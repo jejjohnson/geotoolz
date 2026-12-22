@@ -59,6 +59,9 @@ radiomax = { git = "https://github.com/jejjohnson/radiomax", tag = "v0.0.18" }
 # above: they move with it.
 gridax = { git = "https://github.com/jejjohnson/gridax", subdirectory = "packages/gridax", tag = "gridax-v0.4.6" }
 diagnostix = { git = "https://github.com/jejjohnson/diagnostix", tag = "v0.0.14" }
+# tracerax (particles in JAX: advection, residence, connectivity, FTLE), behind
+# xrops's `lagrangian` extra. See its dependency-metadata below.
+tracerax = { git = "https://github.com/jejjohnson/tracerax", tag = "v0.2.1" }
 
 [tool.uv]
 # radiomax v0.0.18 needs pipekit-array 0.3.4 (cumulative_max), at the tag
@@ -81,6 +84,44 @@ override-dependencies = [
 constraint-dependencies = [
     "pyhdf<0.11.7; python_version < '3.14'",
     "pyhdf>=0.11.7; python_version >= '3.14'",
+]
+
+# tracerax v0.2.1 and integrix v0.0.13 fix functax v0.0.15 and geophysix v0.0.10
+# by URL, which uv reports as conflicting with the tags above. This gives uv
+# their own requirements with those two as version floors, so that they take the
+# workspace's tags. An override would do it too, but it would also bring
+# functax's JAX into every base install. Drop both once tracerax pins the
+# tags above.
+[[tool.uv.dependency-metadata]]
+name = "integrix"
+version = "0.0.13"
+requires-dist = [
+    "jax>=0.10",
+    "jaxlib>=0.10",
+    "equinox>=0.13.8",
+    "jaxtyping>=0.3",
+    "einx>=0.4.3",
+    "lineax>=0.1.1",
+    "optimistix>=0.1.0",
+    "diffrax>=0.7.2,<0.8",
+    "functax[jax]>=0.0.15",
+    "gaussx @ git+https://github.com/jejjohnson/gaussx@v0.6.12",
+]
+
+[[tool.uv.dependency-metadata]]
+name = "tracerax"
+version = "0.2.1"
+requires-dist = [
+    "jax>=0.10",
+    "equinox>=0.13.8",
+    "jaxtyping>=0.3",
+    "einx>=0.4.3",
+    "diffrax>=0.7.2,<0.8",
+    "functax[jax]>=0.0.15",
+    "integrix @ git+https://github.com/jejjohnson/integrix@v0.0.13",
+    "geophysix>=0.0.10",
+    "pipekit-array[numpy,compat]>=0.3.0",
+    "pipekit-ops>=0.4.0",
 ]
 
 [build-system]

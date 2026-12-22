@@ -108,6 +108,15 @@ functax = [
     "functax[jax,scipy]>=0.0.16",
 ]
 
+# ``pip install xrtoolz-ops[lagrangian]`` — tracerax, which moves the
+# particles of :mod:`xrops.lagrangian` (``advect_particles``, ``ftle``) and
+# times them in regions (``residence_time``, ``connectivity_matrix``). It runs
+# on JAX, so it is imported when used. The schema, the seeding and
+# ``pair_dispersion`` need no extra.
+lagrangian = [
+    "tracerax>=0.2.1",
+]
+
 # ``pip install xrtoolz-ops[maps]`` — cartopy for projected map panels
 # (``SpatialMapPanel(projection=...)``, ``make_axes(projection=...)``,
 # coastlines in ``EventVerificationPanel``). Imported lazily so
@@ -155,6 +164,8 @@ dev = [
     "scikit-learn>=1.4",
     # For the tests of the [functax] extra (the gap fills and IDW).
     "functax[jax,scipy]>=0.0.16",
+    # For the tests of the [lagrangian] extra (particle advection).
+    "tracerax>=0.2.1",
 ]
 lint = [
     "ruff>=0.15.10",

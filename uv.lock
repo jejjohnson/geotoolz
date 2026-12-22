@@ -40,6 +40,16 @@ overrides = [
     { name = "pipekit-train", extras = ["equinox"], git = "https://github.com/jejjohnson/pipekit?subdirectory=packages%2Fpipekit-train&tag=pipekit-array-v0.3.4" },
 ]
 
+[[manifest.dependency-metadata]]
+name = "integrix"
+version = "0.0.13"
+requires-dist = ["jax>=0.10", "jaxlib>=0.10", "equinox>=0.13.8", "jaxtyping>=0.3", "einx>=0.4.3", "lineax>=0.1.1", "optimistix>=0.1.0", "diffrax>=0.7.2,<0.8", "functax[jax]>=0.0.15", "gaussx @ git+https://github.com/jejjohnson/gaussx@v0.6.12"]
+
+[[manifest.dependency-metadata]]
+name = "tracerax"
+version = "0.2.1"
+requires-dist = ["jax>=0.10", "equinox>=0.13.8", "jaxtyping>=0.3", "einx>=0.4.3", "diffrax>=0.7.2,<0.8", "functax[jax]>=0.0.15", "integrix @ git+https://github.com/jejjohnson/integrix@v0.0.13", "geophysix>=0.0.10", "pipekit-array[numpy,compat]>=0.3.0", "pipekit-ops>=0.4.0"]
+
 [[package]]
 name = "absl-py"
 version = "2.5.1"
@@ -283,8 +293,8 @@ name = "array-record"
 version = "0.8.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "absl-py", marker = "sys_platform != 'win32'" },
-    { name = "etils", extra = ["epath"], marker = "sys_platform != 'win32'" },
+    { name = "absl-py" },
+    { name = "etils", extra = ["epath"] },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/9f/cf/82d6e2ab9b5fc0e73d8cb9c7db6d5359fcc72bfdac7862002dcc19ed5698/array_record-0.8.4-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:ffc9749979f84bc021af339dbf5fbc6d15f07e8af4db12b3164dd20edf974ec2", size = 3213779, upload-time = "2026-10-08T15:30:46.941Z" },
@@ -1065,6 +1075,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "diffrax"
+version = "0.7.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "equinox" },
+    { name = "jax" },
+    { name = "jaxtyping" },
+    { name = "lineax" },
+    { name = "optimistix" },
+    { name = "typing-extensions" },
+    { name = "wadler-lindig" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/5a/ea/a22853377a840d70d1d174d43183f12990c66eecf34ba7e76eec781249d0/diffrax-0.7.2.tar.gz", hash = "sha256:9adc70fe90dba83f7dd839845839b2531a3dd736a3944fe1aa26598507cfb48e", size = 155159, upload-time = "2026-02-18T01:14:04.964Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6c/48/c42f657f3d6b4d9d9674c9bc48e763d024511ea4cc1d6e0c68c7b4380c43/diffrax-0.7.2-py3-none-any.whl", hash = "sha256:1beee2f991cd049962fe3c89da28f933753aa66d80bef857533276c9f23301ed", size = 199673, upload-time = "2026-02-18T01:14:03.38Z" },
+]
+
+[[package]]
 name = "distlib"
 version = "0.4.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1482,6 +1510,21 @@ jax = [
 ]
 scipy = [
     { name = "scipy" },
+]
+
+[[package]]
+name = "gaussx"
+version = "0.6.12"
+source = { git = "https://github.com/jejjohnson/gaussx?rev=v0.6.12#1adbf077f6fdf8b19a3f8484c9dc8781b515ee1d" }
+dependencies = [
+    { name = "einx" },
+    { name = "equinox" },
+    { name = "jax" },
+    { name = "jaxlib" },
+    { name = "jaxtyping" },
+    { name = "lineax" },
+    { name = "matfree" },
+    { name = "optimistix" },
 ]
 
 [[package]]
@@ -3188,6 +3231,23 @@ wheels = [
 ]
 
 [[package]]
+name = "integrix"
+version = "0.0.13"
+source = { git = "https://github.com/jejjohnson/integrix?rev=v0.0.13#dc3279f1d6f6ebd977da40a9d1b0d2bd52388335" }
+dependencies = [
+    { name = "diffrax" },
+    { name = "einx" },
+    { name = "equinox" },
+    { name = "functax", extra = ["jax"] },
+    { name = "gaussx" },
+    { name = "jax" },
+    { name = "jaxlib" },
+    { name = "jaxtyping" },
+    { name = "lineax" },
+    { name = "optimistix" },
+]
+
+[[package]]
 name = "interface-meta"
 version = "2.0.1"
 source = { registry = "https://pypi.org/simple" }
@@ -3652,6 +3712,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/fb/df/5bd7a48c256faecd1d36edc13133e51397e41b73bb77e1a69deab746ebac/markupsafe-3.0.3-cp314-cp314t-win32.whl", hash = "sha256:915c04ba3851909ce68ccc2b8e2cd691618c4dc4c4232fb7982bca3f41fd8c3d", size = 14819, upload-time = "2025-09-27T18:37:26.285Z" },
     { url = "https://files.pythonhosted.org/packages/1a/8a/0402ba61a2f16038b48b39bccca271134be00c5c9f0f623208399333c448/markupsafe-3.0.3-cp314-cp314t-win_amd64.whl", hash = "sha256:4faffd047e07c38848ce017e8725090413cd80cbc23d86e55c587bf979e579c9", size = 15426, upload-time = "2025-09-27T18:37:27.316Z" },
     { url = "https://files.pythonhosted.org/packages/70/bc/6f1c2f612465f5fa89b95bead1f44dcb607670fd42891d8fdcd5d039f4f4/markupsafe-3.0.3-cp314-cp314t-win_arm64.whl", hash = "sha256:32001d6a8fc98c8cb5c947787c5d08b0a50663d139f1305bac5885d98d9b40fa", size = 14146, upload-time = "2025-09-27T18:37:28.327Z" },
+]
+
+[[package]]
+name = "matfree"
+version = "0.6.3"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/c5/28/b5ea302f983eba5ecb6e1ddf8f827fb625972dd3445e1b3ce021ae879acb/matfree-0.6.3.tar.gz", hash = "sha256:50873d853f169e8c7f77fe1648c524ae73e0171e45b65bf6b792a438a5b624dd", size = 75826, upload-time = "2026-10-13T09:07:40.571Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1b/10/3544e312442c78a9467e4bc9ea1757727dcc535504588d31d99c6591cf27/matfree-0.6.3-py3-none-any.whl", hash = "sha256:b5768db7971ce8d3cef4b2c945ccc95593080cbf6ec041fac3cbb0d815daf0a2", size = 44073, upload-time = "2026-10-13T09:07:38.944Z" },
 ]
 
 [[package]]
@@ -4428,6 +4497,22 @@ wheels = [
 ]
 
 [[package]]
+name = "optimistix"
+version = "0.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "equinox" },
+    { name = "jax" },
+    { name = "jaxtyping" },
+    { name = "lineax" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/5c/0b/3bdc0e698cb0d264e5dca0b5bb171342a950a43fa6e046d8c57189298422/optimistix-0.1.0.tar.gz", hash = "sha256:f05c9104748e87e1dc10a0b4a2be94e427f98c3eab0b1d41ea24a593d76be03d", size = 70164, upload-time = "2026-02-16T13:35:43.991Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/63/53/6a81a6ebb1739f19c32002139719d4ee021a349d5bdbe066910feed327a1/optimistix-0.1.0-py3-none-any.whl", hash = "sha256:c8edda7bf7fe48839c93fcd72bce750c950ed9f7033158303150b7ab395add81", size = 101740, upload-time = "2026-02-16T13:35:42.971Z" },
+]
+
+[[package]]
 name = "orbax-checkpoint"
 version = "0.12.13"
 source = { registry = "https://pypi.org/simple" }
@@ -4573,7 +4658,7 @@ name = "pexpect"
 version = "4.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "ptyprocess", marker = "sys_platform != 'emscripten' and sys_platform != 'win32'" },
+    { name = "ptyprocess" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/42/92/cc564bf6381ff43ce1f4d06852fc19a2f11d180f23dc32d9588bee2f149d/pexpect-4.9.0.tar.gz", hash = "sha256:ee7d41123f3c9911050ea2c2dac107568dc43b2d3b0c7557a33212c398ead30f", size = 166450, upload-time = "2023-11-25T09:07:26.339Z" }
 wheels = [
@@ -5191,7 +5276,7 @@ resolution-markers = [
     "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "numpy", marker = "python_full_version < '3.14'" },
+    { name = "numpy" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/b8/7b/ce37450155a25fe6edebb6aa7a4e3d928833ae88db73de4e47071973e836/pyhdf-0.11.6.tar.gz", hash = "sha256:9f6de3dd0a9651581e11e9a20f33ba16f4c79fb316c76082060ab33aeef98c5a", size = 150021, upload-time = "2025-01-05T04:02:36.913Z" }
 wheels = [
@@ -5214,7 +5299,7 @@ resolution-markers = [
     "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "numpy", marker = "python_full_version >= '3.14'" },
+    { name = "numpy" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/2d/cf/5717eee8aed4afd493aecf111c1a459ee7569f27671df6aacf40c39599f3/pyhdf-0.11.7.tar.gz", hash = "sha256:5c015589e0d01c191f70855a016ccd8c19106aba7390c9204f3e2a1b7080d335", size = 156049, upload-time = "2026-07-11T20:04:22.993Z" }
 wheels = [
@@ -6881,6 +6966,23 @@ wheels = [
 ]
 
 [[package]]
+name = "tracerax"
+version = "0.2.1"
+source = { git = "https://github.com/jejjohnson/tracerax?tag=v0.2.1#65d0c22859f1421b339a2e25bd3b358f48ff73d6" }
+dependencies = [
+    { name = "diffrax" },
+    { name = "einx" },
+    { name = "equinox" },
+    { name = "functax", extra = ["jax"] },
+    { name = "geophysix" },
+    { name = "integrix" },
+    { name = "jax" },
+    { name = "jaxtyping" },
+    { name = "pipekit-array", extra = ["compat", "numpy"] },
+    { name = "pipekit-ops" },
+]
+
+[[package]]
 name = "traitlets"
 version = "5.15.0"
 source = { registry = "https://pypi.org/simple" }
@@ -7255,6 +7357,9 @@ functax = [
 image = [
     { name = "xrtoolz-ops", extra = ["image"] },
 ]
+lagrangian = [
+    { name = "xrtoolz-ops", extra = ["lagrangian"] },
+]
 maps = [
     { name = "xrtoolz-ops", extra = ["maps"] },
 ]
@@ -7273,13 +7378,14 @@ requires-dist = [
     { name = "xrtoolz-ops", editable = "packages/xrtoolz-ops" },
     { name = "xrtoolz-ops", extras = ["functax"], marker = "extra == 'functax'", editable = "packages/xrtoolz-ops" },
     { name = "xrtoolz-ops", extras = ["image"], marker = "extra == 'image'", editable = "packages/xrtoolz-ops" },
+    { name = "xrtoolz-ops", extras = ["lagrangian"], marker = "extra == 'lagrangian'", editable = "packages/xrtoolz-ops" },
     { name = "xrtoolz-ops", extras = ["maps"], marker = "extra == 'maps'", editable = "packages/xrtoolz-ops" },
     { name = "xrtoolz-ops", extras = ["sklearn"], marker = "extra == 'sklearn'", editable = "packages/xrtoolz-ops" },
     { name = "xrtoolz-ops", extras = ["vector"], marker = "extra == 'vector'", editable = "packages/xrtoolz-ops" },
     { name = "xrtoolz-ops", extras = ["wavelets"], marker = "extra == 'wavelets'", editable = "packages/xrtoolz-ops" },
     { name = "xrtoolz-products", editable = "packages/xrtoolz-products" },
 ]
-provides-extras = ["wavelets", "image", "functax", "maps", "sklearn", "vector"]
+provides-extras = ["wavelets", "image", "functax", "lagrangian", "maps", "sklearn", "vector"]
 
 [[package]]
 name = "xrtoolz-ops"
@@ -7316,6 +7422,9 @@ functax = [
 image = [
     { name = "scikit-image" },
 ]
+lagrangian = [
+    { name = "tracerax" },
+]
 maps = [
     { name = "cartopy" },
 ]
@@ -7344,6 +7453,7 @@ dev = [
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "scikit-learn" },
+    { name = "tracerax" },
     { name = "zarr" },
 ]
 docs = [
@@ -7390,10 +7500,11 @@ requires-dist = [
     { name = "scikit-learn", marker = "extra == 'sklearn'", specifier = ">=1.4" },
     { name = "scipy", specifier = ">=1.12" },
     { name = "shapely", marker = "extra == 'vector'", specifier = ">=2.0" },
+    { name = "tracerax", marker = "extra == 'lagrangian'", git = "https://github.com/jejjohnson/tracerax?tag=v0.2.1" },
     { name = "xarray", specifier = ">=2024.10" },
     { name = "xrtoolz-products", editable = "packages/xrtoolz-products" },
 ]
-provides-extras = ["wavelets", "image", "functax", "maps", "vector", "sklearn"]
+provides-extras = ["wavelets", "image", "functax", "lagrangian", "maps", "vector", "sklearn"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -7407,6 +7518,7 @@ dev = [
     { name = "pytest", specifier = ">=9.0.3" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "scikit-learn", specifier = ">=1.4" },
+    { name = "tracerax", git = "https://github.com/jejjohnson/tracerax?tag=v0.2.1" },
     { name = "zarr", specifier = ">=3.1.6" },
 ]
 docs = [

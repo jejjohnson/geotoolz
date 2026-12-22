@@ -53,6 +53,7 @@ Optional extras pull in heavier backends only where they are used:
 | `wavelets` | PyWavelets | `transforms.wavelet` (`cwt`, `dwt`) |
 | `image` | scikit-image | Structural image metrics |
 | `functax` | functax (with JAX and SciPy; pre-PyPI, so a pip install also names `"functax[jax,scipy] @ git+https://github.com/jejjohnson/functax.git@v0.0.6"`) | The Laplace, biharmonic, global RBF and Euclidean IDW gap fills in `xrops.interpolate` |
+| `lagrangian` | [tracerax](https://github.com/jejjohnson/tracerax) (with JAX; pre-PyPI, from its git tag) | Particle advection, residence time, connectivity and FTLE in `xrops.lagrangian` |
 | `vector` | geopandas, shapely, rasterio | `geo` vector ↔ raster bridge (`vectorize`, `rasterize`, `footprint`, …) |
 
 ```bash
