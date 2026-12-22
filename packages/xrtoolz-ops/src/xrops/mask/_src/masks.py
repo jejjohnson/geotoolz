@@ -1,11 +1,12 @@
-"""Land / ocean / country masks via ``regionmask``.
+"""Land / ocean / country masks, from ``regionmask`` or from a bathymetry.
 
-Each mask function adds a boolean-like ``int16`` mask as a coordinate
+:func:`bathymetry_to_mask` derives the ocean mask of a model grid from its
+depths. Each ``add_*_mask`` function adds a boolean-like ``int16`` mask as a coordinate
 (not a data variable) so that downstream :func:`xarray.Dataset.where`
 calls pick it up naturally. The helper :func:`apply_mask` is a thin
 wrapper around ``ds.where(mask, drop=drop)``.
 
-Requires :mod:`regionmask`, which itself downloads and caches Natural
+They require :mod:`regionmask`, which itself downloads and caches Natural
 Earth shapefiles on first use.
 """
 
@@ -14,6 +15,13 @@ from __future__ import annotations
 import numpy as np
 import regionmask
 import xarray as xr
+from jaxtyping import Bool, Float
+from scipy.ndimage import distance_transform_edt
+
+from xrops.transforms._src.morphology import (
+    binary_opening_2d,
+    remove_small_objects_2d,
+)
 
 
 def add_land_mask(ds: xr.Dataset, name: str = "land_mask") -> xr.Dataset:
@@ -136,6 +144,123 @@ def apply_mask(
     """
     mask_da = ds[mask] if isinstance(mask, str) else mask
     return ds.where(mask_da.astype(bool), drop=drop)
+
+
+def bathymetry_to_mask(
+    ds: xr.Dataset,
+    variable: str = "bathymetry",
+    *,
+    min_depth: float = 20.0,
+    min_area_cells: int = 4,
+    fill_lakes: bool = True,
+    remove_spurs: bool = True,
+    mask_name: str = "mask",
+    lon: str = "lon",
+    lat: str = "lat",
+) -> xr.Dataset:
+    """Derive a clean ocean mask from a depth field, and a depth to match it.
+
+    A cell is ocean where the depth is above zero, and NaN is land. Then, in
+    order:
+
+    1. Islands of fewer than ``min_area_cells`` cells become ocean, with the
+       depth of the nearest ocean cell.
+    2. Water one cell wide, such as a narrow inlet or strait, becomes land:
+       what stays is in a 2 x 2 block of ocean.
+    3. Water bodies of fewer than ``min_area_cells`` cells become land,
+       including those that step 2 cut off.
+    4. The ocean is made at least ``min_depth`` deep, and land gets depth 0.
+
+    So ``mask`` and ``depth > 0`` agree in every cell. Two cells belong to the
+    same island or water body when they share an edge. The longitude does not
+    wrap: in a global field, a body across the seam counts as two.
+
+    Args:
+        ds: Dataset with the depth.
+        variable: Name of the depth, in metres and positive down.
+        min_depth: Smallest depth of an ocean cell; 0 leaves the depths alone.
+        min_area_cells: Islands and water bodies with fewer cells are removed;
+            1 keeps them all.
+        fill_lakes: Whether step 3 runs.
+        remove_spurs: Whether step 2 runs. Turn it off to keep a strait that
+            is one cell wide on this grid, as Gibraltar is at 1/8 degree.
+        mask_name: Name of the mask variable to add.
+        lon: Longitude (or x) dimension name.
+        lat: Latitude (or y) dimension name.
+
+    Returns:
+        The dataset with an ``int8`` variable ``mask_name`` (1 ocean, 0 land),
+        the matching depth, and the settings in the attribute
+        ``mask_history``.
+
+    Raises:
+        ValueError: ``min_depth`` is negative, or the attributes of the depth
+            say that it is positive up.
+
+    Example:
+        >>> out = bathymetry_to_mask(ds, min_depth=20.0)  # doctest: +SKIP
+        >>> bool(((out.bathymetry > 0) == out.mask).all())  # doctest: +SKIP
+        True
+    """
+    if min_depth < 0:
+        raise ValueError(f"min_depth must be >= 0; got {min_depth}")
+    depth = ds[variable]
+    if depth.attrs.get("positive") == "up":
+        raise ValueError(
+            f"{variable!r} is positive up, an elevation; pass a depth, positive down"
+        )
+
+    water = depth > 0
+    ocean = ~remove_small_objects_2d(~water, area=min_area_cells, lon=lon, lat=lat)
+    if remove_spurs:
+        ocean = binary_opening_2d(
+            ocean, footprint=np.ones((2, 2), dtype=bool), lon=lon, lat=lat
+        )
+    if fill_lakes:
+        ocean = remove_small_objects_2d(ocean, area=min_area_cells, lon=lon, lat=lat)
+
+    filled = xr.apply_ufunc(
+        _nearest_water,
+        depth,
+        water,
+        input_core_dims=[[lat, lon], [lat, lon]],
+        output_core_dims=[[lat, lon]],
+        vectorize=True,
+        dask="parallelized",
+        output_dtypes=[depth.dtype],
+    ).transpose(*depth.dims)
+    ocean = ocean.transpose(*depth.dims) & (filled > 0)
+    floored = filled.clip(min=min_depth).where(ocean, 0).astype(depth.dtype)
+
+    mask = ocean.astype(np.int8)
+    mask.attrs = {
+        "standard_name": "sea_binary_mask",
+        "long_name": "Ocean mask",
+        "units": "1",
+        "flag_values": np.array([0, 1], dtype=np.int8),
+        "flag_meanings": "land ocean",
+    }
+    floored.attrs = dict(depth.attrs)
+    history = (
+        f"bathymetry_to_mask(min_depth={min_depth}, "
+        f"min_area_cells={min_area_cells}, fill_lakes={fill_lakes}, "
+        f"remove_spurs={remove_spurs})"
+    )
+    return ds.assign({variable: floored, mask_name: mask}).assign_attrs(
+        mask_history=history
+    )
+
+
+def _nearest_water(
+    depth: Float[np.ndarray, "h w"], water: Bool[np.ndarray, "h w"]
+) -> Float[np.ndarray, "h w"]:
+    """``depth``, with the depth of the nearest water cell on land."""
+    if not water.any():
+        return depth
+    nearest = distance_transform_edt(
+        ~water, return_distances=False, return_indices=True
+    )
+    return depth[tuple(nearest)]
 
 
 def _attach_mask(ds: xr.Dataset, mask: xr.DataArray, name: str) -> xr.Dataset:
