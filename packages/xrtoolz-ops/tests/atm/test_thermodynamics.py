@@ -59,6 +59,40 @@ def test_virtual_temperature(era5) -> None:
     np.testing.assert_allclose(out, want, rtol=1e-13)
 
 
+def test_saturation_vapour_pressure(era5) -> None:
+    out = atm.saturation_vapour_pressure(era5)["saturation_vapour_pressure"]
+    celsius = era5["temperature"] - 273.15
+    want = 611.2 * np.exp(17.67 * celsius / (celsius + 243.5))
+    np.testing.assert_allclose(out, want, rtol=1e-13)
+    assert out.attrs["units"] == "Pa"
+
+
+def test_relative_humidity(era5) -> None:
+    out = atm.relative_humidity(era5, pressure="level")["relative_humidity"]
+    q, eps = era5["specific_humidity"], H2O.molar_mass / STANDARD.dry_air_molar_mass
+    vapour = q * _column(era5) / (eps + (1.0 - eps) * q)
+    e_s = atm.saturation_vapour_pressure(era5)["saturation_vapour_pressure"]
+    np.testing.assert_allclose(out, vapour / e_s, rtol=1e-13)
+    assert out.attrs["units"] == "1" and out.dims == q.dims
+
+
+def test_equivalent_potential_temperature() -> None:
+    ds = xr.Dataset(
+        {
+            "temperature": ("level", [293.15, 293.15]),
+            "dew_point": ("level", [291.15, 100.0]),
+        },
+        coords={"level": ("level", [850, 850], {"units": "hPa"})},
+    )
+    out = atm.equivalent_potential_temperature(ds, pressure="level")
+    theta_e = out["equivalent_potential_temperature"]
+    # MetPy's example, 353.9 K; and air without vapour, where θ_e is θ
+    dry = atm.potential_temperature(ds, pressure="level")["potential_temperature"]
+    np.testing.assert_allclose(theta_e[0], 353.9, atol=0.05)
+    np.testing.assert_allclose(theta_e[1], dry[1], rtol=1e-9)
+    assert theta_e.attrs["standard_name"] == "air_equivalent_potential_temperature"
+
+
 def test_vertical_velocity_hydrostatic(era5) -> None:
     out = atm.vertical_velocity_hydrostatic(era5, pressure="level")["w"]
     density = _column(era5) / (R_D * era5["temperature"])
@@ -124,7 +158,15 @@ def test_pressure_without_levels_is_refused(era5) -> None:
     ("op", "function"),
     [
         (atm.PotentialTemperature(pressure="level"), atm.potential_temperature),
+        (
+            atm.EquivalentPotentialTemperature(
+                pressure="level", dew_point="temperature"
+            ),
+            atm.equivalent_potential_temperature,
+        ),
         (atm.VirtualTemperature(name="tv"), atm.virtual_temperature),
+        (atm.SaturationVapourPressure(name="es"), atm.saturation_vapour_pressure),
+        (atm.RelativeHumidity(pressure="level"), atm.relative_humidity),
         (
             atm.VerticalVelocityHydrostatic(pressure="level"),
             atm.vertical_velocity_hydrostatic,

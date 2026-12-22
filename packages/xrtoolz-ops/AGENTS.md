@@ -51,7 +51,7 @@ Each package lives in `packages/<distribution>/src/<import name>/` with its own 
 | `xrops.inference` | `ModelOp` inference wrappers (duck-typed; sklearn/JAX adapters). Not re-exported at top level — import explicitly |
 | `xrops.utils` | Shared helpers — finite-mask utilities, grid spacing/resolution, validation guards, `ReduceDims` |
 | `xrops.viz` | Colormaps, norms, projections, and `viz.validation` panel Operators (spatial maps, PSD, rotary, budgets, events, regime bars) |
-| `xrops.atm` / `xrops.atm.gas.ch4` | Atmospheric physics — `open_wrfout` (WRF → CF Dataset), wind speed/direction/components, column integral, hypsometric height, bulk-Richardson PBL height, potential and virtual temperature, w from ω, column water vapour and its transport; methane columns under `gas.ch4` (column averaging kernel, dry-air column, mixing ratio ↔ column). Relative humidity still planned |
+| `xrops.atm` / `xrops.atm.gas.ch4` | Atmospheric physics — `open_wrfout` (WRF → CF Dataset), wind speed/direction/components, column integral, hypsometric height, bulk-Richardson PBL height, potential, equivalent potential and virtual temperature, saturation vapour pressure, relative humidity, w from ω, column water vapour and its transport; methane columns under `gas.ch4` (column averaging kernel, dry-air column, mixing ratio ↔ column). |
 
 Design rules:
 

@@ -47,9 +47,9 @@ pipekit-train = { git = "https://github.com/jejjohnson/pipekit", subdirectory = 
 functax = { git = "https://github.com/jejjohnson/functax", tag = "v0.0.16" }
 # geophysix (constants and closed-form Earth and air maths on any array library
 # and on DataArrays, JAX optional) is not on PyPI either, so it comes from GitHub
-# at a release tag. It and radiomax source pipekit at the tag above: the three
-# move together.
-geophysix = { git = "https://github.com/jejjohnson/geophysix", tag = "v0.0.13" }
+# at a release tag, the one of the override in [tool.uv]. It and radiomax source
+# pipekit at the tag above: the three move together.
+geophysix = { git = "https://github.com/jejjohnson/geophysix", tag = "v0.0.14" }
 # radiomax (observation geometry and radiometry on any array library, on
 # geophysix) is not on PyPI either. It sources geophysix from this same URL:
 # uv reads `….git` as another one.
@@ -71,7 +71,10 @@ diagnostix = { git = "https://github.com/jejjohnson/diagnostix", tag = "v0.0.13"
 # own xarray and scikit-learn), and pipekit-train keeps the [equinox] that
 # geopatcher's train extra asks for. Drop this once geophysix, gridax and
 # diagnostix pin pipekit-array-v0.3.4 or later.
+# geophysix is held on the tag above for the same reason: radiomax, gridax and
+# diagnostix source it at v0.0.13. Drop it once they pin v0.0.14 or later.
 override-dependencies = [
+    "geophysix @ git+https://github.com/jejjohnson/geophysix@v0.0.14",
     "pipekit-array[numpy,compat] @ git+https://github.com/jejjohnson/pipekit@pipekit-array-v0.3.4#subdirectory=packages/pipekit-array",
     "pipekit-ops @ git+https://github.com/jejjohnson/pipekit@pipekit-array-v0.3.4#subdirectory=packages/pipekit-ops",
     "pipekit-train[equinox] @ git+https://github.com/jejjohnson/pipekit@pipekit-array-v0.3.4#subdirectory=packages/pipekit-train",

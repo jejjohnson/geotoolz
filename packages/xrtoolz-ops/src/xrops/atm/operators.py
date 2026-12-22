@@ -353,6 +353,110 @@ class PotentialTemperature(Operator):
         )
 
 
+class EquivalentPotentialTemperature(Operator):
+    """Equivalent potential temperature θ_e of moist air, by Bolton (1980).
+
+    See :func:`xrops.atm.equivalent_potential_temperature`.
+
+    Args:
+        temperature: Air temperature [K].
+        pressure: Pressure, in Pa or in the unit its ``units`` names.
+        dew_point: Dew-point temperature [K].
+        name: Name of the output variable.
+
+    Returns:
+        The input dataset with ``name`` added.
+    """
+
+    def __init__(
+        self,
+        *,
+        temperature: str = "temperature",
+        pressure: str = "pressure",
+        dew_point: str = "dew_point",
+        name: str = "equivalent_potential_temperature",
+    ) -> None:
+        self.temperature = temperature
+        self.pressure = pressure
+        self.dew_point = dew_point
+        self.name = name
+
+    def _apply(self, ds: xr.Dataset) -> xr.Dataset:
+        return _thermodynamics.equivalent_potential_temperature(
+            ds,
+            temperature=self.temperature,
+            pressure=self.pressure,
+            dew_point=self.dew_point,
+            name=self.name,
+        )
+
+
+class SaturationVapourPressure(Operator):
+    """Saturation vapour pressure over liquid water [Pa], by Bolton (1980).
+
+    See :func:`xrops.atm.saturation_vapour_pressure`.
+
+    Args:
+        temperature: Air temperature [K], or the dew point.
+        name: Name of the output variable.
+
+    Returns:
+        The input dataset with ``name`` added.
+    """
+
+    def __init__(
+        self,
+        *,
+        temperature: str = "temperature",
+        name: str = "saturation_vapour_pressure",
+    ) -> None:
+        self.temperature = temperature
+        self.name = name
+
+    def _apply(self, ds: xr.Dataset) -> xr.Dataset:
+        return _thermodynamics.saturation_vapour_pressure(
+            ds, temperature=self.temperature, name=self.name
+        )
+
+
+class RelativeHumidity(Operator):
+    """Relative humidity over liquid water, ``RH = e(q, p) / e_s(T)``.
+
+    See :func:`xrops.atm.relative_humidity`.
+
+    Args:
+        specific_humidity: Specific humidity [kg kg⁻¹].
+        pressure: Pressure, in Pa or in the unit its ``units`` names.
+        temperature: Air temperature [K].
+        name: Name of the output variable.
+
+    Returns:
+        The input dataset with ``name`` added, a fraction.
+    """
+
+    def __init__(
+        self,
+        *,
+        specific_humidity: str = "specific_humidity",
+        pressure: str = "pressure",
+        temperature: str = "temperature",
+        name: str = "relative_humidity",
+    ) -> None:
+        self.specific_humidity = specific_humidity
+        self.pressure = pressure
+        self.temperature = temperature
+        self.name = name
+
+    def _apply(self, ds: xr.Dataset) -> xr.Dataset:
+        return _thermodynamics.relative_humidity(
+            ds,
+            specific_humidity=self.specific_humidity,
+            pressure=self.pressure,
+            temperature=self.temperature,
+            name=self.name,
+        )
+
+
 class VirtualTemperature(Operator):
     """Virtual temperature of moist air, ``T_v = T (1 + (1/ε − 1) q)``.
 
