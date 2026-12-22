@@ -331,7 +331,7 @@ class CDSSource(DataSource):
                 # range is requested as a cartesian superset. Warn when that
                 # over-fetches beyond the dates the caller actually asked for
                 # (open() trims the result; download() returns the superset).
-                if _date_cartesian_overfetches(time, days=profile.uses_day):
+                if _date_cartesian_overfetches(time, by_day=profile.uses_day):
                     warnings.warn(
                         f"CDS dataset {dataset_id!r}: the requested time range "
                         "spans a partial month/year, so the CDS form "
@@ -349,17 +349,17 @@ class CDSSource(DataSource):
 # ---- time-window helpers ----------------------------------------------------
 
 
-def _date_cartesian_overfetches(time: TimeRange, *, days: bool = True) -> bool:
+def _date_cartesian_overfetches(time: TimeRange, *, by_day: bool = True) -> bool:
     """Whether the CDS ``year/month/day`` cartesian over-covers the range.
 
     CDS has no way to express an arbitrary set of dates, so a partial-month
     or partial-year window is requested as ``product(years, months, days)``.
     Returns ``True`` when that product (restricted to calendar-valid dates)
     is a strict superset of the dates the :class:`TimeRange` actually spans.
-    With ``days=False`` it compares ``product(years, months)`` with the months.
+    With ``by_day=False`` it compares ``product(years, months)`` with the months.
     """
     idx = time.to_index()
-    if not days:
+    if not by_day:
         spanned = {(t.year, t.month) for t in idx}
         years, months = ({t[i] for t in spanned} for i in (0, 1))
         return len(years) * len(months) > len(spanned)

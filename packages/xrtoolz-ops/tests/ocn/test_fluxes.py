@@ -35,6 +35,13 @@ def test_it_is_the_sum_of_the_parts_positive_down(ds):
     assert "qnet" not in ds
 
 
+def test_the_coordinates_keep_their_attributes(ds):
+    ds = ds.assign_coords(lat=("lat", [35.0, 36.0], {"units": "degrees_north"}))
+    out = net_heat_flux(ds)
+    assert out["lat"].attrs == {"units": "degrees_north"}
+    assert out["qnet"]["lat"].attrs == {"units": "degrees_north"}
+
+
 def test_accumulated_and_upward_fluxes_are_refused(ds):
     accumulated = ds.assign(mslhf=ds["mslhf"].assign_attrs(units="J m**-2"))
     with pytest.raises(ValueError, match="J m"):

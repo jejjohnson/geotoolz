@@ -47,9 +47,9 @@ def net_heat_flux(
             raise ValueError(f"{part.name!r} is in {units!r}, not W m-2")
         if part.attrs.get("positive") == "up":
             raise ValueError(f"{part.name!r} is positive up; change its sign first")
-    total = apply_cf_attrs(
-        (parts[0] + parts[1] + parts[2] + parts[3]).drop_attrs(), QNET
-    )
+    # only the flux's own attributes: the coordinates keep theirs
+    total = (parts[0] + parts[1] + parts[2] + parts[3]).drop_attrs(deep=False)
+    total = apply_cf_attrs(total, QNET)
     total.attrs["positive"] = "down"
     return ds.assign({variable: total})
 
