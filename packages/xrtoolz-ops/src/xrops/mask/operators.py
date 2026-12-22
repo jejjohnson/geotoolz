@@ -128,6 +128,7 @@ class BathymetryToMask(Operator):
         min_area_cells: Islands and water bodies with fewer cells are removed.
         fill_lakes: Whether small water bodies become land.
         remove_spurs: Whether water one cell wide becomes land.
+        largest_only: Whether only the largest water body stays.
         mask_name: Name of the mask variable to add.
         lon: Longitude (or x) dimension name.
         lat: Latitude (or y) dimension name.
@@ -141,6 +142,7 @@ class BathymetryToMask(Operator):
         min_area_cells: int = 4,
         fill_lakes: bool = True,
         remove_spurs: bool = True,
+        largest_only: bool = False,
         mask_name: str = "mask",
         lon: str = "lon",
         lat: str = "lat",
@@ -150,6 +152,7 @@ class BathymetryToMask(Operator):
         self.min_area_cells = min_area_cells
         self.fill_lakes = fill_lakes
         self.remove_spurs = remove_spurs
+        self.largest_only = largest_only
         self.mask_name = mask_name
         self.lon = lon
         self.lat = lat

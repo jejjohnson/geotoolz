@@ -13,6 +13,7 @@ from __future__ import annotations
 from geocontracts import (
     BLH,
     D2M,
+    LSM,
     MSL,
     MSLHF,
     MSNLWRF,
@@ -53,7 +54,7 @@ REANALYSIS_DATASETS: dict[str, DatasetInfo] = {
         source="cds",
         title="ERA5 — Single levels (surface/near-surface, hourly)",
         variables=(
-            *(T2M, D2M, U10, V10, MSL, TP, SP, SSRD, BLH),
+            *(T2M, D2M, U10, V10, MSL, TP, SP, SSRD, BLH, LSM),
             *_SURFACE_FLUXES,
         ),
         spatial_coverage=BBox.global_(),
@@ -67,7 +68,7 @@ REANALYSIS_DATASETS: dict[str, DatasetInfo] = {
         title="ERA5 — Single levels (surface/near-surface, monthly means)",
         # without TP and SSRD: their monthly means are per day, not the
         # hourly totals that the registry entries describe
-        variables=(T2M, D2M, U10, V10, MSL, SP, BLH, *_SURFACE_FLUXES),
+        variables=(T2M, D2M, U10, V10, MSL, SP, BLH, LSM, *_SURFACE_FLUXES),
         spatial_coverage=BBox.global_(),
         temporal_coverage=("1940-01-01", "present"),
         license="Copernicus Climate Change Service",

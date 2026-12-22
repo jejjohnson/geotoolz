@@ -110,7 +110,7 @@ def test_attributes_dtype_and_history(basin):
     assert out["bathymetry"].attrs == basin["bathymetry"].attrs
     assert out.attrs["mask_history"] == (
         "bathymetry_to_mask(min_depth=20.0, min_area_cells=4, fill_lakes=True, "
-        "remove_spurs=True)"
+        "remove_spurs=True, largest_only=False)"
     )
     assert "mask_history" not in basin.attrs
 
@@ -149,3 +149,16 @@ def test_the_operator_matches_the_function(basin):
         op(basin), bathymetry_to_mask(basin, min_depth=50.0, remove_spurs=False)
     )
     assert BathymetryToMask.from_state(op.state).get_config() == op.get_config()
+
+
+def test_largest_only_drops_a_lake_and_keeps_the_islands():
+    depth = np.full((20, 30), 1000.0)
+    depth[:, 15:] = -1.0
+    depth[5:7, 5:7] = -1.0  # an island
+    depth[5:15, 18:28] = 50.0  # a lake of 100 cells
+    ds = _dataset(depth)
+    assert int(bathymetry_to_mask(ds)["mask"].values[10, 20]) == 1
+    out = bathymetry_to_mask(ds, largest_only=True)
+    depth[:, 15:] = -1.0
+    np.testing.assert_array_equal(out["mask"].values == 1, depth > 0)
+    xr.testing.assert_identical(BathymetryToMask(largest_only=True)(ds), out)

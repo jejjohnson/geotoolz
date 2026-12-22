@@ -94,14 +94,14 @@ What an ocean model is forced with, as monthly means (catalog short name
 `era5.single_levels.monthly`). A 31-year mean over the Gulf Stream:
 
 ```python
-from geocontracts import MSLHF, MSNLWRF, MSNSWRF, MSSHF, TAUX, TAUY, BBox, TimeRange
+from geocontracts import LSM, MSLHF, MSNLWRF, MSNSWRF, MSSHF, TAUX, TAUY, BBox, TimeRange
 
 from geoproducts import CATALOG, cds
 from xrops.ocn import net_heat_flux
 
 ds = cds.CDSSource().open(
     CATALOG["era5.single_levels.monthly"].dataset_id,
-    variables=[TAUX, TAUY, MSNLWRF, MSNSWRF, MSLHF, MSSHF],
+    variables=[TAUX, TAUY, MSNLWRF, MSNSWRF, MSLHF, MSSHF, LSM],
     bbox=BBox(-82.0, -40.0, 25.0, 45.0),
     time=TimeRange.parse("1993-01", "2023-12"),
 )
@@ -109,11 +109,15 @@ ds = net_heat_flux(ds)  # adds qnet, W m-2
 climatology = ds.mean("valid_time")
 ```
 
+`xrops.ocn.build_basin_bundle` puts this and the [bathymetry](#bathymetry) on the grid
+of a model ([Mediterranean basin](../xarray/notebooks/basin_bundle_med_sea.ipynb)).
+
 | Registry entry | Name in the dataset | Name in a CDS file | Units |
 |---|---|---|---|
 | `TAUX`, `TAUY` | `tau_x`, `tau_y` | `avg_iews`, `avg_inss` (before: `metss`, `mntss`) | N m⁻² |
 | `MSNLWRF`, `MSNSWRF` | `msnlwrf`, `msnswrf` | `avg_snlwrf`, `avg_snswrf` | W m⁻² |
 | `MSLHF`, `MSSHF` | `mslhf`, `msshf` | `avg_slhtf`, `avg_ishf` | W m⁻² |
+| `LSM` | `lsm` | `lsm` | fraction of land, 0 to 1 |
 
 **Signs.** These are ERA5's *mean* fields, and all are positive downward: a
 positive `tau_x` pushes the ocean eastward, and a positive heat flux warms it.

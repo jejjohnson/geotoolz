@@ -13,11 +13,13 @@ from __future__ import annotations
 from typing import Any
 
 import xarray as xr
-from geocontracts import SSH, UO, VO, Variable, apply_cf_attrs
+from geocontracts import SSH, UO, VO, BBox, Variable, apply_cf_attrs
 from geophysix.seawater import LINEAR_EOS
 
 from xrops._src.operator import Operator
+from xrops.geom import mercator_local_grid
 from xrops.ocn._src import (
+    basin as _basin,
     fluxes as _fluxes,
     kinematics as _kinematics,
     ssh as _ssh,
@@ -124,6 +126,85 @@ class NetHeatFlux(Operator):
 
     def _apply(self, ds):
         return _fluxes.net_heat_flux(ds, **self.get_config())
+
+
+# ---------- basin bundle ---------------------------------------------------
+
+
+class BuildBasinBundle(Operator):
+    """Put a sea floor and a forcing on the grid of a basin model.
+
+    Wraps :func:`xrops.ocn.build_basin_bundle`, which describes the steps. The
+    grid is made from the arguments, so the recipe of a basin can be kept as YAML.
+    Call it with the bathymetry and the forcing.
+
+    Args:
+        name: Name of the basin.
+        lon_bounds: Western and eastern edge, in degrees.
+        lat_bounds: Southern and northern edge, in degrees.
+        nx: Number of cells eastward.
+        ny: Number of cells northward.
+        ref_lat: Latitude of true scale of a Mercator grid in metres
+            (`xrops.geom.mercator_local_grid`); ``None`` gives a band of the globe,
+            uniform in degrees.
+        min_depth: Smallest depth of an ocean cell (m).
+        min_wet_fraction: Part of a cell that must be water for it to be ocean.
+        min_area_cells: Islands and water bodies with fewer cells are removed.
+        remove_spurs: Whether water one cell wide becomes land.
+        largest_only: Whether only the largest water body stays.
+        coast_fill: How forcing on land is filled, ``"nearest"`` or
+            ``"laplacian"``.
+
+    Example:
+        >>> build = BuildBasinBundle(
+        ...     "med_sea",
+        ...     lon_bounds=(-6.0, 36.5),
+        ...     lat_bounds=(30.0, 46.0),
+        ...     nx=128,
+        ...     ny=64,
+        ...     ref_lat=38.0,
+        ... )
+        >>> bundle = build(gebco, era5)  # doctest: +SKIP
+    """
+
+    def __init__(
+        self,
+        name: str,
+        *,
+        lon_bounds: tuple[float, float],
+        lat_bounds: tuple[float, float],
+        nx: int,
+        ny: int,
+        ref_lat: float | None = None,
+        min_depth: float = 20.0,
+        min_wet_fraction: float = 0.5,
+        min_area_cells: int = 4,
+        remove_spurs: bool = True,
+        largest_only: bool = True,
+        coast_fill: _basin.CoastFill = "nearest",
+    ):
+        self.name = name
+        self.lon_bounds = lon_bounds
+        self.lat_bounds = lat_bounds
+        self.nx = nx
+        self.ny = ny
+        self.ref_lat = ref_lat
+        self.min_depth = min_depth
+        self.min_wet_fraction = min_wet_fraction
+        self.min_area_cells = min_area_cells
+        self.remove_spurs = remove_spurs
+        self.largest_only = largest_only
+        self.coast_fill = coast_fill
+
+    def _apply(self, bathymetry, forcing):
+        options = self.get_config()
+        grid = {key: options.pop(key) for key in ("nx", "ny", "ref_lat")}
+        box = BBox(*options.pop("lon_bounds"), *options.pop("lat_bounds"))
+        if self.ref_lat is None:
+            target = _basin.lonlat_grid(box, nx=self.nx, ny=self.ny)
+        else:
+            target = mercator_local_grid(box, **grid)
+        return _basin.build_basin_bundle(bathymetry, forcing, target, **options)
 
 
 # ---------- SSH composition ------------------------------------------------

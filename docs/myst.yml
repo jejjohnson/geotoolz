@@ -304,6 +304,8 @@ project:
                   title: "Along-track SSH"
                 - file: xarray/notebooks/ocean_stratification_glorys.ipynb
                   title: "Stratification — GLORYS 3D"
+                - file: xarray/notebooks/basin_bundle_med_sea.ipynb
+                  title: "A Mediterranean basin from GEBCO and ERA5"
             - title: "Gridding & Binning"
               children:
                 - file: xarray/notebooks/cmems_sst_products.ipynb
@@ -350,6 +352,8 @@ project:
               title: "Boundaries"
             - file: xarray/design/decisions.md
               title: "Decisions"
+            - file: xarray/design/basin-bundle.md
+              title: "The basin bundle"
             - title: "API"
               children:
                 - file: xarray/design/api/README.md
