@@ -404,3 +404,20 @@ Option B is cheap to implement because NaN is its own support detector: any sten
 - Each cached box records its release name and a checksum of its elevations, so a basin can be rebuilt and compared.
 - The reader depends on two public servers. When one is down, the other dataset or `path=` still works.
 - There is no tile mode and no download of the global file.
+
+
+---
+
+## D16: The basin bundle — one layout, owned here
+
+**Status:** accepted (2026-12-22, #734)
+
+**Context:** A regional ocean model starts from a sea floor, a coast and a forcing on its own grid. somax's `build_basin.py` wrote such a store without a reader or a check, and sesmax-ocean now writes made-up ones in the same layout.
+
+**Decision:** `xrops.ocn` owns the layout, with a version, a builder, a validator and a reader. It is described in [the basin bundle](basin-bundle.md).
+
+**Consequences:**
+
+- A model library pins the first number of `basin_layout_version`, not a file layout, and holds no regridding or data code.
+- The layout is A-grid, as D14 asks: every field is at the middle of its cell, and the model library adds ghost cells and staggers.
+- The builder takes datasets, so `xrops` does not depend on the readers of `geoproducts`.

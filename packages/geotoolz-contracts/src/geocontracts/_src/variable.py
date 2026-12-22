@@ -337,6 +337,17 @@ BATHYMETRY = Variable(
     cmap="cmo.deep",
 )
 
+# ERA5's own land, on its grid: lakes count as water.
+LSM = Variable(
+    name="lsm",
+    standard_name="land_area_fraction",
+    long_name="Fraction of land",
+    units="1",
+    aliases={"cds": "land_sea_mask"},
+    valid_range=(0.0, 1.0),
+    cmap="gray",
+)
+
 LAND_MASK = Variable(
     name="land_mask",
     standard_name="land_binary_mask",
@@ -1418,6 +1429,7 @@ REGISTRY: dict[str, Variable] = {
         ELEVATION,
         BATHYMETRY,
         LAND_MASK,
+        LSM,
         BLH,
         U,
         V,

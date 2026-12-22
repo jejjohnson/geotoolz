@@ -16,7 +16,7 @@ import numpy as np
 import regionmask
 import xarray as xr
 from jaxtyping import Bool, Float
-from scipy.ndimage import distance_transform_edt
+from scipy.ndimage import distance_transform_edt, label
 
 from xrops.transforms._src.morphology import (
     binary_opening_2d,
@@ -154,6 +154,7 @@ def bathymetry_to_mask(
     min_area_cells: int = 4,
     fill_lakes: bool = True,
     remove_spurs: bool = True,
+    largest_only: bool = False,
     mask_name: str = "mask",
     lon: str = "lon",
     lat: str = "lat",
@@ -168,7 +169,8 @@ def bathymetry_to_mask(
     2. Water one cell wide, such as a narrow inlet or strait, becomes land:
        what stays is in a 2 x 2 block of ocean.
     3. Water bodies of fewer than ``min_area_cells`` cells become land,
-       including those that step 2 cut off.
+       including those that step 2 cut off. With ``largest_only``, every body
+       but the largest does.
     4. The ocean is made at least ``min_depth`` deep, and land gets depth 0.
 
     So ``mask`` and ``depth > 0`` agree in every cell. Two cells belong to the
@@ -184,6 +186,8 @@ def bathymetry_to_mask(
         fill_lakes: Whether step 3 runs.
         remove_spurs: Whether step 2 runs. Turn it off to keep a strait that
             is one cell wide on this grid, as Gibraltar is at 1/8 degree.
+        largest_only: Whether only the largest water body stays, which drops
+            large lakes and neighbouring seas without touching the islands.
         mask_name: Name of the mask variable to add.
         lon: Longitude (or x) dimension name.
         lat: Latitude (or y) dimension name.
@@ -218,6 +222,16 @@ def bathymetry_to_mask(
         )
     if fill_lakes:
         ocean = remove_small_objects_2d(ocean, area=min_area_cells, lon=lon, lat=lat)
+    if largest_only:
+        ocean = xr.apply_ufunc(
+            _largest_body,
+            ocean,
+            input_core_dims=[[lat, lon]],
+            output_core_dims=[[lat, lon]],
+            vectorize=True,
+            dask="parallelized",
+            output_dtypes=[bool],
+        )
 
     filled = xr.apply_ufunc(
         _nearest_water,
@@ -244,11 +258,19 @@ def bathymetry_to_mask(
     history = (
         f"bathymetry_to_mask(min_depth={min_depth}, "
         f"min_area_cells={min_area_cells}, fill_lakes={fill_lakes}, "
-        f"remove_spurs={remove_spurs})"
+        f"remove_spurs={remove_spurs}, largest_only={largest_only})"
     )
     return ds.assign({variable: floored, mask_name: mask}).assign_attrs(
         mask_history=history
     )
+
+
+def _largest_body(water: Bool[np.ndarray, "h w"]) -> Bool[np.ndarray, "h w"]:
+    """The water body with the most cells, of those that share an edge."""
+    bodies, _ = label(water)
+    cells = np.bincount(bodies.ravel())
+    cells[0] = 0  # land
+    return (bodies == cells.argmax()) & water
 
 
 def _nearest_water(

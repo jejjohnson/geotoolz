@@ -171,3 +171,16 @@ These pure functions back the operators above; each takes `xr.DataArray`/`xr.Dat
 ::: xrops.ocn.calculate_ssh_unfiltered
 
 ::: xrops.ocn.net_heat_flux
+
+## Basin bundle
+
+The sea floor, coast and forcing of a regional model on its grid
+([layout](../design/basin-bundle.md)).
+
+::: xrops.ocn.operators.BuildBasinBundle
+
+::: xrops.ocn.build_basin_bundle
+
+::: xrops.ocn.validate_basin_bundle
+
+::: xrops.ocn.open_basin_bundle
