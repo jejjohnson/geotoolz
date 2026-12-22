@@ -69,7 +69,6 @@ pip install geotoolz-array                    # the GeoArray carrier alone (`[ja
 | patcher ↔ COGs in buckets (`geopatcher.fields.CogField`) | `geotoolz-patcher[cog]` |
 | COG reads (`geocloud.cog.CogSource`) | `geotoolz-cloud[cog]` |
 | a sensor's reader and its bucket helpers | `geotoolz-products[goes]` / `[himawari]` / `[carbonmapper]` |
-| a sensor's presets as geotoolz operators | `geotoolz-products[operators]` |
 
 Each package page lists its own extras. Pre-PyPI, install from a clone:
 

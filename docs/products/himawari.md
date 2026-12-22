@@ -12,7 +12,7 @@ GOES workflows port with band renaming.
 ```bash
 pip install geotoolz-products                          # HSD reader: no extra
 pip install 'geotoolz-products[himawari]'              # + himawari.aws and L2 products (h5py)
-pip install 'geotoolz-products[himawari,operators]'    # + presets and RGB operators
+pip install geotoolz                                   # the operators the recipes and presets are for
 ```
 
 Every fence below that finds or downloads files uses `himawari.aws`, so
@@ -183,8 +183,8 @@ scene: GeoArray = geoproducts.stack([
 ## RGB recipes and presets
 
 `himawari.recipes` holds the RGBs as data: the GOES quick-guide
-stretches on the matching AHI bands. With `[operators]` each preset is a
-[`gz.viz.RGBRecipe`](https://jejjohnson.github.io/geotoolz/reference/operators/api/viz/) (see
+stretches on the matching AHI bands. Each is ready for
+[`gz.viz.RGBRecipe`](https://jejjohnson.github.io/geotoolz/reference/operators/api/viz/); `himawari.presets` holds the settings of other operators (see
 [Recipes and presets](concepts.md#recipes-and-presets)).
 
 ```python
@@ -209,29 +209,37 @@ def jp01(band: int, calibration: str) -> himawari.Reader:
 scene: GeoArray = geoproducts.stack(
     [jp01(13, "brightness_temperature"), *(jp01(b, "reflectance") for b in (1, 2, 3, 4, 5))]
 )                                                    # (6, 1200, 1500) float32 · B13, B01 … B05
-true_color: GeoArray = himawari.TrueColor()(scene)           # (6, 1200, 1500) → (3, 1200, 1500) float32 in [0, 1]
-cloud_phase: GeoArray = himawari.DayCloudPhase()(scene)      # (6, 1200, 1500) → (3, 1200, 1500) float32
-ndvi: GeoArray = himawari.NDVI()(scene)                      # (6, 1200, 1500) → (1200, 1500) float32 · B03, B04
+true_color: GeoArray = gz.viz.RGBRecipe(**himawari.recipes.TRUE_COLOR.kwargs)(scene)         # (6, 1200, 1500) → (3, 1200, 1500) float32 in [0, 1]
+cloud_phase: GeoArray = gz.viz.RGBRecipe(**himawari.recipes.DAY_CLOUD_PHASE.kwargs)(scene)   # (6, 1200, 1500) → (3, 1200, 1500) float32
+ndvi: GeoArray = gz.indices.NDVI(**himawari.presets.NDVI)(scene)       # (6, 1200, 1500) → (1200, 1500) float32 · B03, B04
 
 # Parallax for clouds at an assumed 10 km top, on a lon/lat grid.
 lonlat: GeoArray = gz.geom.Reproject(dst_crs="EPSG:4326", resolution=(0.02, 0.02))(
     gz.spectral.SelectBands(bands=["B13"])(scene)
 )                                                            # (1, 1200, 1500) → (1, h, w) float32
-moved: GeoArray = himawari.ParallaxCorrect(target_height_m=10_000.0)(lonlat)   # (1, h, w) float32 · 140.7°E view
+moved: GeoArray = gz.geom.GeostationaryParallaxCorrect(
+    **himawari.presets.PARALLAX, target_height_m=10_000.0
+)(lonlat)                                                    # (1, h, w) float32 · 140.7°E view
 ```
 
-| Preset | Bands | Recipe |
+| Recipe | Bands | Composite |
 |---|---|---|
-| `himawari.TrueColor()` | B01–B04 | red B03 · hybrid green `0.93 B02 + 0.07 B04` · blue B01, γ 2.2 |
-| `himawari.NaturalColor()` | B03, B04, B05 | day land cloud |
-| `himawari.DayCloudPhase()` | B03, B05, B13 | day cloud phase distinction |
-| `himawari.FireTemperature()` | B05, B06, B07 | fire temperature |
+| `himawari.recipes.TRUE_COLOR` | B01–B04 | red B03 · hybrid green `0.93 B02 + 0.07 B04` · blue B01, γ 2.2 |
+| `himawari.recipes.NATURAL_COLOR` | B03, B04, B05 | day land cloud |
+| `himawari.recipes.DAY_CLOUD_PHASE` | B03, B05, B13 | day cloud phase distinction |
+| `himawari.recipes.FIRE_TEMPERATURE` | B05, B06, B07 | fire temperature |
 
 AHI's green band (0.51 µm) sits below the vegetation peak, so vegetation
-looks too dark. `himawari.HybridGreen()` mixes in a share of the
-near-infrared (`nir_fraction=`, default 0.07). `MaskClouds` reads
-`CloudMaskBinary` (or `conservative=True`), and `ParallaxCorrect` also
-takes a same-grid cloud-top height array.
+looks too dark. `himawari.presets.hybrid_green()` mixes in a share of the
+near-infrared (`nir_fraction=`, default 0.07).
+
+| Preset | Operator | Settings |
+|---|---|---|
+| `himawari.presets.NDVI` | `gz.indices.NDVI` | red B03, near-infrared B04 |
+| `himawari.presets.HYBRID_GREEN`, `hybrid_green(nir_fraction=)` | `gz.spectral.BandMath` | `0.93 B02 + 0.07 B04`, or another share |
+| `himawari.presets.MASK_CLOUDS` | `gz.qa.MaskClouds` | `CloudMaskBinary` cloudy |
+| `himawari.presets.MASK_CLOUDS_CONSERVATIVE` | `gz.qa.MaskClouds` | `CloudMask` cloudy, probably cloudy or probably clear |
+| `himawari.presets.PARALLAX` | `gz.geom.GeostationaryParallaxCorrect` | 140.7°E and height, bilinear; add `target_height_m`, a number or a same-grid array |
 
 ## Module layout
 
@@ -241,6 +249,6 @@ takes a same-grid cloud-top height array.
 | `himawari.l2` | `L2Reader`, `full_disk_grid`, `product_code` |
 | `himawari.aws` | `list_segments`, `list_l2`, `download` (`decompress=`), `parse_key`, `Segment`, `L2File`, `bucket`, `url` |
 | `himawari.recipes` | `Recipe`, `RECIPES`, `TRUE_COLOR`, `NATURAL_COLOR`, `DAY_CLOUD_PHASE`, `FIRE_TEMPERATURE`, `HYBRID_GREEN` |
-| `himawari.presets` | `NDVI`, `HybridGreen`, `MaskClouds`, `ParallaxCorrect`, `Recipe` and the four named recipes (`[operators]`) |
+| `himawari.presets` | `NDVI`, `HYBRID_GREEN`, `hybrid_green`, `MASK_CLOUDS`, `MASK_CLOUDS_CONSERVATIVE`, `PARALLAX` |
 | `himawari.constants` | `BANDS`, `CHANNELS`, `FULL_DISK_GRIDS`, cloud-mask codes, `HIMAWARI_LON_DEG` |
 | `himawari.HSDHeader`, `read_header` | the decoded segment header |

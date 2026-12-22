@@ -404,12 +404,6 @@ jobs:
 
           # Extra-backed features fail only on use, naming the extra.
           try:
-              geoproducts.toy_sensor.NDVI()
-          except ImportError as exc:
-              assert "geotoolz-products[operators]" in str(exc), exc
-          else:
-              raise AssertionError("NDVI preset ran without geotoolz")
-          try:
               geoproducts.goes.Reader("scene.nc")
           except ImportError as exc:
               assert "geotoolz-products[goes]" in str(exc), exc

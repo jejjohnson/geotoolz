@@ -39,7 +39,6 @@ and reprojection; no `GeoTensor` crosses the public API.
 
 ```bash
 pip install geotoolz-products                    # readers (geoarray; georeader as the engine)
-pip install 'geotoolz-products[operators]'       # sensor presets (geotoolz operators)
 pip install 'geotoolz-products[goes]'            # GOES-R ABI readers + goes.aws (geotoolz-cloud[hdf5])
 pip install 'geotoolz-products[himawari]'        # Himawari L2 products + himawari.aws (geotoolz-cloud[hdf5])
 pip install 'geotoolz-products[carbonmapper]'    # Carbon Mapper plume catalogue + STAC
@@ -48,8 +47,7 @@ pip install 'geotoolz-products[emit]'            # EMIT L1B radiance swath (geot
 
 | Extra | Pulls in | Needed for |
 |---|---|---|
-| *(base)* | geotoolz-array, georeader, numpy, rasterio | `ProductReader`, `toy_sensor`, `stack` |
-| `[operators]` | `geotoolz-ops` | per-sensor `presets` (e.g. `toy_sensor.presets.NDVI`) |
+| *(base)* | geotoolz-array, georeader, numpy, rasterio | `ProductReader`, `toy_sensor`, `stack`, every sensor's `recipes` and `presets` |
 | `[goes]` | geotoolz-cloud with h5py | `geoproducts.goes.Reader` (local or `s3://`, ranged reads), the `goes.aws` bucket helpers |
 | `[himawari]` | h5py, geotoolz-cloud | `geoproducts.himawari.L2Reader`, the `himawari.aws` bucket helpers (the HSD `Reader` needs no extra) |
 | `[carbonmapper]` | requests, pydantic, shapely, geopandas, pandas | `geoproducts.carbonmapper` |
@@ -95,6 +93,7 @@ from pathlib import Path
 
 from geoarray import GeoArray
 
+import geoops as gz
 from geoproducts import goes, stack
 from geoproducts.goes import aws
 
@@ -114,15 +113,16 @@ cmi: goes.L2Reader = goes.L2Reader(mcmip_path)                # (16, 500, 500) C
 acm: goes.L2Reader = goes.L2Reader(acm_path)                  # (2, 500, 500) uint8 BCM, ACM
 acha: goes.L2Reader = goes.L2Reader(acha_path)                # (1, 250, 250) cloud-top height, 4 km
 scene: GeoArray = stack([cmi, acm, acha])                     # (19, 500, 500) on one grid
-rgb: GeoArray = goes.DayCloudPhase()(scene)                   # (3, 500, 500) float32 in [0, 1]
+rgb: GeoArray = gz.viz.RGBRecipe(**goes.recipes.DAY_CLOUD_PHASE.kwargs)(scene)   # (3, 500, 500) float32 in [0, 1]
 ```
 
 <p align="center"><img src="../../docs/assets/figures/goes-recipes.jpg" alt="True colour, natural colour, day cloud phase and fire temperature RGBs of one GOES-19 mesoscale scan" width="100%"></p>
 
-Calibration uses the coefficients in each file. The `[operators]` presets
-add `goes.TrueColor()`, `NaturalColor()`, `DayCloudPhase()`,
-`FireTemperature()` (on the generic `gz.viz.RGBRecipe`), `MaskClouds()`,
-`NDVI()`, `SyntheticGreen()` and `ParallaxCorrect()`.
+Calibration uses the coefficients in each file. The RGB composites
+are data in `goes.recipes` (`gz.viz.RGBRecipe(**goes.recipes.TRUE_COLOR.kwargs)`),
+and `goes.presets` holds the ABI settings of other geotoolz operators:
+`NDVI`, `SYNTHETIC_GREEN`, `MASK_CLOUDS` and `PARALLAX`. Neither needs the
+operators installed until you build one.
 
 ## Himawari AHI
 
@@ -150,9 +150,9 @@ mask: himawari.L2Reader = himawari.L2Reader(cmsk_path)        # (2, 5500, 5500) 
 
 <p align="center"><img src="../../docs/assets/figures/himawari-japan.jpg" alt="Himawari-9 Japan area: true colour, day cloud phase and the NOAA L2 cloud mask on one grid" width="100%"></p>
 
-The same presets as GOES — `himawari.TrueColor()` (with a hybrid green),
-`NaturalColor()`, `DayCloudPhase()`, `FireTemperature()`, `MaskClouds()`,
-`NDVI()`, `HybridGreen()` and `ParallaxCorrect()` — bind to AHI band names.
+The same recipes and presets as GOES, on AHI band names: `himawari.recipes`
+(true colour uses a hybrid green) and `himawari.presets` (`NDVI`,
+`HYBRID_GREEN`, `MASK_CLOUDS`, `PARALLAX`).
 
 ## Carbon Mapper
 

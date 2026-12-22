@@ -593,7 +593,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 - Ground squeezed by a slope that faces the radar: $\frac{\sin (\theta_i - \alpha)}{\sin \theta_i}$, with layover when $\alpha > \theta_i$
 - Radar shadow, on a slope facing away: when $\alpha > 90° - \theta_i$
 
-**Under the hood.** `geoops.geom` holds `AntimeridianSplit`, `BowtieCorrection`, `GeostationaryParallaxCorrect` and `TerrainCorrect`. `geoproducts.goes.ParallaxCorrect` and `geoproducts.himawari.ParallaxCorrect` wrap the parallax for each sensor.
+**Under the hood.** `geoops.geom` holds `AntimeridianSplit`, `BowtieCorrection`, `GeostationaryParallaxCorrect` and `TerrainCorrect`. `geoproducts.goes.presets.PARALLAX` and `geoproducts.himawari.presets.PARALLAX` hold each sensor's parallax settings.
 
 **Read more.** [SAR terrain correction](../operators/how-to/sar-terrain-correction.md).
 

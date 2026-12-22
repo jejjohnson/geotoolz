@@ -97,10 +97,9 @@ ALLOWED_ALIASES: set[str] = set()
 
 def _allowed_by_layout(owners: dict[str, object]) -> bool:
     """Collisions the package layout makes on purpose."""
-    modules = {getattr(obj, "__module__", "") for obj in owners.values()}
-    # A sensor's presets bind a geotoolz operator to its band names under the
+    # A sensor's presets hold the settings of a geoops operator under the
     # operator's own name (geoproducts.goes.presets.NDVI).
-    if any(m.endswith(".presets") for m in modules):
+    if any(".presets." in name for name in owners):
         return True
     # geoops.patch_ops re-exports the geopatcher pipekit bridge objects.
     return len({id(obj) for obj in owners.values()}) == 1

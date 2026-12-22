@@ -31,17 +31,15 @@ pip install 'geotoolz-products[goes]'            # GOES-R ABI reader + goes.aws
 pip install 'geotoolz-products[himawari]'        # Himawari L2 products + himawari.aws
 pip install 'geotoolz-products[carbonmapper]'    # Carbon Mapper plume catalogue + STAC
 pip install 'geotoolz-products[emit]'            # EMIT L1B radiance swath
-pip install 'geotoolz-products[operators]'       # sensor presets (geotoolz operators)
 ```
 
 | Extra | Pulls in | Needed for |
 |---|---|---|
-| *(base)* | geotoolz-array, georeader, numpy, rasterio | `ProductReader`, `stack`, `toy_sensor`, `himawari.Reader` (HSD), the `recipes` tables |
+| *(base)* | geotoolz-array, georeader, numpy, rasterio | `ProductReader`, `stack`, `toy_sensor`, `himawari.Reader` (HSD), every sensor's `recipes` and `presets` (settings for geoops operators, as data) |
 | `[goes]` | geotoolz-cloud with h5py | `goes.Reader`, `goes.L2Reader` (local or `s3://`, ranged reads) and the `goes.aws` bucket helpers |
 | `[himawari]` | geotoolz-cloud with h5py | `himawari.L2Reader` and the `himawari.aws` bucket helpers |
 | `[carbonmapper]` | requests, pydantic, shapely, geopandas, pandas | `geoproducts.carbonmapper` |
 | `[emit]` | geotoolz-cloud with h5py, xarray, dask | `emit.read_l1b`, `emit.open_l1b` |
-| `[operators]` | geotoolz | every sensor's `presets` (RGB recipes, NDVI, cloud masks, parallax) |
 
 ## Quickstart
 

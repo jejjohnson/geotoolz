@@ -1,8 +1,9 @@
-"""``geoproducts.goes.presets`` — geotoolz operators bound to ABI channels."""
+"""``geoproducts.goes.presets`` — geoops operator settings for ABI, as data."""
 
 from __future__ import annotations
 
-import sys
+import json
+from types import MappingProxyType
 
 import numpy as np
 import pytest
@@ -28,14 +29,18 @@ def _stack(values: dict[str, float], *, crs: str = "EPSG:4326") -> GeoArray:
 
 
 def test_ndvi_reads_red_c02_and_nir_c03() -> None:
-    pytest.importorskip("geoops")
-    out = goes.NDVI()(_stack({"C01": 0.05, "C02": 0.1, "C03": 0.5}))
+    gz = pytest.importorskip("geoops")
+    out = gz.indices.NDVI(**goes.presets.NDVI)(
+        _stack({"C01": 0.05, "C02": 0.1, "C03": 0.5})
+    )
     np.testing.assert_allclose(np.asarray(out), (0.5 - 0.1) / (0.5 + 0.1), rtol=1e-6)
 
 
 def test_synthetic_green_is_the_cimss_mix() -> None:
-    pytest.importorskip("geoops")
-    out = goes.SyntheticGreen()(_stack({"C01": 0.2, "C02": 0.4, "C03": 0.6}))
+    gz = pytest.importorskip("geoops")
+    out = gz.spectral.BandMath(**goes.presets.SYNTHETIC_GREEN)(
+        _stack({"C01": 0.2, "C02": 0.4, "C03": 0.6})
+    )
     assert np.asarray(out).shape[-2:] == (4, 4)
     np.testing.assert_allclose(
         np.asarray(out), 0.45 * 0.4 + 0.10 * 0.6 + 0.45 * 0.2, rtol=1e-6
@@ -45,52 +50,36 @@ def test_synthetic_green_is_the_cimss_mix() -> None:
 
 def test_parallax_correct_binds_the_goes_geometry() -> None:
     gz = pytest.importorskip("geoops")
-    op = goes.ParallaxCorrect(
-        satellite_lon_deg=constants.GOES_WEST_LON_DEG, target_height_m=0.0
+    op = gz.geom.GeostationaryParallaxCorrect(
+        **{
+            **goes.presets.PARALLAX,
+            "satellite_lon_deg": constants.GOES_WEST_LON_DEG,
+        },
+        target_height_m=0.0,
     )
-    assert isinstance(op, gz.geom.GeostationaryParallaxCorrect)
     config = op.get_config()
     assert config["satellite_lon_deg"] == constants.GOES_WEST_LON_DEG
     assert config["satellite_height_m"] == constants.SATELLITE_HEIGHT_M
     scene = _stack({"C13": 280.0})
     assert op(scene) is scene  # zero height is an exact identity
-    default = goes.ParallaxCorrect().get_config()
+    default = gz.geom.GeostationaryParallaxCorrect(**goes.presets.PARALLAX).get_config()
     assert default["satellite_lon_deg"] == constants.GOES_EAST_LON_DEG
 
 
-@pytest.mark.parametrize(
-    "preset",
-    [
-        "NDVI",
-        "SyntheticGreen",
-        "ParallaxCorrect",
-        "MaskClouds",
-        "TrueColor",
-        "NaturalColor",
-        "DayCloudPhase",
-        "FireTemperature",
-    ],
-)
-def test_presets_name_the_operators_extra(monkeypatch, preset) -> None:
-    for name in [m for m in sys.modules if m.split(".")[0] == "geoops"]:
-        monkeypatch.setitem(sys.modules, name, None)
-    monkeypatch.setitem(sys.modules, "geoops", None)
-    with pytest.raises(ImportError, match=rf"{preset}.*geotoolz-products\[operators\]"):
-        getattr(goes.presets, preset)()
-
-
 def test_mask_clouds_reads_the_clear_sky_mask() -> None:
-    pytest.importorskip("geoops")
+    gz = pytest.importorskip("geoops")
     stack = _stack({"BCM": 1.0, "ACM": float(constants.ACM_CLOUDY)})
     data = np.asarray(stack).copy()
     data[0, 0, 0] = constants.BCM_CLEAR
     data[1, 0, 0] = constants.ACM_PROBABLY_CLEAR
     stack = stack.with_data(data)
-    default = np.asarray(goes.MaskClouds()(stack))
+    default = np.asarray(gz.qa.MaskClouds(**goes.presets.MASK_CLOUDS)(stack))
     assert default.dtype == bool
     assert not default[0, 0]
     assert default.sum() == 15
-    strict = np.asarray(goes.MaskClouds(conservative=True)(stack))
+    strict = np.asarray(
+        gz.qa.MaskClouds(**goes.presets.MASK_CLOUDS_CONSERVATIVE)(stack)
+    )
     assert strict.all()  # probably clear counts as cloudy too
 
 
@@ -98,8 +87,7 @@ def test_mask_clouds_reads_the_clear_sky_mask() -> None:
 def test_recipe_presets_follow_the_recipe_table(name: str) -> None:
     gz = pytest.importorskip("geoops")
     spec = recipes.RECIPES[name]
-    op = goes.presets.Recipe(name)
-    assert isinstance(op, gz.viz.RGBRecipe)
+    op = gz.viz.RGBRecipe(**spec.kwargs)
     config = op.get_config()
     assert (config["red"], config["green"], config["blue"]) == (
         spec.red,
@@ -115,8 +103,12 @@ def test_recipe_presets_follow_the_recipe_table(name: str) -> None:
 
 
 def test_true_color_mixes_the_synthetic_green() -> None:
-    pytest.importorskip("geoops")
-    rgb = np.asarray(goes.TrueColor()(_stack({"C01": 0.2, "C02": 0.4, "C03": 0.6})))
+    gz = pytest.importorskip("geoops")
+    rgb = np.asarray(
+        gz.viz.RGBRecipe(**recipes.TRUE_COLOR.kwargs)(
+            _stack({"C01": 0.2, "C02": 0.4, "C03": 0.6})
+        )
+    )
     green = 0.45 * 0.4 + 0.1 * 0.6 + 0.45 * 0.2
     np.testing.assert_allclose(
         rgb[:, 0, 0], np.array([0.4, green, 0.2]) ** (1 / 2.2), rtol=1e-5
@@ -124,22 +116,54 @@ def test_true_color_mixes_the_synthetic_green() -> None:
 
 
 def test_day_cloud_phase_inverts_the_brightness_temperature() -> None:
-    pytest.importorskip("geoops")
-    cold = goes.DayCloudPhase()(_stack({"C02": 0.5, "C05": 0.3, "C13": 219.65}))
-    warm = goes.DayCloudPhase()(_stack({"C02": 0.5, "C05": 0.3, "C13": 280.65}))
+    gz = pytest.importorskip("geoops")
+    cold = gz.viz.RGBRecipe(**recipes.DAY_CLOUD_PHASE.kwargs)(
+        _stack({"C02": 0.5, "C05": 0.3, "C13": 219.65})
+    )
+    warm = gz.viz.RGBRecipe(**recipes.DAY_CLOUD_PHASE.kwargs)(
+        _stack({"C02": 0.5, "C05": 0.3, "C13": 280.65})
+    )
     assert np.asarray(cold)[0, 0, 0] == pytest.approx(1.0)
     assert np.asarray(warm)[0, 0, 0] == pytest.approx(0.0, abs=1e-6)
 
 
-def test_named_presets_match_recipe() -> None:
-    pytest.importorskip("geoops")
-    pairs = {
-        "true_color": goes.TrueColor,
-        "natural_color": goes.NaturalColor,
-        "day_cloud_phase": goes.DayCloudPhase,
-        "fire_temperature": goes.FireTemperature,
+def test_presets_are_read_only_json_data() -> None:
+    for name in goes.presets.__all__:
+        preset = getattr(goes.presets, name)
+        if callable(preset):
+            continue
+        assert isinstance(preset, MappingProxyType), name
+        json.dumps(dict(preset))
+        with pytest.raises(TypeError):
+            preset["extra"] = 1  # ty: ignore[invalid-assignment]
+
+
+@pytest.mark.parametrize("name", sorted(recipes.RECIPES))
+def test_recipe_kwargs_are_the_rgb_fields(name: str) -> None:
+    spec = recipes.RECIPES[name]
+    assert dict(spec.kwargs) == {
+        field: getattr(spec, field)
+        for field in ("red", "green", "blue", "vmin", "vmax", "gamma")
     }
-    for name, preset in pairs.items():
-        assert preset().get_config() == goes.presets.Recipe(name).get_config()
-    with pytest.raises(KeyError):
-        goes.presets.Recipe("air_mass")
+    with pytest.raises(TypeError):
+        spec.kwargs["red"] = "other"  # ty: ignore[invalid-assignment]
+
+
+def test_every_preset_configures_its_operator() -> None:
+    gz = pytest.importorskip("geoops")
+    presets = goes.presets
+    operators = {
+        "NDVI": gz.indices.NDVI,
+        "SYNTHETIC_GREEN": gz.spectral.BandMath,
+        "MASK_CLOUDS": gz.qa.MaskClouds,
+        "MASK_CLOUDS_CONSERVATIVE": gz.qa.MaskClouds,
+        "PARALLAX": gz.geom.GeostationaryParallaxCorrect,
+    }
+    assert set(operators) == {n for n in presets.__all__ if n.isupper()}
+    for name, operator in operators.items():
+        kwargs = getattr(presets, name)
+        config = operator(**kwargs).get_config()
+        # Through JSON, as a saved pipeline stores them: tuples become lists.
+        expected = json.loads(json.dumps(dict(kwargs)))
+        got = json.loads(json.dumps({key: config[key] for key in kwargs}))
+        assert got == expected, name

@@ -6,7 +6,6 @@ from __future__ import annotations
 from typing import Any
 
 from geoproducts.toy_sensor import constants, presets
-from geoproducts.toy_sensor.presets import NDVI
 from geoproducts.toy_sensor.reader import Reader
 from geoproducts.toy_sensor.swath import SwathReader
 
@@ -20,7 +19,6 @@ def __getattr__(name: str) -> Any:
 __all__ = [
     "BANDS",
     "CONSTANTS",
-    "NDVI",
     "Reader",
     "SwathReader",
     "constants",

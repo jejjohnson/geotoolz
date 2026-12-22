@@ -15,8 +15,8 @@ Public surface:
   geotoolz-cloud, through each reader's extra.
 - `stack` — several readers' bands on one reference grid.
 - Per-sensor / per-provider subpackages, each exposing ``Reader``,
-  ``BANDS`` / ``CONSTANTS`` and, with the ``[operators]`` extra,
-  ``presets`` (geotoolz operators bound to the product's band names):
+  ``BANDS`` / ``CONSTANTS`` and ``presets`` (keyword arguments for geoops
+  operators, with the product's band names filled in):
   ``toy_sensor`` is the in-memory reference reader; ``goes`` reads
   GOES-R ABI L1b radiances and L2 products (``[goes]`` extra) and
   ``himawari`` Himawari-8 / -9 AHI HSD segments and L2 cloud products,

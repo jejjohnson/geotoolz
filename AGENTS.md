@@ -22,14 +22,15 @@ person will find and reuse it.
 | `geotoolz-patcher` | `geopatcher` | Split a field into patches, process, stitch back (geometry × sampler × window × aggregation) | geotoolz-array, georeader (engine); `[cog]` → geotoolz-cloud; `[pipekit]` |
 | `geotoolz-catalog` | `geocatalog` | Find, index, join, load and stage files (`GeoSlice` queries, GeoParquet) | geopandas / pyarrow; `[patch]` → geotoolz-patcher; `[cloud]` → geotoolz-cloud |
 | `geotoolz-cloud` | `geocloud` | Object storage: the one obstore client pool, file verbs, credentials, async COG reads | geotoolz-array, obstore, georeader (engine) |
-| `geotoolz-products` | `geoproducts` | Readers for EO products (GOES, Himawari, CarbonMapper, …), each a `geoarray.RasterSource` that reads `GeoArray`s | geotoolz-array, georeader (engine); `[goes]` / `[himawari]` → geotoolz-cloud; `[operators]` → geotoolz-ops |
+| `geotoolz-products` | `geoproducts` | Readers for EO products (GOES, Himawari, CarbonMapper, …), each a `geoarray.RasterSource` that reads `GeoArray`s | geotoolz-array, georeader (engine); `[goes]` / `[himawari]` → geotoolz-cloud |
 | `geotoolz-array` | `geoarray` | `GeoArray`, the NumPy/JAX carrier every package takes and returns; `Grid` / `PixelWindow` geometry; the `RasterSource` protocol lazy readers implement; the georeader bridge (`geoarray.interop.georeader`) | numpy, pyproj, affine, pipekit, pipekit-array, functax (NumPy-only base); `[jax]`, `[georeader]`, `[vector]` |
 
 The xarray side is three more packages, moved here from jejjohnson/xrtoolz: `xrtoolz-ops` (`xrops`, operators on xarray datasets), `xrtoolz-products` (`xrproducts`, archive readers) and the `xrtoolz` umbrella. Their rules are in [`packages/xrtoolz-ops/AGENTS.md`](packages/xrtoolz-ops/AGENTS.md).
 
 Dependencies point one way and every cross-package link is an optional extra
 (geoarray, the bottom of the workspace, is the one base dependency they share):
-`geoops` never depends on `geoproducts`, the patcher never on `geoops`,
+`geoops` never depends on `geoproducts`, nor `geoproducts` on `geoops`,
+the patcher never on `geoops`,
 and no package depends on `geotoolz-catalog`.
 
 ### geoarray or geoops?

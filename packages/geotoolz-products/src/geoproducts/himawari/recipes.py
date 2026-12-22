@@ -8,13 +8,12 @@ outputs): reflectance factor (0-1) for B01-B06, brightness temperature
 ``"brightness_temperature"`` reads put on one grid with
 :func:`geoproducts.stack`.
 
-``himawari.presets`` turns a recipe into a ``geoops.viz.RGBRecipe``
-operator; the recipes themselves need no extra.
+``gz.viz.RGBRecipe(**TRUE_COLOR.kwargs)`` builds the operator.
 """
 
 from __future__ import annotations
 
-from geoproducts._src.presets import Recipe
+from geoproducts._src.recipes import Recipe
 from geoproducts.himawari.constants import HYBRID_GREEN_NIR_FRACTION
 
 
