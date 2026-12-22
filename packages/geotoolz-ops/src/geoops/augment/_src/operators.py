@@ -59,6 +59,7 @@ from geoops._src.geo import (
     require_grid_match,
 )
 from geoops._src.shape import BAND_AXIS, gather_inputs
+from geoops._src.signature import resize_spatial
 from geoops._src.valid import carrier_fill_value, restore_fill, valid_pixels
 from geoops._src.wrap import wrap_like
 from geoops.augment._src.array import (
@@ -540,6 +541,10 @@ class RandomCrop(Operator):
             raise ValueError("size entries must be positive.")
         self.size = size
         self.seed = seed
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The grid cropped to ``size``."""
+        return resize_spatial(input_signature, *self.size)
 
     def _apply(
         self, gt: GeoArray | np.ndarray, *, seed: int | None = None

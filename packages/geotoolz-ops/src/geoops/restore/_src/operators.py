@@ -35,11 +35,12 @@ import warnings
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
 
 import numpy as np
-from pipekit_ops import Operator
+from pipekit_ops import FittedAttr, Operator, Signature
 
 from geoops._src.coupling import Coupling
-from geoops._src.fitted import fit_once
+from geoops._src.fitted import describe_fitted, fit_once
 from geoops._src.shape import band_dim, dim_axis, require_ndim
+from geoops._src.signature import bands_changed, with_dtype
 from geoops._src.valid import (
     carried_fill,
     invalid_values,
@@ -441,6 +442,15 @@ class MNF(Operator):
         self.eigenvalues_: np.ndarray | None = None
         self.snr_: np.ndarray | None = None
 
+    def fitted_state(self) -> dict[str, FittedAttr]:
+        """The MNF basis: each array of ``state_``, then ``eigenvalues_`` and ``snr_``.
+
+        ``state_`` is a dict, which the default leaves out; its eigenvalues are
+        ``eigenvalues_`` already, so they are listed once.
+        """
+        state = {k: v for k, v in (self.state_ or {}).items() if k != "eigenvalues"}
+        return describe_fitted(state, prefix="state_.") | super().fitted_state()
+
     def fit(self, gt: GeoArray | np.ndarray) -> Self:
         """Learn the MNF basis from the valid pixels of ``gt``.
 
@@ -493,6 +503,16 @@ class MNF(Operator):
         )
         # Scores are a new quantity: NaN marks nodata, never the input fill.
         return wrap_filled(gt, scores, fill_value=np.nan, valid=np.isfinite(scores))
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """``n_components`` float scores along ``dim`` (all of them by default)."""
+        if not isinstance(input_signature, Signature):
+            return None
+        if self.n_components is not None and self.dim in dict(input_signature.dims):
+            input_signature = bands_changed(input_signature, self.dim).replace_dims(
+                {self.dim: self.n_components}
+            )
+        return with_dtype(input_signature, "float64")
 
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         fit_once(self, gt, lambda: self.state_ is not None)
@@ -817,6 +837,10 @@ class OutlierMask(Operator):
     ) -> None:
         self.method = method
         self.k = k
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A boolean mask of the input's dims."""
+        return with_dtype(input_signature, bool)
 
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         arr, valid = _masked(gt)

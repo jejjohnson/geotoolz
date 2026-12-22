@@ -1,0 +1,10 @@
+Sequential "sequential"
+┏━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━┓
+┃ Operator (type)    ┃ Carrier  ┃ Shape                     ┃ Dtype ┃ Grid            ┃ Units             ┃ Params ┃ Fitted ┃
+┡━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━┩
+│ swir (SelectBands) │ GeoSwath │ band=85 row=1280 col=1242 │ f32   │ swath EPSG:4326 │ uW cm-2 sr-1 nm-1 │      2 │      — │
+│ f32 (ToFloat32)    │ GeoSwath │ band=85 row=1280 col=1242 │ f32   │ swath EPSG:4326 │ uW cm-2 sr-1 nm-1 │      0 │      — │
+│ ratio (NDVI)       │ GeoSwath │ row=1280 col=1242         │ f32   │ swath EPSG:4326 │ —                 │      4 │      — │
+└────────────────────┴──────────┴───────────────────────────┴───────┴─────────────────┴───────────────────┴────────┴────────┘
+ Operators: 3   Params: 6 (3 set)
+ Backends: dask, jax, numpy   Hash: ebc309…36

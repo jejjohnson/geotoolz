@@ -34,7 +34,7 @@ from geoarray import DIMS, FrozenAttrs, GeoArray, GeoPoints, GridMismatchError
 from geoarray.coords import Vertical
 from geophysix.earth import SPHERE, WGS84, geodetic_to_ecef, sphere
 from pipekit_array import array_namespace
-from pipekit_ops import Operator, backend_of, get_adapter, is_traced
+from pipekit_ops import Operator, Signature, backend_of, get_adapter, is_traced
 from pyproj import CRS
 from radiomax.geometry import (
     apparent_position,
@@ -67,6 +67,14 @@ from geoops._src.geo import (
 )
 from geoops._src.scattered import functax_module, x64
 from geoops._src.shape import BAND_AXIS, over_frames, require_ndim, single_band
+from geoops._src.signature import (
+    float_like,
+    insert_dim,
+    regrid,
+    resize_spatial,
+    spatial,
+    with_dtype,
+)
 from geoops._src.valid import (
     carried_fill,
     invalid_pixel_mask,
@@ -425,6 +433,21 @@ class Reproject(Operator):
             return args, kwargs, False
         return super()._place_inputs(args, kwargs, backends)
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The grid of ``target``, or one in ``dst_crs`` sized at run time."""
+        if self.target is not None and not isinstance(self.target, Mapping):
+            target = self.target
+            return regrid(
+                input_signature,
+                target.height,
+                target.width,
+                crs=target.crs,
+                res=target.res,
+            )
+        return regrid(
+            input_signature, None, None, crs=self.dst_crs, res=self.resolution
+        )
+
     def _apply(self, gt: GeoArray) -> GeoArray:
         if self.engine == "interp":
             require_geoarray(gt, "Reproject")
@@ -746,6 +769,10 @@ class OpticalFlowTVL1(Operator):
     def __init__(self, *, band: int = 0) -> None:
         self.band = band
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A ``(2, y, x)`` ``float32`` displacement field."""
+        return insert_dim(spatial(input_signature, "float32"), "band", 2)
+
     def _apply(
         self, gt: GeoArray | np.ndarray, reference: GeoArray | np.ndarray
     ) -> GeoArray | np.ndarray:
@@ -774,6 +801,10 @@ class OpticalFlowILK(OpticalFlowTVL1):
     Same contract as :class:`OpticalFlowTVL1` (both carriers supported),
     delegating to :func:`skimage.registration.optical_flow_ilk`.
     """
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A ``(2, y, x)`` ``float32`` displacement field."""
+        return insert_dim(spatial(input_signature, "float32"), "band", 2)
 
     def _apply(
         self, gt: GeoArray | np.ndarray, reference: GeoArray | np.ndarray
@@ -842,6 +873,10 @@ class Resize(Operator):
         self.shape = shape
         self.resampling = resampling
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The grid resampled to ``shape``."""
+        return regrid(input_signature, *self.shape)
+
     def _apply(self, gt: GeoArray) -> GeoArray:
         require_geoarray(gt, "Resize")
         return _resample_to_shape(gt, self.shape, self.resampling, "geoops.geom.Resize")
@@ -893,6 +928,10 @@ class Resample(Operator):
     ) -> None:
         self.resolution = resolution
         self.resampling = resampling
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The grid at ``resolution``, sized at run time."""
+        return regrid(input_signature, None, None, res=self.resolution)
 
     def _apply(self, gt: GeoArray) -> GeoArray:
         require_geoarray(gt, "Resample")
@@ -1031,6 +1070,10 @@ class CropTo(Operator):
     def __init__(self, *, shape: tuple[int, int], anchor: str = "center") -> None:
         self.shape = shape
         self.anchor = anchor
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The grid cropped to ``shape``."""
+        return resize_spatial(input_signature, *self.shape)
 
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         reject_geotensor(gt, "CropTo")
@@ -2324,6 +2367,10 @@ class Rasterize(Operator):
         self.all_touched = all_touched
         self.fill_value = fill_value
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A map of the grid; the burned values decide the dtype."""
+        return spatial(with_dtype(input_signature, None))
+
     def _apply(self, gt: GeoArray) -> GeoArray:
         require_geoarray(gt, "Rasterize")
         return _burn_onto(
@@ -2395,6 +2442,15 @@ class RasterizeLike(Operator):
         self.column = column
         self.all_touched = all_touched
         self.fill_value = fill_value
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A map on ``like``'s grid; the burned values decide the dtype."""
+        grid = self.like
+        base = spatial(with_dtype(input_signature, None))
+        if base is None:
+            dims = (("y", grid.height), ("x", grid.width))
+            return Signature(dims=dims, carrier=type(grid).__name__)
+        return regrid(base, grid.height, grid.width, crs=grid.crs, res=grid.res)
 
     def _apply(self, gt: GeoArray | None = None) -> GeoArray:
         reject_georeader(self.like, "RasterizeLike (like)")
@@ -2941,6 +2997,10 @@ class Gradient2D(Operator):
         self.nan_policy = nan_policy
         self.periodic_x = periodic_x
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """``(∂/∂y, ∂/∂x)`` on a new ``component`` dim, as floats."""
+        return insert_dim(float_like(input_signature), "component", 2)
+
     def _apply(self, gt: Any, mask: Any = None) -> Any:
         reject_geotensor(gt, "Gradient2D")
         if type(gt).__module__.startswith("xarray."):
@@ -3392,6 +3452,10 @@ class Gradient3D(Operator):
         self.nan_policy = nan_policy
         self.periodic_x = periodic_x
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """``(∂/∂z, ∂/∂y, ∂/∂x)`` on a new ``component`` dim, as floats."""
+        return insert_dim(float_like(input_signature), "component", 3)
+
     def _apply(self, f: Any, mask: Any = None) -> Any:
         prepared = _calculus_inputs("Gradient3D", (f,), mask)
         (field,) = prepared.fields
@@ -3503,6 +3567,10 @@ class Curl3D(Operator):
         self.accuracy = accuracy
         self.nan_policy = nan_policy
         self.periodic_x = periodic_x
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The three curl components on a new ``component`` dim, as floats."""
+        return insert_dim(float_like(input_signature), "component", 3)
 
     def _apply(self, u: Any, v: Any, w: Any, mask: Any = None) -> Any:
         prepared = _calculus_inputs("Curl3D", (u, v, w), mask)

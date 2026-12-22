@@ -1147,6 +1147,63 @@ def test_non_carrier_outputs_are_terminal(cls: type) -> None:
     pytest.skip("no toy input is valid for this operator")
 
 
+def _fits(predicted: Any, actual: Any) -> bool:
+    """A predicted signature fits a read one; ``None`` sizes and dtype are unknown.
+
+    An operator that predicts ``None`` says it cannot tell from the input's
+    signature alone (frames passed one by one): the display shows ``?``.
+    """
+    if predicted is None:
+        return True
+    if [n for n, _ in predicted.dims] != [n for n, _ in actual.dims]:
+        return False
+    sizes = zip(predicted.dims, actual.dims, strict=True)
+    if any(p is not None and p != a for (_, p), (_, a) in sizes):
+        return False
+    return predicted.dtype is None or predicted.dtype == actual.dtype
+
+
+@pytest.mark.parametrize("cls", _params("graph_mode"))
+def test_output_signature_matches_the_output(cls: type, tmp_path: Any) -> None:
+    """``compute_output_signature`` predicts the dims and dtype a step gives.
+
+    pipekit's display (``summary``, ``card``, ``plot``) runs nothing: it
+    carries signatures through each step's prediction, and the default
+    passes the input through. So every operator that changes the dims, a
+    size or the dtype overrides it (#939). Runs each operator on the first
+    toy GeoArray it accepts and compares; a size or dtype the prediction
+    leaves ``None`` (known only at run time) is not checked.
+    """
+    from geoarray import GeoArray
+    from pipekit_ops import signature_of
+
+    op = build(cls, runtime=True)
+    if op._terminal or not _single_carrier_in(op):
+        pytest.skip("terminal or not a single-input operator")
+    primary = GRAPH_PRIMARY.get(_key(cls))
+    candidates = [
+        *([primary()] if primary is not None else []),
+        *_toy_inputs(),
+        *_attributed_inputs(),
+    ]
+    for scene in candidates:
+        if not isinstance(scene, GeoArray):
+            continue
+        try:
+            out = _call(copy.deepcopy(op), scene)
+        except Exception:
+            continue
+        if not isinstance(out, GeoArray):
+            pytest.skip("returns no GeoArray")
+        predicted = op.compute_output_signature(signature_of(scene))
+        actual = signature_of(out)
+        assert _fits(predicted, actual), (
+            f"predicts {predicted!r} for {signature_of(scene)!r}, gives {actual!r}"
+        )
+        return
+    pytest.skip("no toy input is valid for this operator")
+
+
 def _as_geotensor(value: Any) -> Any:
     """``value`` with every GeoArray converted to a georeader GeoTensor."""
     from geoarray import GeoArray

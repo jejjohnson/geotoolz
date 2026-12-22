@@ -21,8 +21,10 @@ from __future__ import annotations
 
 import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
+
+from pipekit_ops import FittedAttr
 
 
 class PicklableLock:
@@ -96,3 +98,33 @@ def require_concrete(x: Any, name: str, *, alternative: str) -> None:
             f"{name} cannot run under jax.jit: it stores statistics on the "
             f"operator, and inside a trace they are tracers. {alternative}"
         )
+
+
+def describe_fitted(
+    values: Mapping[str, Any], *, prefix: str = ""
+) -> dict[str, FittedAttr]:
+    """The arrays among ``values`` as `pipekit_ops.FittedAttr`, keys prefixed.
+
+    For an operator whose learned state is not in its own trailing-underscore
+    attributes (a dict of arrays, a wrapped estimator), so its
+    ``fitted_state`` can report it: shapes and dtypes only, never values.
+
+    Args:
+        values: Name to value; entries that are not arrays or numbers are
+            left out.
+        prefix: Put before each name (``"estimator."``).
+
+    Returns:
+        ``{prefix + name: FittedAttr}``, in the order of ``values``.
+
+    Example:
+        >>> import numpy as np
+        >>> describe_fitted({"mean": np.zeros(3), "note": "x"}, prefix="state_.")
+        {'state_.mean': FittedAttr(shape=(3,), dtype='float64', nbytes=24)}
+    """
+    found: dict[str, FittedAttr] = {}
+    for name, value in values.items():
+        described = FittedAttr.of(value)
+        if described is not None:
+            found[prefix + name] = described
+    return found

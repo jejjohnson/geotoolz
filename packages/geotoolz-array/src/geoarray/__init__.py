@@ -48,7 +48,8 @@ and a float64 transform, so ``jit`` reuses compiled code across scenes and
   its `Grid`, shape, dtype, fill and attrs, and reads that return a
   `GeoArray` (``read_window``, ``load``). A `GeoArray` is one too.
 - `as_transform` / `as_crs` — coerce an ``affine.Affine``, six numbers, an
-  EPSG code or WKT.
+  EPSG code or WKT; `crs_label` / `res_label` show a CRS and a pixel size
+  to people (``"EPSG:32613"``, ``"20 m"``), as pipekit's display does.
 - Backends (C1): NumPy and JAX carriers mix eagerly. ``np.asarray(g)``
   copies JAX data to the host (and raises `GeoArrayTraceError` under a
   trace); in joins and writes NumPy inputs join JAX ones. Both are silent
@@ -113,7 +114,14 @@ from geoarray._src.geometry import (
     stack,
     write_window,
 )
-from geoarray._src.grid import Grid, PixelWindow, as_crs, as_transform
+from geoarray._src.grid import (
+    Grid,
+    PixelWindow,
+    as_crs,
+    as_transform,
+    crs_label,
+    res_label,
+)
 from geoarray._src.model import to_geoswath
 from geoarray._src.sampling import to_pixel
 from geoarray._src.source import AsyncRasterSource, RasterSource
@@ -160,6 +168,7 @@ __all__ = [
     "concat",
     "concatenate",
     "crop",
+    "crs_label",
     "footprint",
     "isel",
     "map_over",
@@ -167,6 +176,7 @@ __all__ = [
     "pad_points",
     "pixel_coords",
     "read_window",
+    "res_label",
     "sel",
     "stack",
     "stack_items",

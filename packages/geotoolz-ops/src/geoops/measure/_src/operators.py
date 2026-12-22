@@ -17,6 +17,7 @@ from geoops._src.geo import (
     require_grid_match,
 )
 from geoops._src.shape import single_band
+from geoops._src.signature import spatial
 from geoops._src.valid import valid_pixels
 from geoops._src.wrap import wrap_like
 from geoops.measure._src.array import (
@@ -73,6 +74,10 @@ class LabelConnectedComponents(Operator):
         self.connectivity = connectivity
         self.background = background
         self.min_area_px = min_area_px
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """An ``int32`` label map of the grid."""
+        return spatial(input_signature, "int32")
 
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         values = single_band(np.asarray(gt), name="LabelConnectedComponents")

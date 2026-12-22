@@ -87,6 +87,7 @@ from geoops import (
     spectral,
     viz,
 )
+from geoops._src.docs import stamp_doc_urls as _stamp_doc_urls
 from geoops.augment import (
     AtmosphericHaze,
     BandDropout,
@@ -733,6 +734,29 @@ _MOVED: dict[str, str] = {
         "radtrax.geo",
     ),
 }
+
+#: The namespaces whose operators link to their API page (`__doc_url__`).
+_DOCUMENTED = (
+    "geoops.augment",
+    "geoops.compositing",
+    "geoops.einx",
+    "geoops.feature",
+    "geoops.geom",
+    "geoops.geom.coregister",
+    "geoops.indices",
+    "geoops.io",
+    "geoops.learn",
+    "geoops.mask",
+    "geoops.measure",
+    "geoops.normalize",
+    "geoops.qa",
+    "geoops.radiometry",
+    "geoops.restore",
+    "geoops.segment",
+    "geoops.spectral",
+    "geoops.viz",
+)
+_stamp_doc_urls(_DOCUMENTED)
 
 #: The removed submodules: their stubs raise on import, so walkers skip them.
 _MOVED_MODULES = frozenset({"geoops.plume", "geoops.matched_filter"})
