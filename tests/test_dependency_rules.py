@@ -7,8 +7,8 @@ spectraldiffx, vardax: they sit above it, or beside it in the same
 tier. Every import of a stack library is declared, as a dependency or an extra,
 and what importing a package runs needs a dependency. Its packages form no
 cycle. Dev, docs and tutorial dependency groups are not checked. Inside
-geotoolz, xrtoolz, xrtoolz-ops, xrtoolz-products sit in tier 2, so no geotoolz
-package of a lower tier may import or depend on them.
+geotoolz, xrtoolz, xrtoolz-ops sit in tier 2, so no geotoolz package of a lower
+tier may import or depend on them.
 
 The rules: https://github.com/jejjohnson/geostack/blob/main/docs/api/dependency_graph.md
 
@@ -72,10 +72,6 @@ PACKAGES: dict[str, tuple[str, tuple[str, ...]]] = {
         "packages/xrtoolz-ops/pyproject.toml",
         ("packages/xrtoolz-ops/src/xrops",),
     ),
-    "xrtoolz-products": (
-        "packages/xrtoolz-products/pyproject.toml",
-        ("packages/xrtoolz-products/src/xrproducts",),
-    ),
 }
 
 #: stack libraries geotoolz may not use: import name -> distribution
@@ -124,7 +120,6 @@ ALLOWED: dict[str, str] = {
     "pipekit_ops": "pipekit-ops",
     "pipekit_train": "pipekit-train",
     "xrops": "xrtoolz-ops",
-    "xrproducts": "xrtoolz-products",
     "xrtoolz": "xrtoolz",
 }
 
@@ -133,42 +128,34 @@ ALLOWED: dict[str, str] = {
 FORBIDDEN_INSIDE: dict[str, dict[str, str]] = {
     "geotoolz": {
         "xrops": "xrtoolz-ops",
-        "xrproducts": "xrtoolz-products",
         "xrtoolz": "xrtoolz",
     },
     "geotoolz-array": {
         "xrops": "xrtoolz-ops",
-        "xrproducts": "xrtoolz-products",
         "xrtoolz": "xrtoolz",
     },
     "geotoolz-catalog": {
         "xrops": "xrtoolz-ops",
-        "xrproducts": "xrtoolz-products",
         "xrtoolz": "xrtoolz",
     },
     "geotoolz-cloud": {
         "xrops": "xrtoolz-ops",
-        "xrproducts": "xrtoolz-products",
         "xrtoolz": "xrtoolz",
     },
     "geotoolz-contracts": {
         "xrops": "xrtoolz-ops",
-        "xrproducts": "xrtoolz-products",
         "xrtoolz": "xrtoolz",
     },
     "geotoolz-ops": {
         "xrops": "xrtoolz-ops",
-        "xrproducts": "xrtoolz-products",
         "xrtoolz": "xrtoolz",
     },
     "geotoolz-patcher": {
         "xrops": "xrtoolz-ops",
-        "xrproducts": "xrtoolz-products",
         "xrtoolz": "xrtoolz",
     },
     "geotoolz-products": {
         "xrops": "xrtoolz-ops",
-        "xrproducts": "xrtoolz-products",
         "xrtoolz": "xrtoolz",
     },
 }

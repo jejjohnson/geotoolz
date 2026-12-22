@@ -67,7 +67,6 @@ create "pkg:geotoolz-cloud" "c5def5" "geotoolz-cloud (geocloud)"
 create "pkg:geotoolz-products" "f9d0c4" "geotoolz-products (geoproducts)"
 create "pkg:xrtoolz" "b60205" "xrtoolz umbrella (installs the xarray lane)"
 create "pkg:xrtoolz-ops" "006b75" "xrtoolz-ops (xrops)"
-create "pkg:xrtoolz-products" "5d4037" "xrtoolz-products (xrproducts)"
 
 echo "Creating Dependabot / misc labels..."
 create "dependencies" "ededed" "Pull requests that update a dependency file"

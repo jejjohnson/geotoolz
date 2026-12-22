@@ -11,4 +11,4 @@ The API of every geostack package, generated from its docstrings. The concepts, 
 | [geoproducts](../products/api.md) | `geoproducts` | Readers for satellite products (GOES, Himawari, Carbon Mapper, …) |
 | [geoarray](../array/api.md) | `geoarray` | The georeferenced array carrier and its coordinates |
 | [geocontracts](../contracts/api.md) | `geocontracts` | The CF variable registry, bounding boxes and time ranges, and data contracts |
-| [xarray lane](../xarray/api/index.md) | `xrops`, `xrproducts` | Operators and archive readers on `xarray` objects |
+| [xarray lane](../xarray/api/index.md) | `xrops` | Operators on `xarray` objects |

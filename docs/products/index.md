@@ -1,9 +1,9 @@
 # geotoolz-products
 
-> **Every Earth-observation product, read as a `geoarray.GeoArray`.**
-> One reader per mission or provider, each a lazy `geoarray.RasterSource`;
-> what comes out is what every geotoolz operator and geopatcher field
-> takes — imported as `geoproducts`.
+> **Every Earth-observation product, read into the carrier its geometry needs.**
+> A scene is a lazy `geoarray.RasterSource` read into a `GeoArray`, a swath is
+> a `GeoSwath`, and an archive's cubes and station series are an
+> `xarray.Dataset` — imported as `geoproducts`.
 
 ## Where it comes from
 
@@ -13,13 +13,18 @@ that churn leaks into analysis code, each notebook carries its own copy of
 the decoder, and a format change breaks all of them.
 
 `geoproducts` keeps the churn in one place: one namespace per product,
-each with a reader that hides its format. Every reader is a
+each with a reader that hides its format. The reader of a scene is a
 `ProductReader` — a `geoarray.RasterSource` with a lazy windowed read,
 named bands and calibrated values, whose reads return a `GeoArray`. The
 package never depends on the operator library: readers release on their
 own schedule, and their output drops straight into the operators and the
 patcher. georeader is only the engine inside (map-coordinate windows,
 reprojection); no `GeoTensor` crosses the public API.
+
+The archive services (Copernicus Marine, the Climate Data Store, AEMET) and
+[methane L2 files on disk](local-methane.md) are a `DataSource` each: a typed
+request goes in, an `xarray.Dataset` comes out. See
+[Archive services](archives.md).
 
 ![geoproducts: one namespace per product (Reader, bucket or API helpers, BANDS, recipes, presets), built on a shared toolkit and the ProductReader contract, produces GeoArrays for geoops operators and geopatcher fields](../assets/diagrams/products-architecture.png)
 
@@ -31,15 +36,18 @@ pip install 'geotoolz-products[goes]'            # GOES-R ABI reader + goes.aws
 pip install 'geotoolz-products[himawari]'        # Himawari L2 products + himawari.aws
 pip install 'geotoolz-products[carbonmapper]'    # Carbon Mapper plume catalogue + STAC
 pip install 'geotoolz-products[emit]'            # EMIT L1B radiance swath
+pip install 'geotoolz-products[cmems,cds,aemet]' # the archive services, one extra each
+pip install 'geotoolz-products[local]'           # methane L2 files on disk
 ```
 
 | Extra | Pulls in | Needed for |
 |---|---|---|
-| *(base)* | geotoolz-array, georeader, numpy, rasterio | `ProductReader`, `stack`, `toy_sensor`, `himawari.Reader` (HSD), every sensor's `recipes` and `presets` (settings for geoops operators, as data) |
+| *(base)* | geotoolz-array, geotoolz-contracts, georeader, numpy, pandas, rasterio | `ProductReader`, `stack`, `toy_sensor`, `himawari.Reader` (HSD), every sensor's `recipes` and `presets` (settings for geoops operators, as data) |
 | `[goes]` | geotoolz-cloud with h5py | `goes.Reader`, `goes.L2Reader` (local or `s3://`, ranged reads) and the `goes.aws` bucket helpers |
 | `[himawari]` | geotoolz-cloud with h5py | `himawari.L2Reader` and the `himawari.aws` bucket helpers |
 | `[carbonmapper]` | requests, pydantic, shapely, geopandas, pandas | `geoproducts.carbonmapper` |
 | `[emit]` | geotoolz-cloud with h5py, xarray, dask | `emit.read_l1b`, `emit.open_l1b` |
+| `[cmems]`, `[cds]`, `[cds-insitu]`, `[grib]`, `[aemet]`, `[local]` | the service's client and xarray | [the archive services](archives.md#extras) |
 
 ## Quickstart
 

@@ -53,6 +53,38 @@ The EMIT L1B radiance reader: the swath in sensor geometry as a `geoarray.GeoSwa
 
 ::: geoproducts.emit
 
+## Archive sources
+
+What the archive services below take and describe ([guide](archives.md)).
+
+::: geoproducts.DataSource
+::: geoproducts.DatasetInfo
+::: geoproducts.DatasetKind
+::: geoproducts.Request
+::: geoproducts.Station
+::: geoproducts.StationCollection
+::: geoproducts.CatalogEntry
+::: geoproducts.all_entries
+::: geoproducts.describe
+
+## `geoproducts.cmems`
+
+::: geoproducts.cmems
+
+## `geoproducts.cds`
+
+::: geoproducts.cds
+
+## `geoproducts.aemet`
+
+::: geoproducts.aemet
+
+## `geoproducts.local`
+
+Methane L2 files on disk ([guide](local-methane.md)).
+
+::: geoproducts.local
+
 ## `geoproducts.carbonmapper`
 
 The Carbon Mapper plume catalogue and STAC client, typed records and

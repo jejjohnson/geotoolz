@@ -29,7 +29,6 @@ members = [
     "geotoolz-products",
     "xrtoolz",
     "xrtoolz-ops",
-    "xrtoolz-products",
 ]
 constraints = [
     { name = "pyhdf", marker = "python_full_version < '3.14'", specifier = "<0.11.7" },
@@ -2041,7 +2040,6 @@ dev = [
     { name = "tzdata" },
     { name = "xrtoolz" },
     { name = "xrtoolz-ops" },
-    { name = "xrtoolz-products" },
     { name = "xskillscore" },
     { name = "zarr" },
 ]
@@ -2107,7 +2105,6 @@ dev = [
     { name = "tzdata", specifier = ">=2024.1" },
     { name = "xrtoolz", editable = "packages/xrtoolz" },
     { name = "xrtoolz-ops", editable = "packages/xrtoolz-ops" },
-    { name = "xrtoolz-products", editable = "packages/xrtoolz-products" },
     { name = "xskillscore", specifier = ">=0.0.26" },
     { name = "zarr", specifier = ">=3.1.6" },
 ]
@@ -2458,19 +2455,46 @@ dependencies = [
     { name = "geophysix" },
     { name = "georeader-spaceml" },
     { name = "geotoolz-array", extra = ["georeader"] },
+    { name = "geotoolz-contracts" },
     { name = "numpy" },
+    { name = "pandas" },
     { name = "radiomax" },
     { name = "rasterio" },
     { name = "typing-extensions" },
 ]
 
 [package.optional-dependencies]
+aemet = [
+    { name = "geopandas" },
+    { name = "geotoolz-contracts", extra = ["xarray"] },
+    { name = "httpx" },
+    { name = "loguru" },
+    { name = "netcdf4" },
+    { name = "pyarrow" },
+]
 carbonmapper = [
     { name = "geopandas" },
     { name = "pandas" },
     { name = "pydantic" },
     { name = "requests" },
     { name = "shapely" },
+]
+cds = [
+    { name = "cdsapi" },
+    { name = "geotoolz-contracts", extra = ["xarray"] },
+    { name = "netcdf4" },
+]
+cds-insitu = [
+    { name = "cdsapi" },
+    { name = "geopandas" },
+    { name = "geotoolz-contracts", extra = ["xarray"] },
+    { name = "loguru" },
+    { name = "netcdf4" },
+    { name = "pyarrow" },
+]
+cmems = [
+    { name = "copernicusmarine" },
+    { name = "geotoolz-contracts", extra = ["xarray"] },
 ]
 emit = [
     { name = "dask", extra = ["array"] },
@@ -2480,8 +2504,16 @@ emit = [
 goes = [
     { name = "geotoolz-cloud", extra = ["hdf5"] },
 ]
+grib = [
+    { name = "cfgrib" },
+]
 himawari = [
     { name = "geotoolz-cloud", extra = ["hdf5"] },
+]
+local = [
+    { name = "geotoolz-contracts", extra = ["xarray"] },
+    { name = "netcdf4" },
+    { name = "pyproj" },
 ]
 
 [package.dev-dependencies]
@@ -2499,17 +2531,38 @@ typecheck = [
 [package.metadata]
 requires-dist = [
     { name = "affine", specifier = ">=2.4" },
+    { name = "cdsapi", marker = "extra == 'cds'", specifier = ">=0.7" },
+    { name = "cfgrib", marker = "extra == 'grib'", specifier = ">=0.9" },
+    { name = "copernicusmarine", marker = "extra == 'cmems'", specifier = ">=2.0" },
     { name = "dask", extras = ["array"], marker = "extra == 'emit'", specifier = ">=2024.8" },
+    { name = "geopandas", marker = "extra == 'aemet'", specifier = ">=1.1.3" },
     { name = "geopandas", marker = "extra == 'carbonmapper'", specifier = ">=0.14" },
+    { name = "geopandas", marker = "extra == 'cds-insitu'", specifier = ">=1.1.3" },
     { name = "geophysix", git = "https://github.com/jejjohnson/geophysix?tag=v0.0.14" },
     { name = "georeader-spaceml", specifier = ">=2.1" },
     { name = "geotoolz-array", extras = ["georeader"], editable = "packages/geotoolz-array" },
     { name = "geotoolz-cloud", extras = ["hdf5"], marker = "extra == 'emit'", editable = "packages/geotoolz-cloud" },
     { name = "geotoolz-cloud", extras = ["hdf5"], marker = "extra == 'goes'", editable = "packages/geotoolz-cloud" },
     { name = "geotoolz-cloud", extras = ["hdf5"], marker = "extra == 'himawari'", editable = "packages/geotoolz-cloud" },
+    { name = "geotoolz-contracts", editable = "packages/geotoolz-contracts" },
+    { name = "geotoolz-contracts", extras = ["xarray"], marker = "extra == 'aemet'", editable = "packages/geotoolz-contracts" },
+    { name = "geotoolz-contracts", extras = ["xarray"], marker = "extra == 'cds'", editable = "packages/geotoolz-contracts" },
+    { name = "geotoolz-contracts", extras = ["xarray"], marker = "extra == 'cmems'", editable = "packages/geotoolz-contracts" },
+    { name = "geotoolz-contracts", extras = ["xarray"], marker = "extra == 'local'", editable = "packages/geotoolz-contracts" },
+    { name = "geotoolz-products", extras = ["cds"], marker = "extra == 'cds-insitu'", editable = "packages/geotoolz-products" },
+    { name = "httpx", marker = "extra == 'aemet'", specifier = ">=0.28.1" },
+    { name = "loguru", marker = "extra == 'aemet'", specifier = ">=0.7.3" },
+    { name = "loguru", marker = "extra == 'cds-insitu'", specifier = ">=0.7.3" },
+    { name = "netcdf4", marker = "extra == 'aemet'", specifier = ">=1.6" },
+    { name = "netcdf4", marker = "extra == 'cds'", specifier = ">=1.6" },
+    { name = "netcdf4", marker = "extra == 'local'", specifier = ">=1.6" },
     { name = "numpy", specifier = ">=1.26" },
+    { name = "pandas", specifier = ">=2.1" },
     { name = "pandas", marker = "extra == 'carbonmapper'", specifier = ">=2.1" },
+    { name = "pyarrow", marker = "extra == 'aemet'", specifier = ">=24.0.0" },
+    { name = "pyarrow", marker = "extra == 'cds-insitu'", specifier = ">=24.0.0" },
     { name = "pydantic", marker = "extra == 'carbonmapper'", specifier = ">=2" },
+    { name = "pyproj", marker = "extra == 'local'", specifier = ">=3.6" },
     { name = "radiomax", git = "https://github.com/jejjohnson/radiomax?tag=v0.0.18" },
     { name = "rasterio", specifier = ">=1.3" },
     { name = "requests", marker = "extra == 'carbonmapper'", specifier = ">=2" },
@@ -2517,7 +2570,7 @@ requires-dist = [
     { name = "typing-extensions", specifier = ">=4.0" },
     { name = "xarray", marker = "extra == 'emit'", specifier = ">=2024.10" },
 ]
-provides-extras = ["goes", "himawari", "emit", "carbonmapper"]
+provides-extras = ["goes", "himawari", "emit", "carbonmapper", "cmems", "cds", "cds-insitu", "grib", "aemet", "local"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -7388,8 +7441,8 @@ name = "xrtoolz"
 version = "0.4.1"
 source = { editable = "packages/xrtoolz" }
 dependencies = [
+    { name = "geotoolz-products" },
     { name = "xrtoolz-ops" },
-    { name = "xrtoolz-products" },
 ]
 
 [package.optional-dependencies]
@@ -7417,6 +7470,7 @@ wavelets = [
 
 [package.metadata]
 requires-dist = [
+    { name = "geotoolz-products", editable = "packages/geotoolz-products" },
     { name = "xrtoolz-ops", editable = "packages/xrtoolz-ops" },
     { name = "xrtoolz-ops", extras = ["functax"], marker = "extra == 'functax'", editable = "packages/xrtoolz-ops" },
     { name = "xrtoolz-ops", extras = ["image"], marker = "extra == 'image'", editable = "packages/xrtoolz-ops" },
@@ -7425,7 +7479,6 @@ requires-dist = [
     { name = "xrtoolz-ops", extras = ["sklearn"], marker = "extra == 'sklearn'", editable = "packages/xrtoolz-ops" },
     { name = "xrtoolz-ops", extras = ["vector"], marker = "extra == 'vector'", editable = "packages/xrtoolz-ops" },
     { name = "xrtoolz-ops", extras = ["wavelets"], marker = "extra == 'wavelets'", editable = "packages/xrtoolz-ops" },
-    { name = "xrtoolz-products", editable = "packages/xrtoolz-products" },
 ]
 provides-extras = ["wavelets", "image", "functax", "lagrangian", "maps", "sklearn", "vector"]
 
@@ -7571,94 +7624,6 @@ docs = [
     { name = "watermark", specifier = ">=2.6.0" },
 ]
 lint = [{ name = "ruff", specifier = ">=0.15.10" }]
-typecheck = [{ name = "ty", specifier = ">=0.0.35" }]
-
-[[package]]
-name = "xrtoolz-products"
-version = "0.5.1"
-source = { editable = "packages/xrtoolz-products" }
-dependencies = [
-    { name = "geophysix" },
-    { name = "geotoolz-contracts", extra = ["xarray"] },
-    { name = "numpy" },
-    { name = "pandas" },
-    { name = "xarray" },
-]
-
-[package.optional-dependencies]
-aemet = [
-    { name = "geopandas" },
-    { name = "httpx" },
-    { name = "loguru" },
-    { name = "netcdf4" },
-    { name = "pyarrow" },
-]
-cds = [
-    { name = "cdsapi" },
-    { name = "netcdf4" },
-]
-cds-insitu = [
-    { name = "cdsapi" },
-    { name = "geopandas" },
-    { name = "loguru" },
-    { name = "netcdf4" },
-    { name = "pyarrow" },
-]
-cmems = [
-    { name = "copernicusmarine" },
-]
-grib = [
-    { name = "cfgrib" },
-]
-local = [
-    { name = "netcdf4" },
-    { name = "pyproj" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "pytest-cov" },
-]
-lint = [
-    { name = "ruff" },
-]
-typecheck = [
-    { name = "ty" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "cdsapi", marker = "extra == 'cds'", specifier = ">=0.7" },
-    { name = "cdsapi", marker = "extra == 'cds-insitu'", specifier = ">=0.7" },
-    { name = "cfgrib", marker = "extra == 'grib'", specifier = ">=0.9" },
-    { name = "copernicusmarine", marker = "extra == 'cmems'", specifier = ">=2.0" },
-    { name = "geopandas", marker = "extra == 'aemet'", specifier = ">=1.1.3" },
-    { name = "geopandas", marker = "extra == 'cds-insitu'", specifier = ">=1.1.3" },
-    { name = "geophysix", git = "https://github.com/jejjohnson/geophysix?tag=v0.0.14" },
-    { name = "geotoolz-contracts", extras = ["xarray"], editable = "packages/geotoolz-contracts" },
-    { name = "httpx", marker = "extra == 'aemet'", specifier = ">=0.28.1" },
-    { name = "loguru", marker = "extra == 'aemet'", specifier = ">=0.7.3" },
-    { name = "loguru", marker = "extra == 'cds-insitu'", specifier = ">=0.7.3" },
-    { name = "netcdf4", marker = "extra == 'aemet'", specifier = ">=1.6" },
-    { name = "netcdf4", marker = "extra == 'cds'", specifier = ">=1.6" },
-    { name = "netcdf4", marker = "extra == 'cds-insitu'", specifier = ">=1.6" },
-    { name = "netcdf4", marker = "extra == 'local'", specifier = ">=1.6" },
-    { name = "numpy", specifier = ">=1.26" },
-    { name = "pandas", specifier = ">=2.1" },
-    { name = "pyarrow", marker = "extra == 'aemet'", specifier = ">=24.0.0" },
-    { name = "pyarrow", marker = "extra == 'cds-insitu'", specifier = ">=24.0.0" },
-    { name = "pyproj", marker = "extra == 'local'", specifier = ">=3.6" },
-    { name = "xarray", specifier = ">=2024.10" },
-]
-provides-extras = ["cmems", "cds", "grib", "cds-insitu", "aemet", "local"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest", specifier = ">=9.0.3" },
-    { name = "pytest-cov", specifier = ">=7.1.0" },
-]
-lint = [{ name = "ruff", specifier = ">=0.15.11" }]
 typecheck = [{ name = "ty", specifier = ">=0.0.35" }]
 
 [[package]]

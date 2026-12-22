@@ -371,7 +371,7 @@ jobs:
 
           # The extras (and geotoolz itself) really are absent; pipekit core and
           # pipekit-array come with geoarray.
-          absent = ("geotoolz", "geopatcher", "obstore", "pipekit_train", "jax", "coordax", "requests", "pydantic", "h5py")
+          absent = ("geotoolz", "geopatcher", "obstore", "pipekit_train", "jax", "coordax", "requests", "pydantic", "h5py", "xarray", "copernicusmarine", "cdsapi", "httpx")
           for module in absent:
               assert importlib.util.find_spec(module) is None, f"{module} installed"
 
@@ -421,6 +421,14 @@ jobs:
               assert "geotoolz-products[emit]" in str(exc), exc
           else:
               raise AssertionError("emit.read_l1b ran without xarray")
+          # The archives' catalogue is data; opening one needs its extra.
+          assert geoproducts.describe("era5.single_levels").source == "cds"
+          try:
+              geoproducts.local.open_ghgsat_ch4_l2("plume.nc")
+          except ImportError as exc:
+              assert "geotoolz-products[local]" in str(exc), exc
+          else:
+              raise AssertionError("open_ghgsat_ch4_l2 ran without xarray")
           from datetime import datetime
 
           try:

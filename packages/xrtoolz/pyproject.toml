@@ -1,7 +1,7 @@
 [project]
 name = "xrtoolz"
 version = "0.4.1"
-description = "The xarray side of the geostack in one install: xrtoolz-ops and -products."
+description = "The xarray side of the geostack in one install: xrtoolz-ops and geotoolz-products."
 authors = [
     {name="J. Emmanuel Johnson", email="jemanjohnson34@gmail.com"},
 ]
@@ -22,7 +22,7 @@ classifiers = [
 # package imported under its own name (see src/xrtoolz/__init__.py).
 dependencies = [
     "xrtoolz-ops>=0.0.0",
-    "xrtoolz-products>=0.0.2",
+    "geotoolz-products>=0.7.1",
 ]
 
 [project.optional-dependencies]

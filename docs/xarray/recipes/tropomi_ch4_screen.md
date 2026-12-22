@@ -5,13 +5,13 @@ retrieval over four NetCDF groups. `LocalL2Source` flattens them into a single
 CF Dataset, renames the variables to the registry names, and applies the
 quality, bounding-box and time screening in one call. The file itself has to
 be on disk already (Earthdata acquisition is a separate step), and reading it
-needs a NetCDF backend: `pip install 'xrtoolz-products[local]'`.
+needs a NetCDF backend: `pip install 'geotoolz-products[local]'`.
 
 ## One granule, screened
 
 ```python
 from geocontracts import BBox, TimeRange
-from xrproducts import LocalL2Source
+from geoproducts.local import LocalL2Source
 
 src = LocalL2Source()
 ds = src.open(
@@ -63,7 +63,7 @@ Skip the screening and keep the whole swath — or the raw product names — wit
 the opener directly:
 
 ```python
-from xrproducts import open_tropomi_ch4_l2
+from geoproducts.local import open_tropomi_ch4_l2
 
 raw = open_tropomi_ch4_l2(path, qa_min=None, keep_groups=True)   # product names
 ds = open_tropomi_ch4_l2(path)                                    # canonical, qa >= 0.5
@@ -97,4 +97,4 @@ plume = src.open("ghgsat.ch4", path="GHGSat_plume.nc")
 
 Both come back on `(time, y, x)` with 2-D `lon` / `lat`, so `subset_bbox`
 and the `xrops.geom` operators run on them unchanged. See
-[Local L2 products](https://jejjohnson.github.io/geotoolz/reference/xarray/api/reader/#local-l2-products) for the full API.
+[Methane L2 files on disk](../../products/local-methane.md) for the full API.

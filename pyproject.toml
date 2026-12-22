@@ -23,11 +23,10 @@ geotoolz-products = { workspace = true }
 geotoolz-cloud = { workspace = true }
 geotoolz-array = { workspace = true }
 geotoolz-contracts = { workspace = true }
-# The xarray lane (xrops and xrproducts), moved in from jejjohnson/xrtoolz;
+# The xarray lane (xrops), moved in from jejjohnson/xrtoolz;
 # xrops takes geotoolz-ops and geotoolz-array from the workspace.
 xrtoolz = { workspace = true }
 xrtoolz-ops = { workspace = true }
-xrtoolz-products = { workspace = true }
 # The Operator / Sequential / Graph composition core lives in the pipekit
 # monorepo as `pipekit-ops` (import `pipekit_ops`, since pipekit 0.2.0),
 # which is not on PyPI (the PyPI name `pipekit` belongs to another project),
@@ -189,14 +188,13 @@ dev = [
     "cyclopts>=3",
     # Reference oracle for xrops.metrics.crps_ensemble.
     "xskillscore>=0.0.26",
-    # NetCDF backend for xrtoolz-products's CDS cache round-trip tests.
+    # NetCDF backend for geoproducts.cds's cache round-trip tests.
     "netcdf4>=1.6",
-    # zoneinfo data so xrtoolz-products's tz-aware TimeRange tests resolve
+    # zoneinfo data so the tz-aware TimeRange tests resolve
     # named zones in minimal containers.
     "tzdata>=2024.1",
     "xrtoolz",
     "xrtoolz-ops",
-    "xrtoolz-products",
     "poethepoet>=0.49.0",
 ]
 lint = [
@@ -265,7 +263,7 @@ lines-after-imports = 2
 # (docs notebooks) need the first-party classification made explicit.
 known-first-party = [
     "geotoolz", "geoops", "geopatcher", "geocatalog", "geoarray", "geocontracts",
-    "xrtoolz", "xrops", "xrproducts",
+    "xrtoolz", "xrops",
 ]
 
 [tool.ty.environment]
@@ -364,12 +362,6 @@ paths = ["src/xrops/_src", "src/xrops/grad"]
 tiers = ["unit"]
 coverage = false
 
-[[tool.geostack.ci.lanes]]
-name = "xrproducts"
-directory = "packages/xrtoolz-products"
-pytest = ["-p", "pytest_no_skips"]
-env = { PYTHONPATH = "../../scripts" }
-
 # The unit tests of every package together, combined in CI's coverage job. Each
 # package's own pyproject.toml keeps its floor for a run of its whole suite.
 [tool.coverage.report]
@@ -407,7 +399,7 @@ allow_indirect_imports = true
 name = "products never import the operators"
 type = "forbidden"
 source_modules = ["geoproducts"]
-forbidden_modules = ["geoops"]
+forbidden_modules = ["geoops", "xrops"]
 
 # The contracts are the bottom: they read carriers and Datasets by their
 # attributes (#926).
@@ -415,14 +407,14 @@ forbidden_modules = ["geoops"]
 name = "contracts import no other workspace package"
 type = "forbidden"
 source_modules = ["geocontracts"]
-forbidden_modules = ["geoops", "geopatcher", "geocatalog", "geocloud", "geoproducts", "geoarray", "xrops", "xrproducts"]
+forbidden_modules = ["geoops", "geopatcher", "geocatalog", "geocloud", "geoproducts", "geoarray", "xrops"]
 
 # The operators take the shared types from geocontracts (#926).
 [[tool.importlinter.contracts]]
 name = "xarray operators never import the readers"
 type = "forbidden"
 source_modules = ["xrops"]
-forbidden_modules = ["xrproducts", "geoproducts"]
+forbidden_modules = ["geoproducts"]
 
 # ---------------------------------------------------------------------------
 # Task runner (Poe the Poet) — replaces the old Makefile.
@@ -505,7 +497,6 @@ sequence = [
     { cmd = "uv run --group typecheck ty check src/geocloud", cwd = "packages/geotoolz-cloud" },
     { cmd = "uv run --group typecheck ty check src/geoarray", cwd = "packages/geotoolz-array" },
     { cmd = "uv run --group typecheck ty check src/geocontracts", cwd = "packages/geotoolz-contracts" },
-    { cmd = "uv run --group typecheck ty check src/xrproducts", cwd = "packages/xrtoolz-products" },
     { cmd = "uv run --group typecheck ty check src/xrops", cwd = "packages/xrtoolz-ops" },
 ]
 
@@ -546,7 +537,6 @@ sequence = [
     { cmd = "uv run pytest -v -m \"not slow and not integration and not validation\"", cwd = "packages/geotoolz-cloud" },
     { cmd = "uv run pytest -v -m \"not slow and not integration and not validation\"", cwd = "packages/geotoolz-products" },
     { cmd = "uv run pytest -v -m \"not slow and not integration and not validation\"", cwd = "packages/xrtoolz-ops" },
-    { cmd = "uv run pytest -v -m \"not slow and not integration and not validation\"", cwd = "packages/xrtoolz-products" },
 ]
 
 [tool.poe.tasks.test-doctest]

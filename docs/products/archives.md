@@ -1,0 +1,91 @@
+# Archive services: CMEMS, CDS, AEMET
+
+The archive readers are the part of `geoproducts` that asks a service for data. Each turns a typed *request* (variables, a bounding box, a time window) into the exact payload that archive expects, and hands back an `xarray.Dataset`, because what they serve is cubes over time, station series, profiles and along-track data. A single scene on an affine grid is a [`ProductReader`](concepts.md) and a `GeoArray` instead.
+
+```text
+ geocatalog ──▶ geoproducts ──▶ xrops ──▶ geopatcher
+  index files    fetch the       operate    split → op
+  / STAC         arrays          on data    → stitch
+```
+
+[`geocatalog`](../catalog/index.md) indexes where files are; these readers fetch from API services that have their own authentication and server-side subsetting.
+
+```python
+from geoproducts import CATALOG, cmems
+from geocontracts import BBox, TimeRange
+
+source = cmems.CMEMSSource()                      # credentials from the environment or ~/.cmems
+glorys = source.open(
+    CATALOG["glorys12.daily"].dataset_id,         # a short name, or the service's own id
+    variables=["thetao", "so"],
+    bbox=BBox(lon_min=-80, lon_max=-50, lat_min=30, lat_max=45),
+    time=TimeRange.parse("2020-01-01", "2020-01-31"),
+)
+```
+
+## Extras
+
+Every provider imports on a base install. Its client and xarray come with its extra, and are loaded at first use:
+
+| Extra | Pulls | Covers |
+|---|---|---|
+| `cmems` | `copernicusmarine`, xarray | Copernicus Marine: `cmems.CMEMSSource` |
+| `cds` | `cdsapi`, `netcdf4`, xarray | Climate Data Store reanalysis (ERA5): `cds.CDSSource` |
+| `cds-insitu` | `cds`, `geopandas`, `pyarrow`, `loguru` | CDS land and marine stations, and `cds.CDSInsituArchive` |
+| `aemet` | `httpx`, `geopandas`, `pyarrow`, `loguru`, `netcdf4`, xarray | AEMET OpenData: `aemet.AemetSource`, `aemet.AemetArchive` |
+| `grib` | `cfgrib` | `CDSSource` with `format="grib"` |
+| `local` | `netcdf4`, `pyproj`, xarray | [methane L2 files on disk](local-methane.md) |
+
+## The request vocabulary
+
+The typed primitives know how to serialize *themselves* into each service's
+payload dialect — the per-service knowledge lives on the type, not scattered
+through the adapters:
+
+```python
+from geocontracts import BBox, TimeRange
+
+bbox = BBox(lon_min=-80, lon_max=-50, lat_min=30, lat_max=45)   # Gulf Stream
+time = TimeRange.parse("2020-01-01", "2020-01-31")
+
+bbox.as_cmems()     # {'minimum_longitude': -80, 'maximum_longitude': -50, ...}
+bbox.as_cds_area()  # CDS wants [North, West, South, East] → [45, -80, 30, -50]
+time.as_cds_form()  # CDS wants exploded lists → {'year': [...], 'month': [...]}
+```
+
+`BBox` understands the antimeridian, normalizes between `[-180, 180]` and
+`[0, 360]`, and can emit an `xarray.sel()` selector. `TimeRange` carries an
+optional sampling frequency. `DepthRange` / `PressureLevels` cover the vertical
+axis, and the whole lot composes into a single `Request`.
+
+## Credentials
+
+Each `load_*` helper resolves in a fixed order — explicit arguments, then
+environment variables, then a `.env` walked up from the working directory, then
+the service's own dotfile (`~/.cmems`, `~/.cdsapirc`). Adapters constructed with
+`credentials=None` run that resolution automatically, so a notebook started
+under `docs/` still picks up the project-root `.env`.
+
+## The cache
+
+`CDSSource` keeps what it downloaded under `~/.cache/geoproducts/<provider>/<dataset>/`, one file per request; `GEOPRODUCTS_CACHE` moves the folder. The readers used `~/.cache/xrproducts` and `XRPRODUCTS_CACHE` before they moved here, so an old cache is not found and is downloaded again once.
+
+## ERA5 pressure levels
+
+`reanalysis-era5-pressure-levels` (catalog short
+name `era5.pressure_levels`) now describes the CDS pressure-level fields
+`u`, `v`, `w` (omega, Pa s⁻¹), `t`, `z` (geopotential) and `q`, each with a
+`cds` alias so
+`CDSSource(...).download("reanalysis-era5-pressure-levels", Path("uv.nc"), variables=["u", "v"], levels=PressureLevels([1000, 925]))`
+emits the CDS form names without hand-typing them (`era5.pressure_levels`
+is the catalog short name for that dataset id — see
+`describe("era5.pressure_levels")`). The single-level preset gains `blh`
+(boundary-layer height). The `wrf` aliases on `u`, `v` and `blh` name the
+raw `wrfout` variables that map onto the same CF quantity; `q` carries no
+`wrf` alias because `QVAPOR` is a mixing ratio w.r.t. dry air and must be
+converted (`q = r / (1 + r)`) before it is CF specific humidity.
+
+## API reference
+
+- [`geoproducts.cmems`, `cds`, `aemet` and `local`](https://jejjohnson.github.io/geotoolz/reference/products/api/#geoproductscmems)
+- [Reader architecture](../xarray/design/reader/architecture.md)

@@ -5,12 +5,12 @@ imported under its own name:
 
 - ``xrtoolz-ops`` (``xrops``): operator families on xarray (atm, ocn,
   budgets, geo, interpolate, metrics, transforms, viz);
-- ``xrtoolz-products`` (``xrproducts``): readers for CMEMS, CDS, AEMET and
-  local L2 products.
+- ``geotoolz-products`` (``geoproducts``): readers, among them the CMEMS, CDS,
+  AEMET and local L2 archives, each behind its extra.
 
 Example:
     >>> import xrops
-    >>> import xrproducts
+    >>> import geoproducts
 """
 
 from __future__ import annotations

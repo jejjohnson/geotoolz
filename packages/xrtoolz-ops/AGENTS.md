@@ -1,20 +1,21 @@
-# The xarray lane (`xrtoolz`, `xrtoolz-ops`, `xrtoolz-products`) — agent rules
+# The xarray lane (`xrtoolz`, `xrtoolz-ops`) — agent rules
 
-These rules cover the three xarray packages, which moved into geotoolz from jejjohnson/xrtoolz; the root `AGENTS.md` holds the rules for the whole repository.
+These rules cover the two xarray packages, which moved into geotoolz from jejjohnson/xrtoolz; the root `AGENTS.md` holds the rules for the whole repository.
 
 ## Project Overview
 
-`xrtoolz` is a family of three packages in the geotoolz workspace that together provide a composable operator library for geoprocessing Earth System Data Cubes — preprocess, infer, and evaluate xarray datasets with a uniform pipeline abstraction. The Operator / Sequential / Graph composition core lives in the carrier-agnostic [`pipekit`](https://github.com/jejjohnson/pipekit) framework.
+`xrtoolz` is a family of two packages in the geotoolz workspace that together provide a composable operator library for geoprocessing Earth System Data Cubes — preprocess, infer, and evaluate xarray datasets with a uniform pipeline abstraction. The Operator / Sequential / Graph composition core lives in the carrier-agnostic [`pipekit`](https://github.com/jejjohnson/pipekit) framework.
 
 The packages (distribution name → import name):
 
 | Package | Import | Purpose |
 |---|---|---|
 | `xrtoolz-ops` | `xrops` | Main operator families (geom, mask, anomaly, wavelets, cf, ocn, budgets, interpolate, transforms, metrics, viz, …) |
-| `xrtoolz` | `xrtoolz` | The umbrella: no code; installs the other two |
-| `xrtoolz-products` | `xrproducts` | Authenticated archive readers (CMEMS, CDS, AEMET); the request types and the CF `Variable` registry they share with `xrops` are in `geocontracts` |
+| `xrtoolz` | `xrtoolz` | The umbrella: no code; installs `xrtoolz-ops` and `geotoolz-products` |
 
-`xrtoolz` holds no code and depends on the other two, so `pip install xrtoolz` installs the whole family. There are no compatibility shims: renames and removals are outright, and every caller in the stack moves in the same release.
+The archive readers (CMEMS, CDS, AEMET) are `geoproducts`; the request types and the CF `Variable` registry they share with `xrops` are in `geocontracts`.
+
+`xrtoolz` holds no code and depends on those two, so `pip install xrtoolz` installs the whole family. There are no compatibility shims: renames and removals are outright, and every caller in the stack moves in the same release.
 
 ## Architecture
 
@@ -64,7 +65,6 @@ Design rules:
 | Path | Purpose |
 |------|---------|
 | `packages/xrtoolz/src/xrtoolz/` | Main package source code (domain submodules, combinators, shims) |
-| `packages/xrtoolz-products/src/xrproducts/` | Authenticated archive readers |
 | `packages/*/tests/` | Per-package test suites |
 | `docs/xarray/` | Documentation, including `docs/xarray/design/` with the full design doc |
 | `notebooks/xarray/` | Jupyter notebooks |

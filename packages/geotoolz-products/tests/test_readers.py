@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -21,17 +23,49 @@ class MissingReader(ProductReader):
 
 def test_public_surface() -> None:
     assert set(geoproducts.__all__) == {
+        "CATALOG",
+        "CatalogEntry",
+        "DataSource",
+        "DatasetInfo",
+        "DatasetKind",
         "ProductReader",
+        "Request",
+        "Station",
+        "StationCollection",
         "__version__",
+        "aemet",
+        "all_entries",
+        "cds",
+        "cmems",
+        "describe",
         "emit",
         "goes",
         "himawari",
+        "local",
         "sentinel1",
         "stack",
         "toy_sensor",
     }
     assert geoproducts.ProductReader is ProductReader
     assert toy_sensor.Reader is not None
+
+
+def test_import_loads_no_xarray_and_describe_reads_data() -> None:
+    # the archive providers import on a base install; xarray waits for a read
+    code = (
+        "import sys, geoproducts as gp; "
+        "print(gp.describe('era5.land').source, 'xarray' in sys.modules)"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert out.stdout.split() == ["cds", "False"]
+
+
+def test_an_archive_open_names_its_extra(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "xarray", None)
+    with pytest.raises(ImportError, match=r"geotoolz-products\[local\]"):
+        geoproducts.local.open_ghgsat_ch4_l2("plume.nc")
 
 
 def test_product_reader_abc_enforces_required_surface() -> None:

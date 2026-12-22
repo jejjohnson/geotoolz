@@ -1,7 +1,7 @@
 [project]
 name = "geotoolz-products"
 version = "0.7.1"
-description = "Readers for Earth-observation data products — each mission or provider product as a lazy geoarray RasterSource read into GeoArray."
+description = "Readers for Earth-observation products and archives: scenes as GeoArray, swaths as GeoSwath, cubes and station series as xarray Datasets."
 authors = [
     {name="J. Emmanuel Johnson", email="jemanjohnson34@gmail.com"},
 ]
@@ -32,6 +32,10 @@ dependencies = [
     # numpy-subclass GeoTensor.
     "georeader-spaceml>=2.1",
     "numpy>=1.26",
+    # The types of a request (BBox, TimeRange, the CF Variable registry),
+    # shared with the operators, and the tables behind them.
+    "geotoolz-contracts>=0.0.0",
+    "pandas>=2.1",
     # Brightness temperatures and the geostationary disk (NumPy-only; JAX stays optional in radiomax), on geophysix's records.
     "radiomax>=0.0.15",
     "geophysix>=0.0.4",
@@ -73,6 +77,35 @@ carbonmapper = [
     "geopandas>=0.14",
     "pandas>=2.1",
 ]
+# Copernicus Marine (``geoproducts.cmems``).
+cmems = ["copernicusmarine>=2.0", "geotoolz-contracts[xarray]>=0.0.0"]
+# Climate Data Store reanalysis (``geoproducts.cds``). cdsapi is a thin HTTP
+# client; CDSSource requests NetCDF and reads the cached file back with
+# xarray, so the extra brings a NetCDF backend too.
+cds = ["cdsapi>=0.7", "geotoolz-contracts[xarray]>=0.0.0", "netcdf4>=1.6"]
+# CDS in-situ land and marine stations, and the GeoParquet CDSInsituArchive.
+cds-insitu = [
+    "geotoolz-products[cds]",
+    "geopandas>=1.1.3",
+    "pyarrow>=24.0.0",
+    "loguru>=0.7.3",
+]
+# ``CDSSource`` with ``format="grib"``. Apart from ``cds`` because cfgrib pulls
+# the ecCodes binaries and the CDS profiles default to NetCDF.
+grib = ["cfgrib>=0.9"]
+# AEMET OpenData (``geoproducts.aemet``) and the GeoParquet AemetArchive;
+# netcdf4 because AemetSource.download() writes with to_netcdf().
+aemet = [
+    "geotoolz-contracts[xarray]>=0.0.0",
+    "httpx>=0.28.1",
+    "geopandas>=1.1.3",
+    "pyarrow>=24.0.0",
+    "loguru>=0.7.3",
+    "netcdf4>=1.6",
+]
+# L2 files on disk (``geoproducts.local``): xarray with a NetCDF backend, and
+# pyproj to geolocate the projected AVIRIS-3 rasters.
+local = ["geotoolz-contracts[xarray]>=0.0.0", "netcdf4>=1.6", "pyproj>=3.6"]
 
 [project.urls]
 Repository = "https://github.com/jejjohnson/geotoolz"
@@ -106,6 +139,10 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "TID251"]
 ignore = ["E402", "E721", "E731", "E741"]
 
 [tool.ruff.lint.per-file-ignores]
+# The archive readers' docstrings and comments use en-dashes, multiplication
+# signs and Spanish names ("2 stations × 2 months").
+"src/geoproducts/{_src,aemet,cds,cmems,local}/**/*.py" = ["RUF002", "RUF003"]
+"tests/archives/*.py" = ["RUF002", "RUF003"]
 # The Carbon Mapper modules document units and shapes with math glyphs
 # (σ, ×, en-dashes); RUF001/002/003 flag them as ambiguous, which is noise
 # here (same relaxation as the geotoolz operator families).
