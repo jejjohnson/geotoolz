@@ -110,7 +110,9 @@ def validate_trajectory(ds: xr.Dataset) -> xr.Dataset:
         )
     if "particle_id" not in ds.coords:
         found.append("missing coordinate 'particle_id'")
-    elif ds["particle_id"].dims != ("particle",) or ds["particle_id"].dtype.kind != "i":
+    elif ds["particle_id"].dims != ("particle",) or not np.issubdtype(
+        ds["particle_id"].dtype, np.integer
+    ):
         found.append(
             "'particle_id' must be an integer coordinate on the dim 'particle', got "
             f"{ds['particle_id'].dtype} on {ds['particle_id'].dims}"

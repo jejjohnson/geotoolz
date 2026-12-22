@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 import numpy as np
+import pipekit_ops
 import pytest
 import xarray as xr
 
@@ -102,8 +103,11 @@ def test_the_operator_is_the_function(ds: xr.Dataset, region) -> None:
     explicit = SeedParticles(strategy="explicit", lon=[-4.0], lat=[36.0], time="2020")
     again = SeedParticles(**json.loads(json.dumps(explicit.get_config())))
     xr.testing.assert_identical(again(ds), explicit(ds))
-    config = SeedParticles(strategy="region", region=region).get_config()
-    assert json.loads(json.dumps(config))["region"]["dims"] == ["lat", "lon"]
+    masked = SeedParticles(strategy="region", region=region)
+    assert masked.get_config()["region"]["dims"] == ["lat", "lon"]
+    # a config names the mask and does not hold it, so loading one is refused
+    with pytest.raises(TypeError, match="boolean"):
+        pipekit_ops.loads(pipekit_ops.dumps(masked))
     with pytest.raises(ValueError, match="needs region="):
         SeedParticles(strategy="region")
 
@@ -115,6 +119,8 @@ def test_the_validator_names_every_problem() -> None:
     assert validate_trajectory(good) is good
     # another sampled variable, and another dim order, are fine
     validate_trajectory(good.assign(sst=good.lon * 0).transpose("time", "particle"))
+    # and so are unsigned ids, as drifter files may have
+    validate_trajectory(good.assign_coords(particle_id=good.particle_id.astype("u4")))
     bad = good.drop_vars(["lat", "particle_id"])
     bad["lon"].attrs["units"] = "m"
     bad.attrs.clear()
