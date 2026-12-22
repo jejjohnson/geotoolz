@@ -618,7 +618,9 @@ def test_divergence_vorticity_okubo_in_sequential(ds_uv_grid):
 def test_validate_ssh_operator_config_round_trip():
     op = ValidateSSH(variable="ssh")
     assert op.get_config() == {"variable": "ssh"}
-    assert repr(op) == "ValidateSSH(variable='ssh')"
+    # pipekit's repr shows only the parameters set away from their defaults
+    assert repr(op) == "ValidateSSH()"
+    assert repr(ValidateSSH(variable="adt")) == "ValidateSSH(variable='adt')"
 
 
 def test_calculate_ssh_alongtrack_operator():

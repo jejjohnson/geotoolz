@@ -27,6 +27,7 @@ from geoops._src.geo import (
 )
 from geoops._src.optional import optional_module, optional_name, optional_root
 from geoops._src.shape import gather_inputs
+from geoops._src.signature import spatial, with_dtype
 from geoops._src.valid import carried_fill, carrier_fill_value, wrap_filled
 from geoops._src.wrap import wrap_like
 from geoops.mask._src.array import (
@@ -111,6 +112,10 @@ class PolygonMask(Operator):
         self.crs = crs
         self.all_touched = all_touched
         self.keep = _check_keep(keep, type(self).__name__)
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A boolean map of the grid."""
+        return spatial(input_signature, bool)
 
     def _apply(self, gt: GeoArray) -> GeoArray:
         burned = _rasterize_geometry_like(
@@ -206,6 +211,10 @@ class DistanceMask(PolygonMask):
     ) -> None:
         self.distance = distance
         super().__init__(geometry=geometry, crs=crs, all_touched=all_touched, keep=keep)
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A boolean map of the grid."""
+        return spatial(input_signature, bool)
 
     def _apply(self, gt: GeoArray) -> GeoArray:
         burned = _rasterize_geometry_like(
@@ -405,6 +414,10 @@ class AltitudeMask(Operator):
         self.max_elev = max_elev
         self.keep = _check_keep(keep, "AltitudeMask")
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A boolean map of the grid."""
+        return spatial(input_signature, bool)
+
     def _apply(
         self, gt: GeoArray | np.ndarray, dem: GeoArray | np.ndarray
     ) -> GeoArray | np.ndarray:
@@ -463,6 +476,10 @@ class SlopeMask(Operator):
         self.max_slope_deg = max_slope_deg
         self.keep = _check_keep(keep, "SlopeMask")
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A boolean map of the grid."""
+        return spatial(input_signature, bool)
+
     def _apply(self, gt: GeoArray | np.ndarray, dem: GeoArray) -> GeoArray | np.ndarray:
         dem = require_geoarray(dem, "SlopeMask", arg="dem")
         require_projected_crs(dem, "SlopeMask", what="slopes", metres=False)
@@ -506,6 +523,10 @@ class DilateMask(Operator):
         self.iterations = iterations
         self.structure = structure
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The mask's dims, as booleans."""
+        return with_dtype(input_signature, bool)
+
     def _apply(self, mask: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         out = dilate_mask(np.asarray(mask), self.iterations, self.structure)
         return wrap_like(mask, out, fill_value=False)
@@ -541,6 +562,10 @@ class ErodeMask(Operator):
         self.iterations = iterations
         self.structure = structure
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The mask's dims, as booleans."""
+        return with_dtype(input_signature, bool)
+
     def _apply(self, mask: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         out = erode_mask(np.asarray(mask), self.iterations, self.structure)
         return wrap_like(mask, out, fill_value=False)
@@ -574,6 +599,10 @@ class OpenMask(Operator):
     def __init__(self, *, iterations: int = 1) -> None:
         self.iterations = iterations
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The mask's dims, as booleans."""
+        return with_dtype(input_signature, bool)
+
     def _apply(self, mask: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         out = open_mask(np.asarray(mask), self.iterations)
         return wrap_like(mask, out, fill_value=False)
@@ -602,6 +631,10 @@ class CloseMask(Operator):
 
     def __init__(self, *, iterations: int = 1) -> None:
         self.iterations = iterations
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The mask's dims, as booleans."""
+        return with_dtype(input_signature, bool)
 
     def _apply(self, mask: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         out = close_mask(np.asarray(mask), self.iterations)
@@ -638,6 +671,10 @@ class BufferMask(Operator):
         self.radius = radius
         self.unit = unit
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The mask's dims, as booleans."""
+        return with_dtype(input_signature, bool)
+
     def _apply(self, mask: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         if self.unit in {"meter", "meters"}:
             if not isinstance(mask, GeoArray):
@@ -672,6 +709,10 @@ class RemoveSmallObjects(Operator):
     def __init__(self, *, min_area_px: int) -> None:
         self.min_area_px = min_area_px
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The mask's dims, as booleans."""
+        return with_dtype(input_signature, bool)
+
     def _apply(self, mask: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         out = remove_small_objects(np.asarray(mask), self.min_area_px)
         return wrap_like(mask, out, fill_value=False)
@@ -694,6 +735,10 @@ class RemoveSmallHoles(Operator):
 
     def __init__(self, *, max_hole_area_px: int) -> None:
         self.max_hole_area_px = max_hole_area_px
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The mask's dims, as booleans."""
+        return with_dtype(input_signature, bool)
 
     def _apply(self, mask: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         out = remove_small_holes(np.asarray(mask), self.max_hole_area_px)
@@ -729,6 +774,10 @@ class CleanMask(Operator):
         self.min_area_px = min_area_px
         self.max_hole_area_px = max_hole_area_px
         self.close_iter = close_iter
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The mask's dims, as booleans."""
+        return with_dtype(input_signature, bool)
 
     def _apply(self, mask: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         out = clean_mask(
@@ -768,6 +817,10 @@ class CombineMasks(Operator):
     def __init__(self, *, op: str = "or") -> None:
         self.op = op
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The mask's dims, as booleans."""
+        return with_dtype(input_signature, bool)
+
     def _apply(self, *masks: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         masks = gather_inputs(masks, "CombineMasks", split_stack=True)
         for idx, mask in enumerate(masks[1:], start=1):
@@ -789,6 +842,10 @@ class InvertMask(Operator):
 
     backends: ClassVar[tuple[str, ...]] = ("numpy",)
     coupling: ClassVar[Coupling] = Coupling()
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The mask's dims, as booleans."""
+        return with_dtype(input_signature, bool)
 
     def _apply(self, mask: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         out = invert_mask(np.asarray(mask))

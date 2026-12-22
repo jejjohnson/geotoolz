@@ -22,12 +22,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
 
 import numpy as np
-from pipekit_ops import Carrier, Operator, Predictor
+from pipekit_ops import Carrier, FittedAttr, Operator, Predictor, Signature
 
 from geoops._src.config import jsonable
 from geoops._src.coupling import Coupling
-from geoops._src.fitted import fit_lock, fit_once
+from geoops._src.fitted import describe_fitted, fit_lock, fit_once
 from geoops._src.geo import reject_geotensor
+from geoops._src.signature import bands_changed, with_dtype, without
 from geoops.learn._src.estimators import (
     GeoArrayEstimator,
     NanStrategy,
@@ -186,6 +187,19 @@ class SklearnOp(Operator):
         """Whether the wrapped estimator has been fitted (or loaded)."""
         return self._geo_estimator.is_fitted
 
+    def fitted_state(self) -> dict[str, FittedAttr]:
+        """The wrapped estimator's learned arrays, ``estimator.components_`` and so on.
+
+        Read from the estimator's public trailing-underscore attributes, as
+        scikit-learn names them; empty before `fit`.
+        """
+        learned = {
+            name: value
+            for name, value in vars(self.estimator).items()
+            if name.endswith("_") and not name.startswith("_")
+        }
+        return describe_fitted(learned, prefix="estimator.")
+
     def fit(self, gt: GeoArray | np.ndarray) -> Self:
         """Fit the wrapped estimator on ``gt`` (``nan_fit`` strategy applies).
 
@@ -211,6 +225,26 @@ class SklearnOp(Operator):
     def predict(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         """Apply ``estimator.predict`` without fitting."""
         return self._geo_estimator.predict(gt)
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """Bands become components (``transform``, ``predict_proba``) or one map.
+
+        Predicted for ``mode="pixel"`` only, where the bands are the features;
+        sizes that only the fitted estimator knows, and the dtype, which
+        scikit-learn picks, are left unknown.
+        """
+        if not isinstance(input_signature, Signature) or self.mode != "pixel":
+            return None
+        if self.fit_mode == "fit_only":
+            return input_signature
+        sizes = dict(input_signature.dims)
+        if "band" not in sizes:
+            return None
+        if self._task in ("transform", "predict_proba"):
+            n = _n_outputs(self.estimator, self._task, sizes["band"])
+            out = bands_changed(input_signature, "band").replace_dims({"band": n})
+            return with_dtype(out, None)
+        return with_dtype(without(input_signature, "band"), None)
 
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         geo = self._geo_estimator
@@ -293,6 +327,24 @@ class SklearnOp(Operator):
             "out_band_names": self.out_band_names,
             "label_fill_value": self.label_fill_value,
         }
+
+
+def _n_outputs(estimator: Any, task: str, n_bands: int | None) -> int | None:
+    """How many output bands ``task`` gives: the components or the classes.
+
+    ``n_components_`` / ``classes_`` once fitted, else ``n_components``; a
+    ``transform`` that names no count (an imputer) keeps the bands.
+    """
+    for attr in ("n_components_", "n_components"):
+        n = getattr(estimator, attr, None)
+        if isinstance(n, int) and not isinstance(n, bool):
+            return n
+    classes = getattr(estimator, "classes_", None)
+    if classes is not None:
+        return len(classes)
+    if task == "transform" and not hasattr(estimator, "n_components"):
+        return n_bands
+    return None
 
 
 def _resolve_task(estimator: Any, task: Task | None) -> Task:

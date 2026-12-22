@@ -40,6 +40,7 @@ from geoops._src.config import as_tuple, jsonable
 from geoops._src.engine import to_engine
 from geoops._src.geo import reject_geotensor, require_geoarray
 from geoops._src.shape import over_frames
+from geoops._src.signature import float_like, insert_dim, with_dtype
 from geoops._src.valid import (
     carried_fill,
     invalid_values,
@@ -173,6 +174,10 @@ class ToFloat32(Operator):
 
     backends: ClassVar[tuple[str, ...]] = ("numpy",)
     coupling: ClassVar[Coupling] = Coupling()
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The same dims, as ``float32``."""
+        return with_dtype(input_signature, "float32")
 
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         # Rewrap (not `GeoArray.astype`) so integer DN promoted to float
@@ -972,6 +977,11 @@ class ApplySRF(Operator):
         self.band_names = band_names
         self.epsilon_srf = epsilon_srf
         self.extrapolate = extrapolate
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """One float band per target response function."""
+        n = len(np.asarray(self.target_center_wavelengths))
+        return insert_dim(float_like(input_signature), "band", n)
 
     @over_frames
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:

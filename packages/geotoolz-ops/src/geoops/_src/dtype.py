@@ -18,7 +18,20 @@ from jaxtyping import Float, Num, Shaped
 from numpy.typing import DTypeLike
 
 
-__all__ = ["as_float", "fill_for", "holds_fill"]
+__all__ = ["as_float", "fill_for", "float_dtype", "holds_fill"]
+
+
+def float_dtype(dtype: DTypeLike, min_dtype: DTypeLike = np.float32) -> np.dtype:
+    """The dtype `as_float` gives ``dtype`` data: floats kept, the rest promoted.
+
+    Example:
+        >>> float_dtype(np.uint16), float_dtype(np.int64), float_dtype(np.float16)
+        (dtype('float32'), dtype('float64'), dtype('float16'))
+    """
+    found = np.dtype(dtype)
+    if np.issubdtype(found, np.inexact):
+        return found
+    return np.result_type(found, min_dtype)
 
 
 def as_float(
@@ -50,10 +63,10 @@ def as_float(
         arr = np.asarray(arr)
         if np.issubdtype(arr.dtype, np.inexact):
             return arr
-        return arr.astype(np.result_type(arr, min_dtype), copy=False)
+        return arr.astype(float_dtype(arr.dtype, min_dtype), copy=False)
     if np.issubdtype(arr.dtype, np.inexact):
         return arr
-    return arr.astype(np.result_type(arr.dtype, min_dtype))
+    return arr.astype(float_dtype(arr.dtype, min_dtype))
 
 
 def holds_fill(dtype: DTypeLike, fill: Any) -> bool:

@@ -37,9 +37,9 @@ xrtoolz-ops = { workspace = true }
 # same commit, so uv needs them at one tag: `pipekit-array-v0.2.0` (94c766d)
 # carries ops 0.3.0, array 0.2.0 and train 0.2.0. Per-package tags make uv
 # report conflicting URLs for pipekit-ops.
-pipekit-ops = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-ops", tag = "pipekit-array-v0.3.4" }
-pipekit-array = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-array", tag = "pipekit-array-v0.3.4" }
-pipekit-train = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-train", tag = "pipekit-array-v0.3.4" }
+pipekit-ops = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-ops", tag = "pipekit-array-v0.3.6" }
+pipekit-array = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-array", tag = "pipekit-array-v0.3.6" }
+pipekit-train = { git = "https://github.com/jejjohnson/pipekit", subdirectory = "packages/pipekit-train", tag = "pipekit-array-v0.3.6" }
 # functax (interpolation plans with adjoints, the affine raster kernels) is
 # not on PyPI either, so it comes from GitHub at a release tag. Its base
 # install is NumPy-only (geoarray's affine kernels); `functax[jax]` brings
@@ -64,23 +64,22 @@ diagnostix = { git = "https://github.com/jejjohnson/diagnostix", tag = "v0.0.14"
 tracerax = { git = "https://github.com/jejjohnson/tracerax", tag = "v0.2.1" }
 
 [tool.uv]
-# radiomax v0.0.18 needs pipekit-array 0.3.4 (cumulative_max), at the tag
-# `pipekit-array-v0.3.4`, which carries pipekit-ops 0.4.2 unchanged.
-# geophysix, gridax and diagnostix still source pipekit at
-# `pipekit-ops-v0.4.2`, which uv sees as a conflicting URL, so the graph is
-# held on the newer tag (radiomax does the same). An override replaces every
-# requirement on its package, extras included: pipekit-array keeps the
-# [numpy,compat] that radiomax and geophysix ask for (xrtoolz-ops lists its
-# own xarray and scikit-learn), and pipekit-train keeps the [equinox] that
-# geopatcher's train extra asks for. Drop this once geophysix, gridax and
-# diagnostix pin pipekit-array-v0.3.4 or later.
+# The graph is held on `pipekit-array-v0.3.6`, which carries pipekit-ops 0.4.4
+# (the print system: summary, card, inspect, plot) and pipekit-array 0.3.6.
+# radiomax v0.0.18 sources `pipekit-array-v0.3.4`, and geophysix, gridax and
+# diagnostix source `pipekit-ops-v0.4.2`, which uv sees as conflicting URLs.
+# An override replaces every requirement on its package, extras included:
+# pipekit-array keeps the [numpy,compat] that radiomax and geophysix ask for
+# (xrtoolz-ops lists its own xarray and scikit-learn), and pipekit-train keeps
+# the [equinox] that geopatcher's train extra asks for. Drop this once
+# radiomax, geophysix, gridax and diagnostix pin pipekit-array-v0.3.6 or later.
 # geophysix is held on the tag above for the same reason: radiomax, gridax and
 # diagnostix source it at v0.0.13. Drop it once they pin v0.0.14 or later.
 override-dependencies = [
     "geophysix @ git+https://github.com/jejjohnson/geophysix@v0.0.14",
-    "pipekit-array[numpy,compat] @ git+https://github.com/jejjohnson/pipekit@pipekit-array-v0.3.4#subdirectory=packages/pipekit-array",
-    "pipekit-ops @ git+https://github.com/jejjohnson/pipekit@pipekit-array-v0.3.4#subdirectory=packages/pipekit-ops",
-    "pipekit-train[equinox] @ git+https://github.com/jejjohnson/pipekit@pipekit-array-v0.3.4#subdirectory=packages/pipekit-train",
+    "pipekit-array[numpy,compat] @ git+https://github.com/jejjohnson/pipekit@pipekit-array-v0.3.6#subdirectory=packages/pipekit-array",
+    "pipekit-ops @ git+https://github.com/jejjohnson/pipekit@pipekit-array-v0.3.6#subdirectory=packages/pipekit-ops",
+    "pipekit-train[equinox] @ git+https://github.com/jejjohnson/pipekit@pipekit-array-v0.3.6#subdirectory=packages/pipekit-train",
 ]
 # pyhdf 0.11.7 has the first wheel for Python 3.14, and its Apple Silicon wheels
 # need macOS 26; 0.11.6 still has wheels for macOS 14.

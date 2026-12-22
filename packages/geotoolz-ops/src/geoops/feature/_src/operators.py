@@ -17,6 +17,7 @@ from pipekit_ops import Operator
 from geoops._src.config import as_tuple
 from geoops._src.geo import pixel_xy, reject_geotensor, require_geoarray
 from geoops._src.shape import single_band
+from geoops._src.signature import insert_dim, spatial
 from geoops._src.valid import wrap_filled
 from geoops.feature._src.array import (
     canny_edges,
@@ -342,6 +343,10 @@ class Canny(Operator):
         self.low_threshold = low_threshold
         self.high_threshold = high_threshold
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A boolean edge map of the grid."""
+        return spatial(input_signature, bool)
+
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         edges = canny_edges(
             single_band(np.asarray(gt), name="Canny"),
@@ -488,6 +493,10 @@ class StructureTensor(Operator):
     def __init__(self, *, sigma: float = 1.0) -> None:
         self.sigma = sigma
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The two eigenvalues of the structure tensor, as bands."""
+        return insert_dim(spatial(input_signature, "float64"), "band", 2)
+
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         eigvals = structure_tensor_eigvals(
             single_band(np.asarray(gt, dtype=float), name="StructureTensor"),
@@ -531,6 +540,14 @@ class MultiscaleBasicFeatures(Operator):
         self.texture = texture
         self.sigma_min = sigma_min
         self.sigma_max = sigma_max
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """One ``float32`` band per feature and scale, as scikit-image counts them."""
+        per_scale = int(self.intensity) + int(self.edges) + 2 * int(self.texture)
+        scales = int(np.log2(self.sigma_max) - np.log2(self.sigma_min) + 1)
+        return insert_dim(
+            spatial(input_signature, "float32"), "band", per_scale * scales
+        )
 
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         stack = multiscale_features(

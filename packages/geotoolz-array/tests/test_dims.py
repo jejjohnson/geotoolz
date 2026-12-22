@@ -362,8 +362,10 @@ def test_summary_has_dims(x64: ModuleType) -> None:
 
     g = _scene((4, 3, 8, 6), dims="time band y x", coords=(BANDS,))
     pipe = Sequential([pa.Sel(dim="band", label="B8"), pa.Reduce("mean", dim="time")])
-    text = pipe.summary(g)
-    assert "?" not in text and "(y=8, x=6)" in text
+    text = pipe.summary(g, columns=("carrier", "shape", "dtype", "grid"))
+    assert "?" not in text
+    row = next(line for line in text.splitlines() if "(Reduce)" in line)
+    assert "y=8 x=6" in row and "EPSG:32613 20 m" in row
 
 
 # -- pytree --------------------------------------------------------------------------

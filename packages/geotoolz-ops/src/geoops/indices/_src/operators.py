@@ -27,10 +27,11 @@ Operators take keyword-only configuration and round-trip
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import numpy as np
-from pipekit_ops import Operator
+from pipekit_ops import Operator, Signature
 
 from geoops._src.bands import (
     BAND_NAME_KEYS,
@@ -42,6 +43,7 @@ from geoops._src.config import nested_config
 from geoops._src.coupling import Coupling
 from geoops._src.kernels import band_kernel, carrier_kernel
 from geoops._src.shape import band_dim, dim_axis
+from geoops._src.signature import band_map, float_like
 from geoops._src.valid import carried_fill, wrap_filled
 from geoops.indices._src.array import (
     arvi,
@@ -129,6 +131,10 @@ class NormalizedDifference(Operator):
         self.dim = band_dim(dim, axis, "NormalizedDifference")
         self.eps = eps
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The bands collapse to one float map (`band_kernel`)."""
+        return band_map(input_signature, self.dim)
+
     def _apply(self, gt: Any) -> Any:
         return band_kernel(
             normalized_difference,
@@ -205,6 +211,10 @@ class NDVI(Operator):
         self.dim = band_dim(dim, axis, "NDVI")
         self.eps = eps
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The bands collapse to one float map (`band_kernel`)."""
+        return band_map(input_signature, self.dim)
+
     def _apply(self, gt: Any) -> Any:
         return band_kernel(
             ndvi,
@@ -267,6 +277,10 @@ class NDWI(Operator):
         self.nir = nir
         self.dim = band_dim(dim, axis, "NDWI")
         self.eps = eps
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The bands collapse to one float map (`band_kernel`)."""
+        return band_map(input_signature, self.dim)
 
     def _apply(self, gt: Any) -> Any:
         return band_kernel(
@@ -336,6 +350,10 @@ class NDBI(Operator):
         self.dim = band_dim(dim, axis, "NDBI")
         self.eps = eps
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The bands collapse to one float map (`band_kernel`)."""
+        return band_map(input_signature, self.dim)
+
     def _apply(self, gt: Any) -> Any:
         return band_kernel(
             ndbi,
@@ -403,6 +421,10 @@ class NBR(Operator):
         self.swir2 = swir2
         self.dim = band_dim(dim, axis, "NBR")
         self.eps = eps
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The bands collapse to one float map (`band_kernel`)."""
+        return band_map(input_signature, self.dim)
 
     def _apply(self, gt: Any) -> Any:
         return band_kernel(
@@ -474,6 +496,10 @@ class SAVI(Operator):
         self.L = L
         self.dim = band_dim(dim, axis, "SAVI")
         self.eps = eps
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The bands collapse to one float map (`band_kernel`)."""
+        return band_map(input_signature, self.dim)
 
     def _apply(self, gt: Any) -> Any:
         return band_kernel(
@@ -559,6 +585,10 @@ class EVI(Operator):
         self.dim = band_dim(dim, axis, "EVI")
         self.eps = eps
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The bands collapse to one float map (`band_kernel`)."""
+        return band_map(input_signature, self.dim)
+
     def _apply(self, gt: Any) -> Any:
         return band_kernel(
             evi,
@@ -631,6 +661,10 @@ class EVI2(Operator):
         self.nir = nir
         self.dim = band_dim(dim, axis, "EVI2")
         self.eps = eps
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The bands collapse to one float map (`band_kernel`)."""
+        return band_map(input_signature, self.dim)
 
     def _apply(self, gt: Any) -> Any:
         return band_kernel(
@@ -708,6 +742,10 @@ class ARVI(Operator):
         self.dim = band_dim(dim, axis, "ARVI")
         self.eps = eps
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The bands collapse to one float map (`band_kernel`)."""
+        return band_map(input_signature, self.dim)
+
     def _apply(self, gt: Any) -> Any:
         return band_kernel(
             arvi,
@@ -776,6 +814,10 @@ class GCI(Operator):
         self.dim = band_dim(dim, axis, "GCI")
         self.eps = eps
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The bands collapse to one float map (`band_kernel`)."""
+        return band_map(input_signature, self.dim)
+
     def _apply(self, gt: Any) -> Any:
         return band_kernel(
             gci,
@@ -841,6 +883,10 @@ class kNDVI(Operator):
         self.nir = nir
         self.dim = band_dim(dim, axis, "kNDVI")
         self.eps = eps
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The bands collapse to one float map (`band_kernel`)."""
+        return band_map(input_signature, self.dim)
 
     def _apply(self, gt: Any) -> Any:
         return band_kernel(
@@ -914,6 +960,10 @@ class MNDWI(Operator):
         self.dim = band_dim(dim, axis, "MNDWI")
         self.eps = eps
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The bands collapse to one float map (`band_kernel`)."""
+        return band_map(input_signature, self.dim)
+
     def _apply(self, gt: Any) -> Any:
         return band_kernel(
             mndwi,
@@ -981,6 +1031,10 @@ class NDMI(Operator):
         self.swir1 = swir1
         self.dim = band_dim(dim, axis, "NDMI")
         self.eps = eps
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The bands collapse to one float map (`band_kernel`)."""
+        return band_map(input_signature, self.dim)
 
     def _apply(self, gt: Any) -> Any:
         return band_kernel(
@@ -1052,6 +1106,10 @@ class NDSI(Operator):
         self.dim = band_dim(dim, axis, "NDSI")
         self.eps = eps
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The bands collapse to one float map (`band_kernel`)."""
+        return band_map(input_signature, self.dim)
+
     def _apply(self, gt: Any) -> Any:
         return band_kernel(
             ndsi,
@@ -1113,6 +1171,10 @@ class NBR2(Operator):
         self.swir2 = swir2
         self.dim = band_dim(dim, axis, "NBR2")
         self.eps = eps
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The bands collapse to one float map (`band_kernel`)."""
+        return band_map(input_signature, self.dim)
 
     def _apply(self, gt: Any) -> Any:
         return band_kernel(
@@ -1200,6 +1262,10 @@ class BAIS2(Operator):
         self.dim = band_dim(dim, axis, "BAIS2")
         self.eps = eps
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The bands collapse to one float map (`band_kernel`)."""
+        return band_map(input_signature, self.dim)
+
     def _apply(self, gt: Any) -> Any:
         return band_kernel(
             bais2,
@@ -1252,6 +1318,10 @@ class dNBR(Operator):
     coupling: ClassVar[Coupling] = Coupling(
         couples={"band", "time"}, effects={"band": "reduce", "time": "reduce"}
     )
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The same grid, as floats."""
+        return float_like(input_signature)
 
     def _apply(self, pre: Any, post: Any) -> Any:
         return carrier_kernel(dnbr, pre, post, name="dNBR")
@@ -1324,6 +1394,10 @@ class BSI(Operator):
         self.dim = band_dim(dim, axis, "BSI")
         self.eps = eps
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The bands collapse to one float map (`band_kernel`)."""
+        return band_map(input_signature, self.dim)
+
     def _apply(self, gt: Any) -> Any:
         return band_kernel(
             bsi,
@@ -1390,6 +1464,10 @@ class IronOxide(Operator):
         self.blue = blue
         self.dim = band_dim(dim, axis, "IronOxide")
         self.eps = eps
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The bands collapse to one float map (`band_kernel`)."""
+        return band_map(input_signature, self.dim)
 
     def _apply(self, gt: Any) -> Any:
         return band_kernel(
@@ -1461,6 +1539,10 @@ class ClayMinerals(Operator):
         self.dim = band_dim(dim, axis, "ClayMinerals")
         self.eps = eps
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The bands collapse to one float map (`band_kernel`)."""
+        return band_map(input_signature, self.dim)
+
     def _apply(self, gt: Any) -> Any:
         return band_kernel(
             clay_minerals,
@@ -1521,6 +1603,10 @@ class CIRI(Operator):
         self.cirrus = cirrus
         self.dim = band_dim(dim, axis, "CIRI")
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The bands collapse to one float map (`band_kernel`)."""
+        return band_map(input_signature, self.dim)
+
     def _apply(self, gt: Any) -> Any:
         return band_kernel(ciri, gt, (self.cirrus,), dim=self.dim, name="CIRI")
 
@@ -1565,6 +1651,21 @@ class AppendIndex(Operator):
     ) -> None:
         self.index_op = index_op
         self.dim = band_dim(dim, axis, "AppendIndex")
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """One more band along ``dim``, the dtype that holds both."""
+        index = self.index_op.compute_output_signature(input_signature)
+        if not isinstance(index, Signature) or not isinstance(
+            input_signature, Signature
+        ):
+            return None
+        sizes = dict(input_signature.dims)
+        if self.dim not in sizes:
+            return None
+        n = sizes[self.dim]
+        dtypes = [d for d in (input_signature.dtype, index.dtype) if d is not None]
+        out = input_signature.replace_dims({self.dim: None if n is None else n + 1})
+        return replace(out, dtype=np.result_type(*dtypes).name if dtypes else None)
 
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         axis = dim_axis(gt, self.dim, name="AppendIndex")

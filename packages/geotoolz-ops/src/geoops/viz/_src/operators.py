@@ -39,6 +39,7 @@ their ``uint8`` outputs carry ``fill_value=0`` and write ``0``
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import Any, ClassVar
 
 import numpy as np
@@ -61,6 +62,7 @@ from geoops._src.geo import (
 )
 from geoops._src.optional import optional_module, optional_name
 from geoops._src.shape import band_dim, dim_axis, over_frames
+from geoops._src.signature import insert_dim, spatial, with_dtype
 from geoops._src.valid import (
     carried_fill,
     invalid_values,
@@ -83,6 +85,10 @@ from geoops.viz._src.array import (
     rgba_from_categories,
     rgba_from_scalar,
 )
+
+
+#: the bands of an RGBA image, as the display labels them
+_RGBA = ("red", "green", "blue", "alpha")
 
 
 class Composite(SelectBands):
@@ -314,6 +320,10 @@ class StretchToUint8(Operator):
         self.upper = upper
         self.reduce_axes = as_tuple(reduce_axes)
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The same dims, as ``uint8``."""
+        return with_dtype(input_signature, "uint8")
+
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         # Nodata comes back NaN from PercentileClip and casts to the 0 fill.
         stretched = PercentileClip(
@@ -448,6 +458,15 @@ class RGBRecipe(Operator):
         if any(g <= 0 for g in self.gamma):
             raise ValueError(f"gamma must be positive; got {self.gamma}.")
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """Three ``float32`` bands: red, green and blue."""
+        out = insert_dim(with_dtype(input_signature, "float32"), self.dim, 3)
+        return (
+            None
+            if out is None
+            else replace(out, labels={self.dim: ("red", "green", "blue")})
+        )
+
     @over_frames
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         axis = dim_axis(gt, self.dim, name="RGBRecipe")
@@ -561,6 +580,11 @@ class ApplyColormap(Operator):
         self.vmax = vmax
         self.nan_color = nan_color
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A four-band ``uint8`` RGBA image of the grid."""
+        out = insert_dim(spatial(input_signature, "uint8"), "band", 4)
+        return None if out is None else replace(out, labels={"band": _RGBA})
+
     @over_frames
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         cmap = _get_colormap(self.name)
@@ -620,6 +644,11 @@ class ApplyDiscreteColormap(Operator):
     ) -> None:
         pairs = mapping_from_pairs(mapping) or {}
         self.mapping = {int(k): tuple(v) for k, v in pairs.items()}
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A four-band ``uint8`` RGBA image of the grid."""
+        out = insert_dim(spatial(input_signature, "uint8"), "band", 4)
+        return None if out is None else replace(out, labels={"band": _RGBA})
 
     @over_frames
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
@@ -684,6 +713,10 @@ class Hillshade(Operator):
         self.z_factor = z_factor
         self.x_resolution = x_resolution
         self.y_resolution = y_resolution
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A ``uint8`` shade map of the grid."""
+        return spatial(input_signature, "uint8")
 
     @over_frames
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
@@ -755,6 +788,11 @@ class ShadedRelief(Operator):
         self.altitude_deg = altitude_deg
         self.colormap = colormap
         self.z_factor = z_factor
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A four-band ``uint8`` RGBA image of the grid."""
+        out = insert_dim(spatial(input_signature, "uint8"), "band", 4)
+        return None if out is None else replace(out, labels={"band": _RGBA})
 
     @over_frames
     def _apply(self, gt: GeoArray) -> GeoArray:
@@ -878,6 +916,11 @@ class AnnotatePolygons(Operator):
         self.color = color
         self.width = width
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A four-band ``uint8`` RGBA image of the grid."""
+        out = insert_dim(spatial(input_signature, "uint8"), "band", 4)
+        return None if out is None else replace(out, labels={"band": _RGBA})
+
     @over_frames
     def _apply(self, gt: GeoArray) -> GeoArray:
         feature = "geoops.viz.AnnotatePolygons"
@@ -970,6 +1013,11 @@ class AnnotatePoints(Operator):
         self.points = points
         self.radius = radius
         self.color = color
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A four-band ``uint8`` RGBA image of the grid."""
+        out = insert_dim(spatial(input_signature, "uint8"), "band", 4)
+        return None if out is None else replace(out, labels={"band": _RGBA})
 
     @over_frames
     def _apply(self, gt: GeoArray) -> GeoArray:

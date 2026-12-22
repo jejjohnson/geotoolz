@@ -50,6 +50,9 @@ from pipekit_ops import (
     to_backend,
 )
 
+# registers the Dataset signature reader with pipekit's display
+from xrops._src import display as _display  # noqa: F401
+
 
 def _parts(value: Any) -> Iterator[Any]:
     """What of ``value`` has a backend: its variables, leaves or items, or itself."""

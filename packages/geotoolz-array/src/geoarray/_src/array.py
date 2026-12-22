@@ -50,6 +50,7 @@ from geoarray._src.grid import (
     Transform,
     as_crs,
     as_transform,
+    crs_label,
     shift_scale_transform,
 )
 
@@ -363,9 +364,8 @@ def _crs_label(crs: pyproj.CRS | None) -> str:
     """A short label for repr: ``EPSG:32613``, or the CRS name."""
     if crs is None:
         return "None"
-    authority = crs.to_authority()
-    if authority is not None:
-        return f"{authority[0]}:{authority[1]}"
+    if crs.to_authority() is not None:
+        return str(crs_label(crs))
     return repr(crs.name)
 
 

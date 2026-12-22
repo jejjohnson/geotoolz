@@ -37,11 +37,12 @@ import einx as _einx
 import numpy as np
 from affine import Affine
 from geoarray import GeoArray
-from pipekit_ops import Operator
+from pipekit_ops import Operator, Signature
 
 from geoops._src.config import mapping_from_pairs, mapping_to_pairs
 from geoops._src.coupling import Coupling
 from geoops._src.geo import affine_of, reject_geotensor
+from geoops._src.signature import resize_spatial, scale_res, with_dtype
 from geoops._src.valid import (
     carried_fill,
     carrier_fill_value,
@@ -542,6 +543,24 @@ class SpatialPool(Operator):
         self.factor = _pool_factor(factor)
         self._fn = _resolve_reduction(reduce, name="SpatialPool")
         self.reduce = reduce
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """The grid pooled by ``factor``; floats, unless extrema of integers."""
+        if not isinstance(input_signature, Signature):
+            return None
+        fy, fx = self.factor
+        (_, h), (_, w) = input_signature.dims[-2:]
+        out = resize_spatial(
+            scale_res(input_signature, fy, fx),
+            None if h is None else h // fy,
+            None if w is None else w // fx,
+        )
+        dtype = input_signature.dtype
+        if dtype is None or np.issubdtype(np.dtype(dtype), np.inexact):
+            return out
+        if self.reduce in ("max", "min") and np.issubdtype(np.dtype(dtype), np.integer):
+            return out
+        return with_dtype(out, "float64")
 
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         reject_geotensor(gt, type(self).__name__)

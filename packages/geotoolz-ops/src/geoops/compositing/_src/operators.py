@@ -56,6 +56,7 @@ from geoops._src.bands import (
 from geoops._src.coupling import Coupling
 from geoops._src.geo import reject_geotensor, require_grid_match
 from geoops._src.shape import gather_inputs
+from geoops._src.signature import without
 from geoops._src.valid import (
     carried_fill,
     invalid_values,
@@ -256,6 +257,11 @@ class MedianComposite(Operator):
         """A tuple output breaks carrier-in / carrier-out (last step only)."""
         return self.return_count
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """One frame from a ``time`` stack; unknown for frames passed one by one."""
+        names = {n for n, _ in getattr(input_signature, "dims", ())}
+        return without(input_signature, "time") if "time" in names else None
+
     def _apply(
         self, *frames: GeoArray | np.ndarray | Sequence[GeoArray | np.ndarray]
     ) -> GeoArray | np.ndarray | tuple[GeoArray | np.ndarray, GeoArray | np.ndarray]:
@@ -327,6 +333,11 @@ class MaxNDVIComposite(Operator):
     def _terminal(self) -> bool:  # ty: ignore[invalid-attribute-override]
         """A tuple output breaks carrier-in / carrier-out (last step only)."""
         return self.return_index
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """One frame from a ``time`` stack; unknown for frames passed one by one."""
+        names = {n for n, _ in getattr(input_signature, "dims", ())}
+        return without(input_signature, "time") if "time" in names else None
 
     def _apply(
         self, *frames: GeoArray | np.ndarray | Sequence[GeoArray | np.ndarray]
@@ -443,6 +454,11 @@ class CloudFreeComposite(Operator):
     def _terminal(self) -> bool:  # ty: ignore[invalid-attribute-override]
         """A tuple output breaks carrier-in / carrier-out (last step only)."""
         return self.return_count
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """One frame from a ``time`` stack; unknown for frames passed one by one."""
+        names = {n for n, _ in getattr(input_signature, "dims", ())}
+        return without(input_signature, "time") if "time" in names else None
 
     def _apply(
         self, *pairs: tuple[GeoArray | np.ndarray, Any]
@@ -643,6 +659,11 @@ class BAPComposite(Operator):
             [_score_array(s, spatial_shape) for s in (view, recency, cloud, opacity)]
         )
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """One frame from a ``time`` stack; unknown for frames passed one by one."""
+        names = {n for n, _ in getattr(input_signature, "dims", ())}
+        return without(input_signature, "time") if "time" in names else None
+
     def _apply(
         self, *pairs: tuple[GeoArray | np.ndarray, Mapping[str, Any]]
     ) -> GeoArray | np.ndarray | tuple[GeoArray | np.ndarray, GeoArray | np.ndarray]:
@@ -717,6 +738,11 @@ class MinCloudComposite(Operator):
     def _terminal(self) -> bool:  # ty: ignore[invalid-attribute-override]
         """A tuple output breaks carrier-in / carrier-out (last step only)."""
         return self.return_count
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """One frame from a ``time`` stack; unknown for frames passed one by one."""
+        names = {n for n, _ in getattr(input_signature, "dims", ())}
+        return without(input_signature, "time") if "time" in names else None
 
     def _apply(
         self, *pairs: tuple[GeoArray | np.ndarray, Any]

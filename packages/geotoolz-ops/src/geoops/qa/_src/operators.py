@@ -57,6 +57,7 @@ References:
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import Any, ClassVar
 
 import numpy as np
@@ -69,6 +70,7 @@ from geoops._src.coupling import Coupling
 from geoops._src.geo import reject_geotensor
 from geoops._src.kernels import mask_kernel
 from geoops._src.shape import band_dim, dim_axis, over_frames
+from geoops._src.signature import collapse, insert_dim, with_dtype, without
 from geoops._src.valid import invalid_values, valid_pixels, wrap_filled
 from geoops._src.wrap import wrap_like
 from geoops.qa._src.array import (
@@ -309,6 +311,11 @@ def _decode_targets_to_mask(
     return out
 
 
+def _first_dim(sig: Any) -> str | None:
+    """The first dim of ``sig``, where `DecodeBitmask` stacks its layers."""
+    return sig.dims[0][0] if sig is not None and sig.dims else None
+
+
 def _preset_mask(gt: Any, op: Any, sensor: str, name: str) -> Any:
     """A sensor preset's mask: ``op.targets`` of ``sensor`` OR-ed, on any carrier."""
     _registry_bit_groups(sensor, op.targets)  # unknown targets fail eagerly
@@ -396,6 +403,16 @@ class DecodeBitmask(Operator):
         self.mode = mode
         self.qa_band = qa_band
         self.dim = band_dim(dim, axis, "DecodeBitmask")
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """One boolean layer per entry of ``bits``, on ``band``."""
+        names = tuple(self.bits)
+        if self.qa_band is None:
+            base = with_dtype(input_signature, bool)
+        else:
+            base = without(input_signature, self.dim, bool)
+        out = insert_dim(base, "band", len(names), before=_first_dim(base))
+        return None if out is None else replace(out, labels={"band": names})
 
     @over_frames
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
@@ -493,6 +510,10 @@ class MaskInvalid(Operator):
         self.invalid_value = invalid_value
         self.dim = band_dim(dim, axis, "MaskInvalid")
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A boolean mask, ``dim`` reduced away."""
+        return without(input_signature, self.dim, bool)
+
     @over_frames
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         reject_geotensor(gt, type(self).__name__)
@@ -560,6 +581,12 @@ class _QAMask(Operator):
         self.mode = mode
         self.dim = band_dim(dim, axis, "_QAMask")
         self.invert = invert
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A boolean mask of the QA band, or of every element without one."""
+        if self.qa_band is None:
+            return with_dtype(input_signature, bool)
+        return collapse(input_signature, self.dim, dtype=bool)
 
     def _apply(self, gt: Any) -> Any:
         _check_definition(self.bits, self.values)
@@ -685,6 +712,10 @@ class MaskNoData(_QAMask):
         couples={"band"}, effects={"band": "reduce"}
     )
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A boolean mask, ``dim`` reduced away."""
+        return without(input_signature, self.dim, bool)
+
     @over_frames
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         reject_geotensor(gt, type(self).__name__)
@@ -759,6 +790,12 @@ class MaskSaturated(Operator):
         self.reduce_bands = reduce_bands
         self.dim = band_dim(dim, axis, "MaskSaturated")
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A boolean mask; bands reduced away when one is picked or ``reduce_bands``."""
+        if self.qa_band is not None or self.reduce_bands:
+            return without(input_signature, self.dim, bool)
+        return with_dtype(input_signature, bool)
+
     @over_frames
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         axis = dim_axis(gt, self.dim, name="MaskSaturated")
@@ -830,6 +867,12 @@ class S2QA60(Operator):
         self.targets = tuple(str(target) for target in targets)
         self.dim = band_dim(dim, axis, "S2QA60")
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A boolean mask of the QA band, or of every element without one."""
+        if self.qa_band is None:
+            return with_dtype(input_signature, bool)
+        return collapse(input_signature, self.dim, dtype=bool)
+
     def _apply(self, gt: Any) -> Any:
         return _preset_mask(gt, self, "s2_qa60", "S2QA60")
 
@@ -896,6 +939,12 @@ class S2SCL(Operator):
         self.qa_band = qa_band
         self.targets = tuple(str(name) for name in targets)
         self.dim = band_dim(dim, axis, "S2SCL")
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A boolean mask of the QA band, or of every element without one."""
+        if self.qa_band is None:
+            return with_dtype(input_signature, bool)
+        return collapse(input_signature, self.dim, dtype=bool)
 
     def _apply(self, gt: Any) -> Any:
         return _preset_mask(gt, self, "s2_scl", "S2SCL")
@@ -990,6 +1039,12 @@ class LandsatQA_PIXEL(Operator):
         self.sensor = sensor
         self.dim = band_dim(dim, axis, "LandsatQA_PIXEL")
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A boolean mask of the QA band, or of every element without one."""
+        if self.qa_band is None:
+            return with_dtype(input_signature, bool)
+        return collapse(input_signature, self.dim, dtype=bool)
+
     def _apply(self, gt: Any) -> Any:
         registry_key = self._SENSOR_KEYS[self.sensor]
         return _preset_mask(gt, self, registry_key, "LandsatQA_PIXEL")
@@ -1056,6 +1111,12 @@ class MODISStateQA(Operator):
         self.targets = tuple(str(target) for target in targets)
         self.dim = band_dim(dim, axis, "MODISStateQA")
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A boolean mask of the QA band, or of every element without one."""
+        if self.qa_band is None:
+            return with_dtype(input_signature, bool)
+        return collapse(input_signature, self.dim, dtype=bool)
+
     def _apply(self, gt: Any) -> Any:
         return _preset_mask(gt, self, "modis_state_qa", "MODISStateQA")
 
@@ -1116,6 +1177,10 @@ class EMITBandMask(Operator):
         self.dilation = dilation
         self.dim = dim
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A boolean mask, ``dim`` reduced away."""
+        return without(input_signature, self.dim, bool)
+
     @over_frames
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         reject_geotensor(gt, "EMITBandMask")
@@ -1175,6 +1240,10 @@ class EMITL2AMask(Operator):
         self.targets = tuple(str(target) for target in targets)
         _registry_bit_groups("emit_l2a_mask", self.targets)
         self.dim = dim
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A boolean mask, ``dim`` reduced away."""
+        return without(input_signature, self.dim, bool)
 
     @over_frames
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:

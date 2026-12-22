@@ -27,6 +27,7 @@ from geoops._src.config import as_tuple, mapping_from_pairs, mapping_to_pairs
 from geoops._src.geo import require_grid_match
 from geoops._src.labels import Connectivity, connectivity_structure
 from geoops._src.shape import over_frames, single_band
+from geoops._src.signature import spatial, with_dtype
 from geoops._src.valid import (
     carried_fill,
     mask_invalid_to_nan,
@@ -134,6 +135,10 @@ class SLIC(Operator):
         self.dim = band_dim(dim, axis, "SLIC", legacy=(0, -3))
         self.start_label = start_label
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """An ``int32`` label map of the grid."""
+        return spatial(input_signature, "int32")
+
     @over_frames
     def _apply(
         self,
@@ -216,6 +221,10 @@ class Felzenszwalb(Operator):
         self.sigma = sigma
         self.min_area_px = min_area_px
         self.dim = band_dim(dim, axis, "Felzenszwalb", legacy=(0, -3))
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """An ``int32`` label map of the grid."""
+        return spatial(input_signature, "int32")
 
     @over_frames
     def _apply(
@@ -310,6 +319,10 @@ class Quickshift(Operator):
         # which raises on any input that is not exactly 3-channel RGB.
         self.convert2lab = convert2lab
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """An ``int32`` label map of the grid."""
+        return spatial(input_signature, "int32")
+
     @over_frames
     def _apply(
         self,
@@ -389,6 +402,10 @@ class Watershed(Operator):
         self.compactness = compactness
         self.watershed_line = watershed_line
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """An ``int32`` label map of the grid."""
+        return spatial(input_signature, "int32")
+
     @over_frames
     def _apply(
         self,
@@ -459,6 +476,10 @@ class ChanVese(Operator):
         self.tol = tol
         self.max_num_iter = max_num_iter
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """An ``int32`` label map of the grid."""
+        return spatial(input_signature, "int32")
+
     @over_frames
     def _apply(self, gt: GeoArrayType | np.ndarray) -> GeoArrayType | np.ndarray:
         chan_vese = optional_name(
@@ -513,6 +534,10 @@ class RandomWalker(Operator):
         self.beta = beta
         self.mode = mode
         self.tol = tol
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """An ``int32`` label map of the grid."""
+        return spatial(input_signature, "int32")
 
     @over_frames
     def _apply(
@@ -588,6 +613,10 @@ class Threshold(Operator):
         self.threshold = threshold
         self.nbins = nbins
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A boolean mask of the input's dims."""
+        return with_dtype(input_signature, bool)
+
     @over_frames
     def _apply(self, gt: GeoArrayType | np.ndarray) -> GeoArrayType | np.ndarray:
         mask = threshold_mask(mask_invalid_to_nan(gt), self.threshold, nbins=self.nbins)
@@ -616,6 +645,10 @@ class ExpandLabels(Operator):
 
     def __init__(self, *, distance: float = 1.0) -> None:
         self.distance = distance
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """An ``int32`` label map of the grid."""
+        return spatial(input_signature, "int32")
 
     @over_frames
     def _apply(self, gt: GeoArrayType | np.ndarray) -> GeoArrayType | np.ndarray:
@@ -691,6 +724,10 @@ class MergeNearbyInstances(Operator):
         self.classes = mapping_from_pairs(classes)
         self.start_label = int(start_label)
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """An ``int32`` label map of the grid."""
+        return spatial(input_signature, "int32")
+
     @over_frames
     def _apply(self, gt: GeoArrayType | np.ndarray) -> GeoArrayType | np.ndarray:
         labels_in = single_band(np.asarray(gt), name="MergeNearbyInstances")
@@ -762,6 +799,10 @@ class MaskNMS(Operator):
         self.iou_threshold = float(iou_threshold)
         self.scores = None if scores is None else np.asarray(scores, dtype=float)
         self.start_label = int(start_label)
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """An ``int32`` label map of the grid."""
+        return spatial(input_signature, "int32")
 
     @over_frames
     def _apply(self, gt: GeoArrayType | np.ndarray) -> GeoArrayType | np.ndarray:

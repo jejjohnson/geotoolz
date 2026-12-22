@@ -48,7 +48,7 @@ from typing import Any, ClassVar
 
 import numpy as np
 from geoarray import GeoArray
-from pipekit_ops import Operator
+from pipekit_ops import Operator, Signature
 
 from geoops._src.bands import (
     BandRef,
@@ -65,6 +65,7 @@ from geoops._src.config import jsonable
 from geoops._src.coupling import Coupling
 from geoops._src.geo import grid_matches, reject_geotensor
 from geoops._src.shape import band_dim, dim_axis, keep_band_axis
+from geoops._src.signature import bands_changed, collapse, float_like, with_dtype
 from geoops._src.valid import carried_fill, wrap_filled
 from geoops._src.wrap import wrap_like
 from geoops.spectral._src.array import (
@@ -129,6 +130,15 @@ class SelectBands(Operator):
     ) -> None:
         self.bands = bands
         self.dim = band_dim(dim, axis, "SelectBands")
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """``dim`` keeps the selected bands."""
+        if not isinstance(input_signature, Signature):
+            return None
+        if self.dim not in dict(input_signature.dims):
+            return None
+        out = bands_changed(input_signature, self.dim)
+        return out.replace_dims({self.dim: len(self.bands)})
 
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         axis = dim_axis(gt, self.dim, name="SelectBands")
@@ -396,6 +406,10 @@ class BandMath(Operator):
         self.band_names = band_names
         self.dim = band_dim(dim, axis, "BandMath")
 
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """One map from the bands; the expression decides the dtype."""
+        return with_dtype(collapse(input_signature, self.dim), None)
+
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         axis = dim_axis(gt, self.dim, name="BandMath")
         arr = np.asarray(gt)
@@ -461,6 +475,10 @@ class BandRatio(Operator):
         self.denominator = denominator
         self.eps = eps
         self.dim = band_dim(dim, axis, "BandRatio")
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """One float map from two bands."""
+        return collapse(float_like(input_signature), self.dim)
 
     def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
         out = band_ratio(

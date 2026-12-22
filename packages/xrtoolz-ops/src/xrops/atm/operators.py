@@ -173,7 +173,9 @@ class ColumnIntegral(Operator):
         self.variable = variable
         self.dim = dim
         self.coord = coord
-        self.name = name
+        # ``name`` is the output variable here, and pipekit's display name too;
+        # pipekit types its setter ``str``, so ``None`` (the default name) needs this
+        self.name = name  # ty: ignore[invalid-assignment]
 
     def _apply(self, ds: xr.Dataset) -> xr.Dataset:
         name = self.name if self.name is not None else f"{self.variable}_column"

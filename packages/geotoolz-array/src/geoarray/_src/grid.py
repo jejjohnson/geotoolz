@@ -35,7 +35,9 @@ __all__ = [
     "apply_transform",
     "as_crs",
     "as_transform",
+    "crs_label",
     "crs_string",
+    "res_label",
     "shift_scale_transform",
 ]
 
@@ -121,6 +123,51 @@ def crs_string(crs: pyproj.CRS | None) -> str | None:
         if pyproj.CRS.from_user_input(candidate) == crs:
             return candidate
     return crs.to_wkt()
+
+
+def crs_label(crs: pyproj.CRS | None) -> str | None:
+    """A short name for ``crs`` to show people: ``"EPSG:32613"``, else its name.
+
+    Unlike `crs_string` it is for display, never for rebuilding the CRS.
+
+    Example:
+        >>> crs_label(pyproj.CRS.from_epsg(4326))
+        'EPSG:4326'
+    """
+    if crs is None:
+        return None
+    authority = crs.to_authority()
+    if authority is not None:
+        return f"{authority[0]}:{authority[1]}"
+    return crs.name or None
+
+
+#: CRS axis units -> the short form shown after a resolution
+_UNITS = {"metre": "m", "meter": "m", "degree": "°", "US survey foot": "ftUS"}
+
+
+def res_label(res: Any, unit: pyproj.CRS | str | None = None) -> str:
+    """A pixel size to show people: ``"20 m"``, ``"0.25°"`` or ``"20x30 m"``.
+
+    Args:
+        res: One number, or ``(x, y)`` sizes; signs are dropped.
+        unit: The CRS whose first axis gives the unit, or the unit itself
+            (``"m"``); ``None`` for none.
+
+    Example:
+        >>> res_label((20.0, -20.0), pyproj.CRS.from_epsg(32613))
+        '20 m'
+        >>> res_label(0.25, "°")
+        '0.25°'
+    """
+    rx, ry = (res, res) if np.ndim(res) == 0 else tuple(res)
+    rx, ry = abs(float(rx)), abs(float(ry))
+    if isinstance(unit, pyproj.CRS):
+        name = unit.axis_info[0].unit_name if unit.axis_info else ""
+        unit = _UNITS.get(name, name)
+    unit = unit or ""
+    size = f"{rx:g}" if np.isclose(rx, ry) else f"{rx:g}x{ry:g}"
+    return f"{size}{unit}" if unit in ("", "°") else f"{size} {unit}"
 
 
 def _as_index(value: Any, name: str) -> int:

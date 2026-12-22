@@ -42,6 +42,7 @@ from geoarray._src.attrs import PER_BAND_KEYS, concat_bands, drop_band_keys
 from geoarray._src.backend import backend_of, namespace
 from geoarray._src.carriers import GeoPoints, GeoSwath, _as_int_leaf, _build
 from geoarray._src.coords import LabelAxis
+from geoarray._src.display import carrier_signature
 from geoarray._src.errors import GridMismatchError
 from geoarray._src.geometry import (
     _require_carriers,
@@ -256,10 +257,8 @@ class GeoArrayAdapter(_SharedMethods):
         return tuple(_require_same_grid(gs, "check_compatible"))
 
     def signature(self, x: GeoArray) -> Signature:
-        """Dims with their sizes, and the dtype's name."""
-        return Signature(
-            dims=tuple(zip(x.dims, x.shape, strict=True)), dtype=str(x.dtype)
-        )
+        """Dims, dtype, labels and the geo display fields (`carrier_signature`)."""
+        return carrier_signature(x)
 
     # -- fast paths ------------------------------------------------------------
 
@@ -461,10 +460,8 @@ class _GeolocatedAdapter(_SharedMethods):
         return x.batch_dims
 
     def signature(self, x: Any) -> Signature:
-        """Dims with their sizes, and the dtype's name."""
-        return Signature(
-            dims=tuple(zip(x.dims, x.shape, strict=True)), dtype=str(x.dtype)
-        )
+        """Dims, dtype, labels and the geo display fields (`carrier_signature`)."""
+        return carrier_signature(x)
 
     def _keeps_geometry(self, k: Any) -> bool:
         return isinstance(k, slice) or (
