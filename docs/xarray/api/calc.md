@@ -20,6 +20,12 @@ The stencils are geoops's diagnostic difference kernel (`geoops.geom.difference`
 
 ::: xrops.grad.Difference
 
+::: xrops.grad.Laplacian
+
+::: xrops.grad.Divergence
+
+::: xrops.grad.Curl
+
 ## Differential operators
 
 These pure functions back the operators above; each takes `xr.DataArray`/`xr.Dataset` and a `dim:` argument.
