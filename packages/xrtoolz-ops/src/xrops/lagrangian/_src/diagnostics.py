@@ -109,9 +109,19 @@ def _regions(regions: Any, grid: Any, feature: str) -> tuple[Any, list[str], flo
 
 
 def _region_time(
-    trajectories: xr.Dataset, path: np.ndarray, regions: Any, feature: str
+    trajectories: xr.Dataset,
+    path: np.ndarray,
+    regions: Any,
+    feature: str,
+    *,
+    after_gaps: bool = False,
 ) -> Any:
-    """The seconds each particle spends in each region [particle, region]."""
+    """The seconds each particle spends in each region [particle, region].
+
+    An interval counts when both its ends are known. With ``after_gaps`` its end
+    is enough: the time is then no residence, but it is positive wherever the
+    particle was seen.
+    """
     jnp = bridge.require("jax.numpy", feature)
     jax = bridge.require("jax", feature)
     n_particles = path.shape[1]
@@ -135,7 +145,7 @@ def _region_time(
         spent.init(),
         (
             jnp.asarray(np.nan_to_num(path[1:])),
-            jnp.asarray(known[1:] & known[:-1]),
+            jnp.asarray(known[1:] & (after_gaps | known[:-1])),
             jnp.asarray(seconds),
         ),
     )
@@ -229,7 +239,7 @@ def connectivity_matrix(
         path = _wrapped(_path(trajectories), west)
         start = jnp.asarray(path[0])
         if visited:
-            spent = _region_time(trajectories, path, made, feature)
+            spent = _region_time(trajectories, path, made, feature, after_gaps=True)
             values = analysis.visited_connectivity(start, spent, made)
         else:
             values = analysis.connectivity(start, jnp.asarray(path[-1]), made)

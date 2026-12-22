@@ -242,6 +242,17 @@ def test_connectivity_at_the_end_and_on_the_way(tracks, halves) -> None:
     assert np.isnan(nobody.sel(source="east")).all()
 
 
+def test_a_drifter_seen_after_a_gap_is_a_visit_but_no_residence(halves) -> None:
+    lon = np.array([[0.0, np.nan, 3.0]])
+    track = make_trajectory(
+        lon, 0.0 * lon, time=START + np.arange(3) * np.timedelta64(1, "D")
+    )
+    visited = connectivity_matrix(track, regions=halves, visited=True)
+    np.testing.assert_allclose(visited[0], [0.0, 1.0])
+    # where it was during the gap is unknown, so no time is counted
+    np.testing.assert_allclose(residence_time(track, regions=halves), 0.0)
+
+
 def test_regionmask_regions_need_the_cells(tracks, halves) -> None:
     west = np.array([[-2, -2], [1.4, -2], [1.4, 2], [-2, 2]])
     regions = regionmask.Regions([west], names=["Alboran"])
