@@ -34,7 +34,7 @@ pip install 'geotoolz-catalog[duckdb,stac]'   # add extras as needed
 | `[earthaccess]` / `[gee]` | `EarthAccessSource` / `GEESource` | NASA Earthdata / Earth Engine discovery |
 | `[sources-all]` | `[earthaccess]` + `[stac]` + `[gee]` | Every source adapter |
 | `[cloud]` | geotoolz-cloud with its `[fsspec]` extra | `s3://` `gs://` `az://` `https://` `hf://` reads in builders and loaders (`geocloud.fs`) and `stage()` of remote URIs (`geocloud.files`), on one client pool and credential registry |
-| `[icechunk]` | geotoolz-cloud with its `[icechunk]` extra | `create_collection`: Icechunk collections |
+| `[icechunk]` | geotoolz-cloud with its `[icechunk]` extra | `create_collection`, `IcechunkGeoCatalog`: Icechunk collections |
 | `[patch]` | geotoolz-patcher, and georeader for the lazy readers | `geocatalog.patch.field_for` |
 | `[coverage]` | `geocatalog.coverage` (H3 cells) | Counting scenes per day and cell |
 | `[full]` | All of the above | One-shot install |
@@ -99,7 +99,7 @@ the step it serves:
 |---|---|---|---|
 | discover | `geocatalog.sources` | `STACSource`, `CMRSource`, `EarthAccessSource`, `GEESource`, `from_stac_search` | [STAC ingestion](how-to/stac-ingestion.md) |
 | index | `geocatalog.build` | `build_raster_catalog`, `build_xarray_catalog`, `build_vector_catalog`, `build_state_catalog`, `append_files`, `create_collection`, `CollectionSchema` | [Large archives](how-to/large-archives.md), [Icechunk collections](how-to/create-icechunk-collection.md) |
-| hold | `geocatalog.backends` | `InMemoryGeoCatalog`, `DuckDBGeoCatalog`, `CatalogRow`, the errors | [Backends](concepts.md#backends) |
+| hold | `geocatalog.backends` | `InMemoryGeoCatalog`, `DuckDBGeoCatalog`, `IcechunkGeoCatalog`, `CatalogRow`, the errors | [Backends](concepts.md#backends) |
 | join | `geocatalog.matchup` | `matchup`, `MatchupRow`, the spatial and temporal strategies | [Match sources](how-to/matchup.md) |
 | coverage | `geocatalog.coverage` | `counts` per day, H3 cell and sensor, `aggregate` | [Coverage API](https://jejjohnson.github.io/geotoolz/reference/catalog/api/coverage/) |
 | read | `geocatalog.load` | `load_raster`, `aload_raster`, `load_raster_timeseries`, `load_xarray`, `load_vector` | [Load API](https://jejjohnson.github.io/geotoolz/reference/catalog/api/load/) |
@@ -112,7 +112,7 @@ the step it serves:
 
 ## Next steps
 
-- [Concepts](concepts.md): `GeoSlice`, the row schema, the two backends,
+- [Concepts](concepts.md): `GeoSlice`, the row schema, the backends,
   set algebra and provenance.
 - [Quickstart](quickstart.md): local files, then Sentinel-2 from STAC.
 - How-tos: [STAC ingestion](how-to/stac-ingestion.md),

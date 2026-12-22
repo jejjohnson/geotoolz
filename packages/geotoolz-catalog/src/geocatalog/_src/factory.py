@@ -1,9 +1,10 @@
 """Backend-agnostic catalog factory.
 
 `open_catalog` is the one entry point that picks a concrete
-`GeoCatalog` implementation for a GeoParquet artifact — the DuckDB
+`GeoCatalog` implementation: for a GeoParquet artifact the DuckDB
 backend when the ``[duckdb]`` extra is installed (lazy, scales to
-sharded artifacts), else the in-memory GeoDataFrame backend. It lives
+sharded artifacts), else the in-memory GeoDataFrame backend; for an
+``icechunk://`` URI the Icechunk backend. It lives
 in ``_src`` so the package ``__init__`` stays a pure re-export facade.
 """
 
@@ -20,7 +21,7 @@ from geocatalog._src.base import GeoCatalog
 from geocatalog._src.storage.parquet import from_geoparquet
 
 
-_ENGINE_T = Literal["auto", "memory", "duckdb"]
+_ENGINE_T = Literal["auto", "memory", "duckdb", "icechunk"]
 
 
 @renamed_kwargs(backend="kind")
@@ -33,7 +34,7 @@ def open_catalog(
     storage_options: dict[str, Any] | None = None,
     strict: bool = False,
 ) -> GeoCatalog:
-    """Open a GeoParquet artifact as a `GeoCatalog`.
+    """Open a GeoParquet artifact or an Icechunk collection as a `GeoCatalog`.
 
     The factory picks an engine. ``"auto"`` prefers the DuckDB backend
     (lazy, scales) when the ``[duckdb]`` extra is installed; otherwise it
@@ -50,14 +51,18 @@ def open_catalog(
         source: Path or URI to a GeoParquet file. A directory of shards
             (``shards/``) or a glob (``shards/*.parquet``) is read as one
             virtual table by the DuckDB engine; the in-memory engine
-            requires a single file.
+            requires a single file. ``icechunk://<repository>@<ref>`` opens
+            an Icechunk collection at a branch, a tag or a snapshot id.
         kind: Loader dispatch tag (``"raster"`` / ``"xarray"`` /
             ``"vector"``). ``None`` reads the ``_backend`` column from
             the artifact (default ``"raster"`` if missing).
         engine: ``"auto"`` (DuckDB if available, else memory),
             ``"memory"`` (force `from_geoparquet`), or ``"duckdb"``
             (force `DuckDBGeoCatalog.open`; raises if the extra is not
-            installed).
+            installed). ``"icechunk"`` opens a repository's location
+            (`IcechunkGeoCatalog.open`), at ``main`` unless the source is an
+            ``icechunk://`` URI, for which ``"auto"`` picks it. A collection
+            describes itself, so it takes none of the options below.
         crs: Optional CRS override for either engine. It relabels the
             footprints (no reprojection) — use it for artifacts whose
             GeoParquet metadata lacks or misstates the CRS.
@@ -73,18 +78,20 @@ def open_catalog(
             (and ``crs=`` was not passed).
 
     Returns:
-        A `GeoCatalog` over ``source``. The concrete class is either
-        `DuckDBGeoCatalog` or `InMemoryGeoCatalog` depending on the
-        resolved engine.
+        A `GeoCatalog` over ``source``. The concrete class is
+        `DuckDBGeoCatalog`, `InMemoryGeoCatalog` or `IcechunkGeoCatalog`
+        depending on the resolved engine.
 
     ``"auto"`` also falls back to the in-memory engine, with a warning,
     when DuckDB is installed but its ``spatial`` extension cannot be
     loaded (e.g. offline), since every spatial query would fail.
 
     Raises:
-        ImportError: ``engine="duckdb"`` with the extra missing.
+        ImportError: ``engine="duckdb"`` or an Icechunk collection with the
+            extra missing.
         ValueError: ``engine`` is not one of ``"auto"``, ``"memory"``,
-            ``"duckdb"``.
+            ``"duckdb"``, ``"icechunk"``, or an Icechunk collection is opened
+            with another engine or with an option it does not take.
     """
     if engine not in get_args(_ENGINE_T):
         raise ValueError(
@@ -93,6 +100,18 @@ def open_catalog(
         )
     # `{}` carries no options; don't let it switch engines (#225).
     storage_options = storage_options or None
+    if engine == "icechunk" or str(source).startswith("icechunk://"):
+        if engine not in ("auto", "icechunk"):
+            raise ValueError(f"open_catalog: engine={engine!r} cannot read {source}.")
+        if kind or crs is not None or storage_options or strict:
+            raise ValueError(
+                "open_catalog: an Icechunk collection takes no kind, crs, "
+                "storage_options or strict; it describes itself, and its "
+                "credentials come from geocloud.credentials."
+            )
+        from geocatalog._src.backends.icechunk.catalog import IcechunkGeoCatalog
+
+        return IcechunkGeoCatalog.open(str(source))
     if engine == "memory":
         return _memory_engine(
             source, kind, crs=crs, storage_options=storage_options, strict=strict
