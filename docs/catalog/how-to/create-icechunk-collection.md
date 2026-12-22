@@ -148,6 +148,9 @@ one commit each. Two that write the same key do not: the second raises
 when both are the first to use a new parent, such as `products/ace/`. Run the
 second one again; the parent exists by then.
 
+Files that already exist, such as a bucket of COGs, can join the collection
+[without copying their pixels](reference-files.md).
+
 ## Search the collection
 
 Open a collection with an `icechunk://<repository>@<ref>` URI, where the ref

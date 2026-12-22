@@ -79,6 +79,19 @@ cloud = ["geotoolz-cloud[fsspec]>=0.6"]
 # which brings icechunk and zarr, and arrays are written into it with
 # `geoops.io.WriteZarr`. Lower bounds only, as for `cloud` above.
 icechunk = ["geotoolz-cloud[icechunk]>=0.6", "geotoolz-ops[zarr]>=0.20"]
+# `geocatalog.build.ingest_virtual`: VirtualiZarr describes a file's tiles as
+# byte ranges, virtual-tiff parses GeoTIFFs for it, and obspec-utils hands it
+# geocloud's object-store clients. A COG's georeference is read by
+# `geocloud.cog`; virtualizarr parses NetCDF-4 with h5py. Its own `[hdf]` extra
+# would pin an old imagecodecs-numcodecs.
+virtual = [
+    "geotoolz-catalog[icechunk]",
+    "geotoolz-cloud[cog]>=0.6",
+    "h5py>=3.11",
+    "obspec-utils>=0.9",
+    "virtual-tiff>=0.5.1",
+    "virtualizarr>=2.8",
+]
 # Streaming catalog builds (`engine="duckdb"` on the `build_*` helpers):
 # the writer itself is pyarrow (a base dependency); the sort-rewrite and
 # the resulting catalog are DuckDB.
@@ -115,7 +128,7 @@ sources-all = ["geotoolz-catalog[earthaccess,stac,gee]"]
 # The one-shot install that lights up every public surface. Composed from
 # the extras above so it cannot drift from them.
 full = [
-    "geotoolz-catalog[xarray-raster,duckdb,cloud,icechunk,streaming,sources-all,patch,coverage]",
+    "geotoolz-catalog[xarray-raster,duckdb,cloud,icechunk,virtual,streaming,sources-all,patch,coverage]",
 ]
 
 [project.urls]

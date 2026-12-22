@@ -2,7 +2,7 @@
 
 Open a repository from ``s3://``, ``gs://``, ``az://``, a local path or
 ``memory://<name>`` with the credentials `geocloud.credentials` holds for
-its bucket, authorise its virtual chunk containers, split the
+its bucket, declare and authorise virtual chunk containers, split the
 ``icechunk://<repository>@<ref>/<group>`` URI a catalog row carries, read
 a Dataset at a snapshot, and pick the conflict solver that lets concurrent
 writers of disjoint groups both commit (``[icechunk]`` extra).
@@ -30,6 +30,7 @@ from geocloud._src.icechunk import (
     open_repo,
     parse_uri,
     resolve,
+    virtual_container,
 )
 
 
@@ -40,4 +41,5 @@ __all__ = [
     "open_repo",
     "parse_uri",
     "resolve",
+    "virtual_container",
 ]

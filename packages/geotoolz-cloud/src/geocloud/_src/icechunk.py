@@ -44,6 +44,7 @@ __all__ = [
     "open_repo",
     "parse_uri",
     "resolve",
+    "virtual_container",
 ]
 
 SCHEME = "icechunk://"
@@ -223,6 +224,21 @@ def _signing(backend: str, uri: str) -> dict[str, Any]:
     return options
 
 
+def _s3_reach(options: dict[str, Any]) -> dict[str, Any]:
+    """The options that say how to reach an S3 bucket, without the secrets."""
+    reach = {key: options[key] for key in ("region", "endpoint_url") if key in options}
+    for key in ("anonymous", "requester_pays"):
+        if key in options:
+            reach[key] = _true(options[key])
+    endpoint = reach.get("endpoint_url")
+    if endpoint:
+        reach["allow_http"] = urlsplit(str(endpoint)).scheme == "http"
+        reach["force_path_style"] = not _true(
+            options.get("virtual_hosted_style_request", False)
+        )
+    return reach
+
+
 def _memory_storage(uri: str) -> Any:
     name = uri[len(_MEMORY) :].strip("/")
     if not name:
@@ -246,14 +262,12 @@ def _storage(uri: str) -> Any:
     loc = _locate(uri)
     prefix = loc.key.strip("/")
     if loc.backend == "s3":
-        options = _signing("s3", uri)
-        endpoint = options.get("endpoint_url")
-        virtual_hosted = _true(options.pop("virtual_hosted_style_request", False))
-        if "requester_pays" in options:
-            options["requester_pays"] = _true(options["requester_pays"])
-        if endpoint:
-            options["allow_http"] = urlsplit(str(endpoint)).scheme == "http"
-            options["force_path_style"] = not virtual_hosted
+        signing = _signing("s3", uri)
+        options = _s3_reach(signing) | {
+            key: value
+            for key, value in signing.items()
+            if key in (*_CREDENTIAL_ONLY["s3"], "from_env")
+        }
         return ic.s3_storage(bucket=loc.bucket, prefix=prefix or None, **options)
     if loc.backend == "gcs":
         return ic.gcs_storage(
@@ -297,6 +311,58 @@ def _container_credentials(prefix: str) -> Any:
         "azure": ic.azure_credentials,
     }[loc.backend]
     return build(**options)
+
+
+def virtual_container(prefix: str) -> icechunk.VirtualChunkContainer:
+    """The container a writer declares so that ``prefix`` can hold virtual chunks.
+
+    A virtual chunk is a byte range of a file that stays where it is. A
+    repository holds references only to files under a container in its
+    config, and the container says how to reach them: region, endpoint,
+    anonymous access. Those come from the options registered with
+    `geocloud.credentials`; secrets are never stored, so each reader
+    authorises the prefix with its own (``open_repo(uri,
+    virtual_prefixes=(prefix,))``).
+
+    Args:
+        prefix: ``"s3://bucket/"``, ``"gs://bucket/"``, ``"https://host/"`` or
+            a local directory as ``"file:///data/cogs/"``, ending in ``/``.
+
+    Returns:
+        A container for ``RepositoryConfig.set_virtual_chunk_container``.
+
+    Raises:
+        ValueError: ``prefix`` does not end in ``/``, or is an Azure location,
+            which is not supported yet.
+        ImportError: The ``[icechunk]`` extra is not installed.
+
+    Examples:
+        >>> virtual_container("s3://public-cogs/").url_prefix
+        's3://public-cogs/'
+    """
+    ic = _icechunk()
+    if not prefix.endswith("/"):
+        raise ValueError(
+            f"geocloud.icechunk.virtual_container: {redact(prefix)!r} must end in '/'."
+        )
+    local = local_path(prefix)
+    if local is not None:
+        path = Path(local).expanduser().absolute()
+        store = ic.local_filesystem_store(str(path))
+        return ic.VirtualChunkContainer(f"{path.as_uri()}/", store)
+    loc = _locate(prefix)
+    if loc.backend == "s3":
+        store = ic.s3_store(**_s3_reach(_signing("s3", prefix)))
+    elif loc.backend == "gcs":
+        store = ic.gcs_store()
+    elif loc.backend == "http":
+        store = ic.http_store()
+    else:
+        raise ValueError(
+            f"geocloud.icechunk.virtual_container: {redact(prefix)!r}: virtual "
+            "chunks are supported under s3://, gs://, https:// and file://."
+        )
+    return ic.VirtualChunkContainer(prefix, store)
 
 
 def open_repo(

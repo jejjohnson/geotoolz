@@ -19,6 +19,7 @@ from geocloud.icechunk import (
     open_repo,
     parse_uri,
     resolve,
+    virtual_container,
 )
 
 
@@ -372,6 +373,36 @@ def test_virtual_prefixes_take_their_roots_credentials(
     assert type(access["s3://public-cogs/"]).__name__ == "Anonymous"
     assert access["https://host/data/"] is icechunk.credentials.HttpAccess
     assert access["file:///data/"] is icechunk.credentials.LocalFileSystemAccess
+
+
+def test_virtual_container_reaches_the_bucket_without_its_secrets(
+    tmp_path: Path,
+) -> None:
+    credentials.set_credentials(
+        "s3://cogs",
+        aws_access_key_id="AK",
+        aws_secret_access_key="SK",
+        region="eu-west-1",
+        endpoint="http://localhost:9000",
+    )
+    container = virtual_container("s3://cogs/")
+    assert container.url_prefix == "s3://cogs/"
+    options = container.store._0
+    assert (options.region, options.endpoint_url) == (
+        "eu-west-1",
+        "http://localhost:9000",
+    )
+    assert options.allow_http and options.force_path_style and not options.anonymous
+    assert "SK" not in repr(container.store)
+
+    assert virtual_container("https://host/").url_prefix == "https://host/"
+    assert virtual_container("gs://cogs/").url_prefix == "gs://cogs/"
+    local = virtual_container(f"{tmp_path.as_uri()}/")
+    assert local.url_prefix == f"{tmp_path.as_uri()}/"
+    with pytest.raises(ValueError, match="must end in '/'"):
+        virtual_container("s3://cogs")
+    with pytest.raises(ValueError, match="supported under"):
+        virtual_container("az://account/container/")
 
 
 def test_options_icechunk_cannot_take_are_refused(

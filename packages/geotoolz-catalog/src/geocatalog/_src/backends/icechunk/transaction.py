@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import datetime
+from collections.abc import Callable, Mapping
 from types import TracebackType
 from typing import TYPE_CHECKING, Any
 
@@ -11,6 +12,7 @@ import shapely
 
 from geocatalog._src._antimeridian import lonlat_polygon
 from geocatalog._src._extras import require_extra
+from geocatalog._src._plane import horizontal_plane
 from geocatalog._src.backends.icechunk.row import encode_row, row_uri
 from geocatalog._src.backends.icechunk.schema import (
     ROOTS,
@@ -23,6 +25,7 @@ from geocatalog._src.base import CatalogConflictError
 
 if TYPE_CHECKING:
     import icechunk
+    import xarray as xr
 
 
 _FEATURE = "Writing to an Icechunk catalog"
@@ -79,8 +82,45 @@ class IcechunkTransaction:
         stamp: Mapping[str, str] | None = None,
     ) -> str:
         """Write one carrier and its row; see `CatalogTransaction.put`."""
+        io = require_extra("geoops.io", "icechunk", feature=_FEATURE)
+        return self._put(
+            key,
+            carrier,
+            _stamped(row, stamp),
+            lambda key: io.WriteZarr(store=self._session.store, group=key)(carrier),
+        )
+
+    def put_virtual(
+        self,
+        key: str,
+        dataset: xr.Dataset,
+        row: Mapping[str, Any],
+        *,
+        modified: datetime.datetime,
+        stamp: Mapping[str, str] | None = None,
+    ) -> str:
+        """Reference a file's tiles, with its row; see `CatalogTransaction`."""
+        # An object's time has a fraction of a second, which Icechunk drops:
+        # round up, or the file would look newer than its own reference.
+        checksum = modified.replace(microsecond=0) + datetime.timedelta(seconds=1)
+        return self._put(
+            key,
+            georeference(dataset),
+            _stamped(row, stamp),
+            lambda key: dataset.vz.to_icechunk(
+                self._session.store, group=key, last_updated_at=checksum
+            ),
+        )
+
+    def _put(
+        self,
+        key: str,
+        carrier: geoarray.GeoArray,
+        fields: Mapping[str, Any],
+        write: Callable[[str], object],
+    ) -> str:
+        """Write a group and its row; ``carrier`` gives the footprint and CRS."""
         key = self._new_key(key)
-        fields = _stamped(row, stamp)
         if carrier.crs is None:
             raise CollectionSchemaError(f"crs: the carrier for {key} has none")
         outline = geoarray.footprint(carrier, "EPSG:4326")
@@ -90,12 +130,11 @@ class IcechunkTransaction:
             crs=carrier.crs,
             schema=self._schema,
         )
-        io = require_extra("geoops.io", "icechunk", feature=_FEATURE)
         parts = key.split("/")
         prefixes = ("/".join(parts[:n]) for n in range(1, len(parts) + 1))
         first_new = next(path for path in prefixes if path not in self._root)
         try:
-            io.WriteZarr(store=self._session.store, group=key)(carrier)
+            write(key)
             self._root[key].attrs[ROW_ATTR] = encoded
         except BaseException:
             # A caller may catch this and go on: leave no half-written group,
@@ -204,6 +243,20 @@ class IcechunkTransaction:
         )
 
 
+def georeference(dataset: xr.Dataset) -> geoarray.GeoArray:
+    """A carrier on the dataset's grid, for its footprint; it holds no pixels.
+
+    Raises:
+        CollectionSchemaError: No variable is on a grid.
+        ValueError: The grid's coordinates are irregular or contradict its
+            transform.
+    """
+    plane = horizontal_plane(dataset)
+    if plane is None:
+        raise CollectionSchemaError("georeference: no variable is on a y x grid")
+    return geoarray.GeoArray.from_xarray(plane)
+
+
 def _stamped(row: Mapping[str, Any], stamp: Mapping[str, str] | None) -> dict[str, Any]:
     clash = sorted(set(row) & set(stamp or {}))
     if clash:
@@ -211,4 +264,4 @@ def _stamped(row: Mapping[str, Any], stamp: Mapping[str, str] | None) -> dict[st
     return {**row, **(stamp or {})}
 
 
-__all__ = ["IcechunkTransaction"]
+__all__ = ["IcechunkTransaction", "georeference"]

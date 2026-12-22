@@ -15,6 +15,9 @@
   store whose groups carry their own rows), described by a
   `CollectionSchema`: the spatial cell size, the longest interval and
   the fields to index (``[icechunk]`` extra).
+- `ingest_virtual` — COGs and NetCDF-4 files as scenes of such a
+  collection, by reference: their pixels stay where they are
+  (``[virtual]`` extra). `VirtualIngestError` names a file that cannot be.
 - `append_files` — add files to an existing GeoParquet catalog without
   rebuilding it.
 
@@ -38,6 +41,10 @@ from typing import TYPE_CHECKING
 from geocatalog._src._lazy import lazy_getattr
 from geocatalog._src.backends.icechunk.create import create_collection
 from geocatalog._src.backends.icechunk.schema import CollectionSchema
+from geocatalog._src.backends.icechunk.virtual import (
+    VirtualIngestError,
+    ingest_virtual,
+)
 from geocatalog._src.formats.raster import build_raster_catalog
 from geocatalog._src.storage.streaming import append_files
 
@@ -50,12 +57,14 @@ if TYPE_CHECKING:
 
 __all__ = [
     "CollectionSchema",
+    "VirtualIngestError",
     "append_files",
     "build_raster_catalog",
     "build_state_catalog",
     "build_vector_catalog",
     "build_xarray_catalog",
     "create_collection",
+    "ingest_virtual",
 ]
 
 
