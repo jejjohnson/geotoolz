@@ -15,6 +15,7 @@ from typing import Any, Literal, get_args
 
 import pandas as pd
 
+from geocatalog._src._schema import INTERNAL_COLUMNS, RESERVED_COLUMNS, STATE_MARKER
 from geocatalog._src.base import GeoCatalogError
 
 
@@ -27,6 +28,22 @@ SCHEMA_ATTR = "geocatalog:schema"
 """The attribute of the root group that holds the collection's schema."""
 
 SCHEMA_VERSION = 1
+
+ROW_KEYS = ("kind", "start_time", "end_time", "parent")
+"""What a row says about itself, beside its extras."""
+
+DERIVED_KEYS = ("bbox", "cells", "crs", "extras", "footprint", "native_crs")
+"""What the catalog adds to a row."""
+
+# Names a catalog frame gives another meaning: its own columns, and the one
+# that makes it a catalog of model states.
+_FRAME_KEYS = RESERVED_COLUMNS | INTERNAL_COLUMNS | {STATE_MARKER}
+
+
+def is_reserved(name: str) -> bool:
+    """Whether ``name`` cannot be an extra field of a row."""
+    return name in {*ROW_KEYS, *DERIVED_KEYS, *_FRAME_KEYS}
+
 
 _ONE_HOUR = pd.Timedelta(hours=1)
 
@@ -61,8 +78,9 @@ class CollectionSchema:
 
     Raises:
         CollectionSchemaError: ρ is missing or does not divide 180, Δ is
-            negative, or a field has an unknown type or a name that a JSON
-            Pointer would need escaped (``/`` or ``~``).
+            negative, or a field has an unknown type, a name the catalog
+            reserves, or one that a JSON Pointer would need escaped (``/`` or
+            ``~``).
 
     Examples:
         >>> schema = CollectionSchema(
@@ -90,6 +108,10 @@ class CollectionSchema:
             if not isinstance(name, str) or not name or "/" in name or "~" in name:
                 raise CollectionSchemaError(
                     f"fields: {name!r} must be a non-empty name without '/' or '~'"
+                )
+            if is_reserved(name):
+                raise CollectionSchemaError(
+                    f"fields: {name!r} is reserved by the catalog; rename the field"
                 )
             if value_type not in get_args(ValueType):
                 raise CollectionSchemaError(

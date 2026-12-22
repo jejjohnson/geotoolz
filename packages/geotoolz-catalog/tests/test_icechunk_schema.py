@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import math
 import subprocess
@@ -21,11 +20,8 @@ from geocatalog._src.backends.icechunk.row import decode_row, encode_row
 from geocatalog._src.backends.icechunk.schema import SCHEMA_ATTR
 from geocatalog.backends import CollectionSchemaError
 from geocatalog.build import CollectionSchema, create_collection
+from tests.conftest import needs_icechunk
 
-
-needs_icechunk = pytest.mark.skipif(
-    importlib.util.find_spec("icechunk") is None, reason="needs the [icechunk] extra"
-)
 
 PERMIAN_TILE = shapely.box(-103.62, 31.52, -102.45, 32.51)
 SCHEMA = CollectionSchema(
@@ -206,6 +202,7 @@ def test_cell_sizes_that_divide_180(side: float) -> None:
         ({"fields": {"a/b": "string"}}, "a/b"),
         ({"fields": {"a~b": "string"}}, "a~b"),
         ({"fields": {"": "string"}}, "fields"),
+        ({"fields": {"filepath": "string"}}, "filepath"),
         ({"fields": {"algo": "text"}}, "algo"),
         ({"cell_scheme": "h3"}, "cell_scheme"),
     ],
@@ -335,6 +332,8 @@ def test_row_footprint_is_stored_split_at_the_antimeridian() -> None:
         ({"kind": "granule"}, "kind"),
         ({"parent": 3}, "parent"),
         ({"cells": ["1/0/0"]}, "cells"),
+        ({"filepath": "a.tif"}, "filepath"),
+        ({"run_time": "2026-06-01"}, "run_time"),
         ({"platform": 2}, "platform"),
         ({"platform": None}, "platform"),
         ({"eo:cloud_cover": "4.2"}, "eo:cloud_cover"),

@@ -5,9 +5,9 @@ files. Each row records the file's bbox, time interval, CRS, and path.
 Given a query like "files overlapping AOI X between dates Y and Z," the
 catalog returns the matching rows fast without opening any file.
 
-This Protocol is what downstream callers depend on. Two backends
-implement it (`InMemoryGeoCatalog` and `DuckDBGeoCatalog`); new
-backends can join without touching consumers.
+This Protocol is what downstream callers depend on. Three backends
+implement it (`InMemoryGeoCatalog`, `DuckDBGeoCatalog` and
+`IcechunkGeoCatalog`); new backends can join without touching consumers.
 """
 
 from __future__ import annotations

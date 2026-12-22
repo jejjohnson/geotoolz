@@ -12,6 +12,10 @@ a backend for you.
 
 ::: geocatalog.backends.DuckDBGeoCatalog
 
+## Icechunk *(extras: `[icechunk]`)*
+
+::: geocatalog.backends.IcechunkGeoCatalog
+
 ## Rows
 
 ::: geocatalog.backends.CatalogRow

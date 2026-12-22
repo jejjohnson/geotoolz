@@ -10,7 +10,7 @@ passing both the old and the new name is a `TypeError`.
 | Concept | Name | Values / notes | Was |
 |---|---|---|---|
 | Kind of data indexed | `kind` / `.kind` | `"raster"`, `"xarray"`, `"vector"` (`CatalogKind`) | `backend=`, `.backend` |
-| Where the catalog lives | `engine` | `"memory"`, `"duckdb"` (`StorageEngine`); `open_catalog` adds `"auto"` | `backend=` on the builders, STAC and CLI |
+| Where the catalog lives | `engine` | `"memory"`, `"duckdb"` (`StorageEngine`); `open_catalog` adds `"auto"` and `"icechunk"` | `backend=` on the builders, STAC and CLI |
 | Spatial-join method | `join` | `InMemoryGeoCatalog.intersect(join="sjoin")` | `engine=` |
 | Catalog CRS | `crs` | the CRS the footprints are stored in (builders, `CatalogBundle`, `open_catalog`) | `target_crs=`, `CatalogBundle.target_crs` |
 | CRS of a query box | `crs` | `query(bounds=..., crs=...)` — the CRS `bounds` is expressed in | — |
@@ -54,7 +54,7 @@ before the hierarchy existed:
 |---|---|---|
 | `CatalogMetadataError` | `ValueError` | `strict=True` and an artifact's metadata is missing or unreadable |
 | `CatalogSchemaError` | `ValueError` | an artifact's `_schema_version` cannot be read by this release |
-| `CollectionSchemaError` | `ValueError` | an Icechunk collection's schema is invalid, or a row does not fit it |
+| `CollectionSchemaError` | `ValueError` | an Icechunk collection's schema is invalid, or a row or a `where` filter does not fit it |
 | `CatalogClosedError` | `RuntimeError` | a closed `DuckDBGeoCatalog` (or one derived from it) is used; also a `duckdb.ConnectionException` |
 
 Bad *arguments* are not `GeoCatalogError`s. A wrong value (an unknown

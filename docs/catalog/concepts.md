@@ -82,8 +82,8 @@ so they match any time. Saved catalogs carry a schema version; see
 
 ## Backends
 
-Two classes satisfy the `GeoCatalog` protocol, so code that accepts a
-`GeoCatalog` takes either one:
+Three classes satisfy the `GeoCatalog` protocol, so code that accepts a
+`GeoCatalog` takes any of them. Two index files that live elsewhere:
 
 | | `InMemoryGeoCatalog` | `DuckDBGeoCatalog` |
 | --- | --- | --- |
@@ -99,6 +99,12 @@ artifact calls for it. `geocatalog.open_catalog` picks DuckDB when it is
 installed, or takes `engine="duckdb"` / `engine="memory"`. Building and
 querying archives at that scale is the
 [Large archives](how-to/large-archives.md) how-to.
+
+The third, `IcechunkGeoCatalog` (`[icechunk]`), reads a collection whose
+rows live on the data itself, in a versioned Zarr store. It is opened at a
+snapshot, so its rows never change under you. `open_catalog` picks it for an
+`icechunk://` URI; see
+[Search the collection](how-to/create-icechunk-collection.md#search-the-collection).
 
 ## Set algebra
 
