@@ -57,7 +57,7 @@ radiomax = { git = "https://github.com/jejjohnson/radiomax", tag = "v0.0.18" }
 # gridax (grids and the calculus on them, NumPy or JAX) and diagnostix (the
 # diagnostics built on it) are not on PyPI either, and source pipekit at the tag
 # above: they move with it.
-gridax = { git = "https://github.com/jejjohnson/gridax", subdirectory = "packages/gridax", tag = "gridax-v0.4.6" }
+gridax = { git = "https://github.com/jejjohnson/gridax", subdirectory = "packages/gridax", tag = "gridax-v0.4.7" }
 diagnostix = { git = "https://github.com/jejjohnson/diagnostix", tag = "v0.0.14" }
 # tracerax (particles in JAX: advection, residence, connectivity, FTLE), behind
 # xrops's `lagrangian` extra. See its dependency-metadata below.
@@ -75,8 +75,10 @@ tracerax = { git = "https://github.com/jejjohnson/tracerax", tag = "v0.2.1" }
 # radiomax, geophysix, gridax and diagnostix pin pipekit-array-v0.3.6 or later.
 # geophysix is held on the tag above for the same reason: radiomax, gridax and
 # diagnostix source it at v0.0.13. Drop it once they pin v0.0.14 or later.
+# gridax too: diagnostix v0.0.14 sources it at gridax-v0.4.6.
 override-dependencies = [
     "geophysix @ git+https://github.com/jejjohnson/geophysix@v0.0.14",
+    "gridax @ git+https://github.com/jejjohnson/gridax@gridax-v0.4.7#subdirectory=packages/gridax",
     "pipekit-array[numpy,compat] @ git+https://github.com/jejjohnson/pipekit@pipekit-array-v0.3.6#subdirectory=packages/pipekit-array",
     "pipekit-ops @ git+https://github.com/jejjohnson/pipekit@pipekit-array-v0.3.6#subdirectory=packages/pipekit-ops",
     "pipekit-train[equinox] @ git+https://github.com/jejjohnson/pipekit@pipekit-array-v0.3.6#subdirectory=packages/pipekit-train",

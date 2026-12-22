@@ -129,7 +129,7 @@ def build_basin_bundle(
         raise ValueError(
             f"coast_fill must be 'nearest' or 'laplacian'; got {coast_fill!r}"
         )
-    centres, edges = _axes(target)
+    centres, edges = grid_axes(target)
     depth = _source(bathymetry, ("bathymetry",))["bathymetry"]
     if depth.attrs.get("positive") == "up":
         raise ValueError("'bathymetry' is positive up; pass a depth, positive down")
@@ -323,7 +323,7 @@ def lonlat_grid(bbox: BBox, *, nx: int, ny: int) -> xr.Dataset:
     )
 
 
-def _axes(
+def grid_axes(
     target: xr.Dataset,
 ) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray]]:
     """The latitudes and longitudes of the centres and of the edges of a grid."""

@@ -17,6 +17,8 @@ Content:
 - The basin bundle: the sea floor, coast and forcing of a regional ocean
   model on its grid (``build_basin_bundle``, ``open_basin_bundle``,
   ``validate_basin_bundle``).
+- Weights from 0 to 1 for nudging and sponges, from the distance to the coast,
+  the open sides or the density of observations (``compute_weight_map``).
 - Variable attribute harmonization (``ValidateSSH``, ``ValidateVelocity``).
 - Layer-1 ``Operator`` wrappers (:mod:`xrops.ocn.operators`), all
   re-exported here.
@@ -66,6 +68,7 @@ from xrops.ocn._src.ssh import (
     calculate_ssh_alongtrack,
     calculate_ssh_unfiltered,
 )
+from xrops.ocn._src.weights import compute_weight_map
 from xrops.ocn.operators import (
     AbsoluteVorticity,
     Advection,
@@ -73,6 +76,7 @@ from xrops.ocn.operators import (
     BruntVaisalaFrequency,
     BuildBasinBundle,
     CalculateSSHAlongtrack,
+    ComputeWeightMap,
     CoriolisNormalized,
     CurvatureVorticity,
     Divergence,
@@ -107,6 +111,7 @@ __all__ = [
     "BruntVaisalaFrequency",
     "BuildBasinBundle",
     "CalculateSSHAlongtrack",
+    "ComputeWeightMap",
     "CoriolisNormalized",
     "CurvatureVorticity",
     "Divergence",
@@ -137,6 +142,7 @@ __all__ = [
     "build_basin_bundle",
     "calculate_ssh_alongtrack",
     "calculate_ssh_unfiltered",
+    "compute_weight_map",
     "coriolis_normalized",
     "coriolis_parameter",
     "curvature_vorticity",

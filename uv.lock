@@ -36,6 +36,7 @@ constraints = [
 ]
 overrides = [
     { name = "geophysix", git = "https://github.com/jejjohnson/geophysix?tag=v0.0.14" },
+    { name = "gridax", git = "https://github.com/jejjohnson/gridax?subdirectory=packages%2Fgridax&tag=gridax-v0.4.7" },
     { name = "pipekit-array", extras = ["numpy", "compat"], git = "https://github.com/jejjohnson/pipekit?subdirectory=packages%2Fpipekit-array&tag=pipekit-array-v0.3.6" },
     { name = "pipekit-ops", git = "https://github.com/jejjohnson/pipekit?subdirectory=packages%2Fpipekit-ops&tag=pipekit-array-v0.3.6" },
     { name = "pipekit-train", extras = ["equinox"], git = "https://github.com/jejjohnson/pipekit?subdirectory=packages%2Fpipekit-train&tag=pipekit-array-v0.3.6" },
@@ -2807,8 +2808,8 @@ wheels = [
 
 [[package]]
 name = "gridax"
-version = "0.4.6"
-source = { git = "https://github.com/jejjohnson/gridax?subdirectory=packages%2Fgridax&tag=gridax-v0.4.6#ca4c86f77f102c33e613983175f3e68e04d94282" }
+version = "0.4.7"
+source = { git = "https://github.com/jejjohnson/gridax?subdirectory=packages%2Fgridax&tag=gridax-v0.4.7#b87ad8f336b3cedd218af269f0f3bf84f932e59e" }
 dependencies = [
     { name = "geophysix" },
     { name = "jaxtyping" },
@@ -7586,7 +7587,7 @@ requires-dist = [
     { name = "geotoolz-array", editable = "packages/geotoolz-array" },
     { name = "geotoolz-contracts", extras = ["xarray"], editable = "packages/geotoolz-contracts" },
     { name = "geotoolz-ops", editable = "packages/geotoolz-ops" },
-    { name = "gridax", git = "https://github.com/jejjohnson/gridax?subdirectory=packages%2Fgridax&tag=gridax-v0.4.6" },
+    { name = "gridax", git = "https://github.com/jejjohnson/gridax?subdirectory=packages%2Fgridax&tag=gridax-v0.4.7" },
     { name = "jaxtyping", specifier = ">=0.2.34" },
     { name = "matplotlib", specifier = ">=3.8" },
     { name = "netcdf4", specifier = ">=1.6" },
