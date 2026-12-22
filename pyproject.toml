@@ -58,7 +58,7 @@ radiomax = { git = "https://github.com/jejjohnson/radiomax", tag = "v0.0.18" }
 # diagnostics built on it) are not on PyPI either, and source pipekit at the tag
 # above: they move with it.
 gridax = { git = "https://github.com/jejjohnson/gridax", subdirectory = "packages/gridax", tag = "gridax-v0.4.6" }
-diagnostix = { git = "https://github.com/jejjohnson/diagnostix", tag = "v0.0.13" }
+diagnostix = { git = "https://github.com/jejjohnson/diagnostix", tag = "v0.0.14" }
 
 [tool.uv]
 # radiomax v0.0.18 needs pipekit-array 0.3.4 (cumulative_max), at the tag

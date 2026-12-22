@@ -126,24 +126,40 @@ def psd_score(
     Args:
         pred: Prediction DataArray.
         ref: Reference DataArray.
-        psd_dims: Dimensions over which to take the PSD.
+        psd_dims: Dimensions over which to take the PSD: one, two, or, with
+            ``isotropic``, ``(time, y, x)`` in that order.
         avg_dims: Optional conditional-average dims applied after PSD.
-        isotropic: If ``True``, use the isotropic power spectrum.
+        isotropic: If ``True``, use the power spectrum over the size of the
+            wavenumber, ``freq_r``, of two dims; of three, over the frequency
+            of the first and the ``freq_r`` of the other two.
         **kwargs: ``window`` and ``detrend``, forwarded to
             :func:`xrops.transforms.power_spectrum`.
 
     Returns:
         Dataset with a single ``"score"`` variable: ``diagnostix.skill``'s
         ``psd_score`` (one dim, or ``isotropic``) or ``psd_score_2d`` (two
-        dims), with the spectra averaged over ``avg_dims`` before the ratio.
+        dims), or its ``wavenumber_frequency_psd_score`` (three), with the
+        spectra averaged over ``avg_dims`` before the ratio.
         With ``avg_dims`` only the positive frequencies are kept.
+
+    Examples:
+        The shortest wavelength and period that maps of sea surface height
+        resolve, in the units of the coordinates (seconds, for dates):
+
+        ```pycon
+        >>> score = psd_score(
+        ...     maps, truth, psd_dims=("time", "y", "x"), isotropic=True
+        ... )
+        >>> resolved_scale_2d(score, space_dim="freq_r")
+        ```
     """
     dims = list(psd_dims)
-    if isotropic and len(dims) != 2:
+    if isotropic and len(dims) not in (2, 3):
         raise ValueError(
-            f"isotropic_power_spectrum requires exactly 2 spatial dims; got dim={dims}."
+            "isotropic_power_spectrum requires exactly 2 spatial dims, with at "
+            f"most the time before them; got dim={dims}."
         )
-    if len(dims) not in (1, 2):
+    if not isotropic and len(dims) not in (1, 2):
         raise ValueError(f"power_spectrum takes one dim or two; got dim={dims}.")
     options = {"window": kwargs.pop("window", "hann")}
     options["detrend"] = kwargs.pop("detrend", "linear")
@@ -155,14 +171,26 @@ def psd_score(
     # the averaged axes come just before the transformed ones
     average = tuple(range(-len(averaged) - len(dims), -len(dims))) or None
     blank = np.zeros(tuple(ref.sizes[d] for d in dims))
-    if isotropic:
+    replace: dict[str, str]
+    if isotropic and len(dims) == 3:
+
+        def kernel(p: Any, r: Any) -> tuple[Any, ...]:
+            out = skill.wavenumber_frequency_psd_score(
+                p, r, steps, average=average, **options
+            )
+            return (out.score,)
+
+        movie = spectra.wavenumber_frequency_spectrum(blank, steps)
+        out = {f"freq_{dims[0]}": movie.frequency, "freq_r": movie.wavenumber}
+        replace = {dims[0]: f"freq_{dims[0]}"}
+    elif isotropic:
 
         def kernel(p: Any, r: Any) -> tuple[Any, ...]:
             out = skill.psd_score(p, r, steps, average=average, **options)
             return (out.score,)
 
         out = {"freq_r": spectra.isotropic_spectrum(blank, steps).wavenumber}
-        replace: dict[str, str] = {}
+        replace = {}
     elif len(dims) == 1:
 
         def kernel(p: Any, r: Any) -> tuple[Any, ...]:

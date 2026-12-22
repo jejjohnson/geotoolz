@@ -68,6 +68,12 @@ Per-pixel scalar error and skill: MSE, RMSE, MAE, bias, normalized RMSE
 Power-spectral-density scores and the resolved-scale diagnostic (the
 wavelength at which a prediction's PSD score crosses a threshold).
 
+For maps through time, the scorecard of sea-surface-height mapping (the
+shortest wavelength *and* period that a map resolves) is `psd_score` with
+`psd_dims=("time", "y", "x"), isotropic=True`, a score over frequency and the
+size of the wavenumber, and `resolved_scale_2d(score, space_dim="freq_r")`.
+A section in `(time, lon)` misses what drifts north or south; the maps do not.
+
 ::: xrops.metrics.operators.PSDScore
 
 ::: xrops.metrics.operators.SegmentedPSDScore

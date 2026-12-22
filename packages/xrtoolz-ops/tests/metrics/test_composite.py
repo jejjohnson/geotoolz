@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 import xarray as xr
+from diagnostix import skill
 
 
 try:  # resolved-scale contours require scikit-image (the [image] extra)
@@ -15,7 +16,9 @@ except ImportError:
     _HAS_SKIMAGE = False
 
 from xrops.metrics import (
+    PSDScore,
     nrmse,
+    psd_score,
     psd_score_spacetime,
     resolved_scale_2d,
     rmse_skill_scores,
@@ -232,3 +235,93 @@ def test_psd_score_spacetime_rejects_isotropic_kwarg() -> None:
     )
     with pytest.raises(ValueError, match="isotropic"):
         psd_score_spacetime(ds["ssh"], ds["ssh"], isotropic=True)
+
+
+DAY = 86_400.0  # s: the periods of a time of dates are in seconds
+
+
+def _eddies_and_waves() -> tuple[xr.DataArray, xr.DataArray]:
+    """An eddy of 80 km and 10 days, and the truth with a wave the map misses."""
+    days = np.datetime64("2020-01-01", "ns") + np.arange(20) * np.timedelta64(1, "D")
+    # 10 km and a day apart; both waves run whole numbers of cycles
+    t, y, x = np.meshgrid(
+        np.arange(20.0), 10.0 * np.arange(24), 10.0 * np.arange(24), indexing="ij"
+    )
+    coords = {"time": days, "y": y[0, :, 0], "x": x[0, 0]}
+    # northward, which a section in (time, x) would not see
+    eddy = np.cos(2.0 * np.pi * (y / 80.0 - t / 10.0))
+    wave = np.cos(2.0 * np.pi * (x / 30.0 - t / 4.0))
+    maps = xr.DataArray(eddy, dims=("time", "y", "x"), coords=coords)
+    return maps, maps + wave
+
+
+def test_isotropic_psd_score_of_maps_through_time() -> None:
+    maps, truth = _eddies_and_waves()
+    dims = ("time", "y", "x")
+    options = {"window": None, "detrend": None}
+    score = psd_score(maps, truth, psd_dims=dims, isotropic=True, **options)["score"]
+    assert score.dims == ("freq_time", "freq_r")
+    resolved = score.sel(freq_time=1 / (10 * DAY), freq_r=1 / 80, method="nearest")
+    missed = score.sel(freq_time=1 / (4 * DAY), freq_r=1 / 30, method="nearest")
+    np.testing.assert_allclose([resolved, missed], [1.0, 0.0], atol=1e-12)
+
+
+def _random_maps() -> xr.DataArray:
+    rng = np.random.default_rng(0)
+    return xr.DataArray(
+        rng.standard_normal((3, 12, 16, 16)),
+        dims=("region", "time", "y", "x"),
+        coords={"time": np.arange(12.0), "y": np.arange(16.0), "x": np.arange(16.0)},
+    )
+
+
+def test_isotropic_psd_score_of_maps_averages_before_the_ratio() -> None:
+    truth = _random_maps()
+    maps = truth.isel(region=slice(None, None, -1)) * 0.5
+    options = {"psd_dims": ("time", "y", "x"), "isotropic": True}
+    want = skill.wavenumber_frequency_psd_score(
+        maps.values, truth.values, 1.0, average=0
+    )
+    score = psd_score(maps, truth, avg_dims=["region"], **options)["score"]
+    np.testing.assert_allclose(score, want.score[1:, 1:], rtol=1e-12)
+    np.testing.assert_allclose(score["freq_time"], want.frequency[1:])
+    np.testing.assert_allclose(score["freq_r"], want.wavenumber[1:])
+    # by region, whatever the order of the dims, and lazily
+    each = psd_score(maps, truth, **options)["score"]
+    turned = psd_score(
+        maps.transpose("x", "region", "time", "y").chunk({"region": 1}),
+        truth.transpose("x", "region", "time", "y"),
+        **options,
+    )["score"]
+    assert each.dims == ("region", "freq_time", "freq_r")
+    assert turned.chunks is not None
+    np.testing.assert_allclose(turned.transpose(*each.dims), each, rtol=1e-9)
+
+
+@pytest.mark.skipif(
+    not _HAS_SKIMAGE, reason="requires scikit-image (the [image] extra)"
+)
+def test_resolved_scales_of_maps_that_miss_the_short_and_the_fast() -> None:
+    truth = _random_maps().isel(region=0, drop=True)
+    f = np.abs(np.fft.fftfreq(12))[:, None, None]
+    k = np.hypot(np.fft.fftfreq(16)[:, None], np.fft.fftfreq(16))
+    # the map keeps the first 4 rings of k (steps of 1/16) and of ω (of 1/12)
+    kept = (k < 4.5 / 16) & (f < 4.5 / 12)
+    maps = truth.copy(data=np.fft.ifftn(np.fft.fftn(truth.values) * kept).real)
+    operator = PSDScore(
+        "ssh", ("time", "y", "x"), isotropic=True, window=None, detrend=None
+    )
+    score = operator(maps.to_dataset(name="ssh"), truth.to_dataset(name="ssh"))
+    scales = resolved_scale_2d(score, space_dim="freq_r")
+    # the score falls from 1 to 0 between the 4th and the 5th ring of each
+    np.testing.assert_allclose(scales["lambda_space_min"], 16 / 4.5, rtol=1e-9)
+    np.testing.assert_allclose(scales["lambda_time_min"], 12 / 4.5, rtol=1e-9)
+
+
+def test_psd_score_refuses_the_dims_it_has_no_spectrum_for() -> None:
+    maps = _random_maps()
+    with pytest.raises(ValueError, match="one dim or two"):
+        psd_score(maps, maps, psd_dims=("time", "y", "x"))
+    for dims in (("x",), ("region", "time", "y", "x")):
+        with pytest.raises(ValueError, match="exactly 2 spatial dims"):
+            psd_score(maps, maps, psd_dims=dims, isotropic=True)
