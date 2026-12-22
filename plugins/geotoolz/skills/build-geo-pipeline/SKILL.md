@@ -51,7 +51,7 @@ an object-store client — look it up:
 | read each scene of a query on its own grid, not mosaicked | `geotoolz-catalog` | `geocatalog.load.load_tree`, then `geoarray.from_datatree` |
 | index and load model states (forecast runs × members × leads) | `geotoolz-catalog` | `geocatalog.build.build_state_catalog`, `geocatalog.states.load_states` and its typed queries |
 | keep outputs and their catalog rows together, versioned | `geotoolz-catalog` | an Icechunk collection: `geocatalog.build.create_collection`, `catalog.transaction()`, then `open_catalog("icechunk://<repository>@<ref>")` |
-| add existing COGs or NetCDF-4 files to such a collection without copying pixels | `geotoolz-catalog[virtual]` | `geocatalog.build.ingest_virtual`; read with `load_tree(…, virtual_prefixes=("s3://bucket/",))` |
+| add existing COGs or NetCDF-4 files to such a collection without copying pixels | `geotoolz-catalog[virtual]` | `geocatalog.build.ingest_virtual` (EMIT L1B swaths: `georeference=SwathGeoreference(loc=…)`, `[swath]`); read with `load_tree(…, virtual_prefixes=("s3://bucket/",))` |
 | fix a training set to one version of a collection | `geotoolz-catalog` | `catalog.pin(slice_, where=…)` → `.paths()`, and `.fingerprint()` for a dataset's `store_version` |
 | copy remote assets locally | `geotoolz-catalog` | `geocatalog.staging.stage` |
 | read a sensor product (GOES, Himawari, …) | `geotoolz-products` | `geoproducts.<sensor>.Reader`, `.aws` download helpers, `geoproducts.stack` |

@@ -260,13 +260,25 @@ def test_missing_file_is_not_a_layout_problem(
         ingest(catalog, tmp_path / "gone.tif")
 
 
-def test_second_ingest_of_a_key_conflicts(
+def test_second_ingest_of_a_file_changes_nothing(
     catalog: IcechunkGeoCatalog, tmp_path: Path
 ) -> None:
     write_cog(tmp_path / "s2.tif")
+    write_cog(tmp_path / "s3.tif")
+    found = ingest(catalog, tmp_path / "s2.tif")
+    assert ingest(found, tmp_path / "s2.tif").snapshot == found.snapshot
+    assert len(ingest(found, tmp_path / "s2.tif", tmp_path / "s3.tif")) == 2
+
+
+def test_another_file_under_a_key_conflicts(
+    catalog: IcechunkGeoCatalog, tmp_path: Path
+) -> None:
+    write_cog(tmp_path / "s2.tif")
+    (tmp_path / "new").mkdir()
+    write_cog(tmp_path / "new" / "s2.tif", count=1)
     found = ingest(catalog, tmp_path / "s2.tif")
     with pytest.raises(CatalogConflictError, match="scenes/s2"):
-        ingest(found, tmp_path / "s2.tif")
+        ingest(found, tmp_path / "new" / "s2.tif")
 
 
 def test_ingest_onto_a_new_branch(catalog: IcechunkGeoCatalog, tmp_path: Path) -> None:

@@ -92,6 +92,9 @@ virtual = [
     "virtual-tiff>=0.5.1",
     "virtualizarr>=2.8",
 ]
+# `SwathGeoreference`: lat, lon and the GLT of an EMIT granule are read by
+# `geoproducts.emit.open_l1b`.
+swath = ["geotoolz-catalog[virtual]", "geotoolz-products[emit]>=0.7"]
 # Streaming catalog builds (`engine="duckdb"` on the `build_*` helpers):
 # the writer itself is pyarrow (a base dependency); the sort-rewrite and
 # the resulting catalog are DuckDB.
@@ -128,7 +131,7 @@ sources-all = ["geotoolz-catalog[earthaccess,stac,gee]"]
 # The one-shot install that lights up every public surface. Composed from
 # the extras above so it cannot drift from them.
 full = [
-    "geotoolz-catalog[xarray-raster,duckdb,cloud,icechunk,virtual,streaming,sources-all,patch,coverage]",
+    "geotoolz-catalog[xarray-raster,duckdb,cloud,icechunk,virtual,swath,streaming,sources-all,patch,coverage]",
 ]
 
 [project.urls]

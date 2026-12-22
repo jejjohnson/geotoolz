@@ -140,6 +140,12 @@ needs_virtual = pytest.mark.skipif(
     importlib.util.find_spec("virtualizarr") is None, reason="needs the [virtual] extra"
 )
 
+needs_swath = pytest.mark.skipif(
+    importlib.util.find_spec("virtualizarr") is None
+    or importlib.util.find_spec("geoproducts") is None,
+    reason="needs the [swath] extra",
+)
+
 #: Every way a catalog reaches a user: built in memory, wrapped in DuckDB,
 #: and written to GeoParquet then opened lazily by DuckDB.
 CATALOG_BACKENDS = [
