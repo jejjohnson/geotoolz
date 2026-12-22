@@ -1,12 +1,14 @@
-"""`Gradient` and `Difference`: the grad functions as operators (#364)."""
+"""The grad functions as operators (#364, #724)."""
 
 from __future__ import annotations
 
 import numpy as np
 import pytest
 import xarray as xr
+from pipekit_ops import Sequential
 
 import xrops
+import xrops.geom
 from xrops import grad
 
 
@@ -67,3 +69,85 @@ def test_one_periodic_dim_may_be_a_string() -> None:
         "ssh"
     )
     xr.testing.assert_allclose(one(ssh).sel(component="d/dlon", drop=True), wrapped)
+
+
+def _flow() -> xr.Dataset:
+    ssh = _ssh()
+    return xr.Dataset({"u": ssh, "v": ssh[::-1] * 2.0, "sst": ssh + 1.0})
+
+
+SPHERE = dict(geometry="spherical", accuracy=2, nan_policy="adaptive")
+
+
+def test_divergence_and_curl_add_the_functions_result() -> None:
+    ds = _flow()
+    before = ds.copy(deep=True)
+    pair = dict(dims=("lon", "lat"), **SPHERE)
+    out = grad.Curl(("u", "v"), **pair)(grad.Divergence(("u", "v"), **pair)(ds))
+    assert set(out.data_vars) == {"u", "v", "sst", "divergence", "curl"}
+    assert out["curl"].attrs == {} and out["divergence"].attrs == {}
+    xr.testing.assert_equal(out["divergence"], grad.divergence(ds, ("u", "v"), **pair))
+    xr.testing.assert_equal(out["curl"], grad.curl(ds, ("u", "v"), **pair))
+    xr.testing.assert_identical(ds, before)
+    renamed = grad.Curl(("u", "v"), name="wind_stress_curl", **pair)(ds)
+    xr.testing.assert_equal(renamed["wind_stress_curl"], out["curl"])
+
+
+def test_divergence_takes_one_geometry_per_dim() -> None:
+    ds = _flow().assign_coords(time=[0.0, 1.0, 5.0])
+    kw = dict(
+        dims=("lon", "lat", "time"),
+        geometry=["spherical", "spherical", "rectilinear"],
+        accuracy=[2, 2, 1],
+        radius=1.0,
+    )
+    names = ("u", "v", "sst")
+    out = grad.Divergence(names, **kw)(ds)["divergence"]
+    xr.testing.assert_equal(out, grad.divergence(ds, names, **kw))
+
+
+def test_laplacian_of_an_array_and_of_each_variable() -> None:
+    ds = _flow()
+    out = grad.Laplacian(**SPHERE)(ds)
+    want = grad.laplacian(ds["v"], **SPHERE)
+    xr.testing.assert_equal(out["v"], want)
+    one = grad.Laplacian(**SPHERE)(ds["v"])
+    xr.testing.assert_equal(one, want)
+    # m has become m⁻¹, so the input's units do not stay
+    assert one.name == "v" and one.attrs == {} and out["v"].attrs == {}
+    flat = grad.Laplacian(dims=("time",))(ds["u"])
+    xr.testing.assert_equal(flat, grad.laplacian(ds["u"], dims=("time",)))
+
+
+@pytest.mark.parametrize(
+    "op",
+    [
+        grad.Laplacian(dims=["lon", "lat"], periodic="lon", geometry="spherical"),
+        grad.Divergence(["u", "v"], dims=["lon", "lat"], geometry="spherical"),
+        grad.Divergence(
+            ["u", "v"], dims=["lon", "time"], geometry=["cartesian", "rectilinear"]
+        ),
+        grad.Curl(["u", "v"], dims=["lon", "lat"], accuracy=[1, 2], name="zeta"),
+    ],
+)
+def test_vector_operators_round_trip_and_chain(op) -> None:
+    ds = _flow().assign_coords(lon=np.arange(0.0, 360.0, 18.0))
+    again = type(op).from_state(op.state)
+    assert repr(again) == repr(op) and again.get_config() == op.get_config()
+    chain = Sequential([xrops.geom.SelectVariables(["u", "v"]), op])
+    xr.testing.assert_identical(chain(ds), again(ds[["u", "v"]]))
+
+
+def test_vector_operators_reject_bad_arguments() -> None:
+    with pytest.raises(ValueError, match="one dim per variable"):
+        grad.Divergence(("u", "v"), dims=("lon",))
+    with pytest.raises(ValueError, match="sequence"):
+        grad.Divergence("u", dims=("lon",))
+    with pytest.raises(ValueError, match="sequence"):
+        grad.Curl(("u", "v"), dims="xy")
+    with pytest.raises(ValueError, match="exactly two"):
+        grad.Curl(("u",), dims=("x",))
+    with pytest.raises(ValueError, match="sequence"):
+        grad.Laplacian(dims="lon")
+    with pytest.raises(ValueError, match="sequence"):
+        grad.Laplacian(dims=())

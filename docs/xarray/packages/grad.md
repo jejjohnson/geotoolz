@@ -1,6 +1,6 @@
 # xrops.grad — finite-difference calculus
 
-`xrops.grad` provides partial derivatives and vector-calculus operators (`∇`, `∇·`, `∇×`, `Δ`) on labeled xarray grids, and the `Gradient` and `Difference` operators over them. The stencils are geoops's diagnostic difference kernel (`geoops.geom.difference`, geostack OP-O7), which follows [finitediffx](https://github.com/ASEM000/finitediffx)'s rules on NumPy; `xrops.grad` adds the xarray layer. It replaces the former `xrtoolz-grad` (`xrgrad`) distribution, with the same functions and numbers.
+`xrops.grad` provides partial derivatives and vector-calculus operators (`∇`, `∇·`, `∇×`, `Δ`) on labeled xarray grids, and the `Gradient`, `Difference`, `Laplacian`, `Divergence` and `Curl` operators over them. The stencils are geoops's diagnostic difference kernel (`geoops.geom.difference`, geostack OP-O7), which follows [finitediffx](https://github.com/ASEM000/finitediffx)'s rules on NumPy; `xrops.grad` adds the xarray layer. It replaces the former `xrtoolz-grad` (`xrgrad`) distribution, with the same functions and numbers.
 
 ## Geometry dispatch
 

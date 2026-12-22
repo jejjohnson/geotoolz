@@ -78,15 +78,24 @@ from xrops.grad._src.operators import (
     laplacian,
     partial,
 )
-from xrops.grad.operators import Difference, Gradient
+from xrops.grad.operators import (
+    Curl,
+    Difference,
+    Divergence,
+    Gradient,
+    Laplacian,
+)
 
 
 __all__ = [
     "EARTH_RADIUS",
     "GRAVITY",
     "OMEGA",
+    "Curl",
     "Difference",
+    "Divergence",
     "Gradient",
+    "Laplacian",
     "curl",
     "divergence",
     "gradient",
