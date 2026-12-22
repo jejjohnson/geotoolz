@@ -1,10 +1,12 @@
-"""`geoproducts` — readers for Earth-observation data products.
+"""`geoproducts` — readers for Earth-observation data products and archives.
 
-Each reader turns a mission's or provider's product into a lazy
-`geoarray.RasterSource` whose reads return a `geoarray.GeoArray`, so the
-geotoolz operators and the geopatcher patchers consume it unchanged. The
-package installs without the operator library; georeader is only its
-internal engine (map-coordinate windows, reprojection), never in its API.
+One subpackage per mission or provider, and the geometry of what is read
+picks the carrier. One acquisition on an affine grid is a lazy
+`geoarray.RasterSource` whose reads return a `geoarray.GeoArray`, a swath is a
+`geoarray.GeoSwath`, and cubes over time, station series, profiles and
+along-track data are an `xarray.Dataset`. The package installs without the
+operator libraries; georeader is only its internal engine (map-coordinate
+windows, reprojection), never in its API.
 
 Public surface:
 
@@ -25,23 +27,61 @@ Public surface:
   a `geoarray.GeoSwath` of digital numbers; ``emit`` reads an EMIT L1B
   radiance granule into a `geoarray.GeoSwath` in sensor geometry, with its
   GLT (``[emit]`` extra).
+- Archive services, each a `DataSource` that turns a request into the
+  service's own query and opens an `xarray.Dataset`: ``cmems`` (Copernicus
+  Marine), ``cds`` (Climate Data Store), ``aemet`` (AEMET OpenData) and
+  ``local`` (methane L2 files on disk), behind the extras of the same names.
+  The types of a request (`BBox`, `TimeRange`, `Variable`, …) are in
+  `geocontracts`.
+- `DataSource`, `DatasetInfo`, `DatasetKind`, `Request`, `Station`,
+  `StationCollection` — what every archive source takes and describes.
+- `CATALOG`, `CatalogEntry`, `all_entries`, `describe` — archive datasets by
+  short name (``"era5.single_levels"``).
 """
 
 from __future__ import annotations
 
-from geoproducts import emit, goes, himawari, sentinel1, toy_sensor
+from geoproducts import (
+    aemet,
+    cds,
+    cmems,
+    emit,
+    goes,
+    himawari,
+    local,
+    sentinel1,
+    toy_sensor,
+)
+from geoproducts._src.archive import DatasetInfo, DatasetKind, DataSource
 from geoproducts._src.base import ProductReader
+from geoproducts._src.catalog import CATALOG, CatalogEntry, all_entries, describe
+from geoproducts._src.request import Request
 from geoproducts._src.stack import stack
+from geoproducts._src.station import Station, StationCollection
 
 
 __version__ = "0.7.1"  # x-release-please-version
 
 __all__ = [
+    "CATALOG",
+    "CatalogEntry",
+    "DataSource",
+    "DatasetInfo",
+    "DatasetKind",
     "ProductReader",
+    "Request",
+    "Station",
+    "StationCollection",
     "__version__",
+    "aemet",
+    "all_entries",
+    "cds",
+    "cmems",
+    "describe",
     "emit",
     "goes",
     "himawari",
+    "local",
     "sentinel1",
     "stack",
     "toy_sensor",

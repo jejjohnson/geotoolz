@@ -13,8 +13,8 @@
 [![Type Check](https://github.com/jejjohnson/geotoolz/actions/workflows/typecheck.yml/badge.svg)](https://github.com/jejjohnson/geotoolz/actions/workflows/typecheck.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-> **Every Earth-observation product, read as a `geoarray.GeoArray`.**
-> One reader per mission or provider, each a lazy `geoarray.RasterSource`; what comes out is what every geotoolz operator and geopatcher field takes.
+> **Every Earth-observation product, read into the carrier its geometry needs.**
+> A scene is a lazy `geoarray.RasterSource` read into a `GeoArray`, a swath is a `GeoSwath`, and an archive's cubes and station series are an `xarray.Dataset`.
 
 <p align="center"><img src="../../docs/assets/diagrams/products-architecture.png" alt="geoproducts: one namespace per product (Reader, bucket or API helpers, BANDS, recipes, presets), built on a shared toolkit and the ProductReader contract, produces GeoArrays for geoops and geopatcher" width="100%"></p>
 
@@ -43,15 +43,25 @@ pip install 'geotoolz-products[goes]'            # GOES-R ABI readers + goes.aws
 pip install 'geotoolz-products[himawari]'        # Himawari L2 products + himawari.aws (geotoolz-cloud[hdf5])
 pip install 'geotoolz-products[carbonmapper]'    # Carbon Mapper plume catalogue + STAC
 pip install 'geotoolz-products[emit]'            # EMIT L1B radiance swath (geotoolz-cloud[hdf5], xarray, dask)
+pip install 'geotoolz-products[cmems]'           # Copernicus Marine (copernicusmarine, xarray)
+pip install 'geotoolz-products[cds]'             # Climate Data Store / ERA5 (cdsapi, xarray)
+pip install 'geotoolz-products[cds-insitu]'      # CDS stations + their GeoParquet archive
+pip install 'geotoolz-products[aemet]'           # AEMET OpenData + its GeoParquet archive
+pip install 'geotoolz-products[grib]'            # GRIB output of the CDS (cfgrib / ecCodes)
+pip install 'geotoolz-products[local]'           # methane L2 files on disk (netcdf4, pyproj, xarray)
 ```
 
 | Extra | Pulls in | Needed for |
 |---|---|---|
-| *(base)* | geotoolz-array, georeader, numpy, rasterio | `ProductReader`, `toy_sensor`, `stack`, every sensor's `recipes` and `presets` |
+| *(base)* | geotoolz-array, geotoolz-contracts, georeader, numpy, pandas, rasterio | `ProductReader`, `toy_sensor`, `stack`, every sensor's `recipes` and `presets` |
 | `[goes]` | geotoolz-cloud with h5py | `geoproducts.goes.Reader` (local or `s3://`, ranged reads), the `goes.aws` bucket helpers |
 | `[himawari]` | h5py, geotoolz-cloud | `geoproducts.himawari.L2Reader`, the `himawari.aws` bucket helpers (the HSD `Reader` needs no extra) |
 | `[carbonmapper]` | requests, pydantic, shapely, geopandas, pandas | `geoproducts.carbonmapper` |
 | `[emit]` | geotoolz-cloud with h5py, xarray, dask | `geoproducts.emit.read_l1b` / `open_l1b` |
+| `[cmems]` | copernicusmarine, xarray | `geoproducts.cmems.CMEMSSource` |
+| `[cds]`, `[cds-insitu]`, `[grib]` | cdsapi, netcdf4, xarray; geopandas, pyarrow, loguru; cfgrib | `geoproducts.cds.CDSSource`, `CDSInsituArchive`, `format="grib"` |
+| `[aemet]` | httpx, geopandas, pyarrow, loguru, netcdf4, xarray | `geoproducts.aemet.AemetSource`, `AemetArchive` |
+| `[local]` | netcdf4, pyproj, xarray | `geoproducts.local`: TROPOMI, EMIT, AVIRIS-3, GHGSat, inventories |
 
 ## Quickstart — a sensor reader
 
@@ -179,6 +189,30 @@ ever sent to Carbon Mapper's API host. Without the `[carbonmapper]`
 extra, `import geoproducts.carbonmapper` raises an `ImportError` naming
 it.
 
+## Archives: CMEMS, CDS, AEMET
+
+An archive source turns a typed request into the service's own query and
+opens the answer as an `xarray.Dataset`:
+
+```python
+import xarray as xr
+from geocontracts import BBox, TimeRange
+
+from geoproducts import CATALOG, cmems
+
+source: cmems.CMEMSSource = cmems.CMEMSSource()                  # credentials from the environment or ~/.cmems
+glorys: xr.Dataset = source.open(
+    CATALOG["glorys12.daily"].dataset_id,                        # a short name; describe(name) says what it holds
+    variables=["thetao", "so"],
+    bbox=BBox(lon_min=-80, lon_max=-50, lat_min=30, lat_max=45),  # Gulf Stream
+    time=TimeRange.parse("2020-01-01", "2020-01-31"),
+)
+```
+
+`cds.CDSSource` reads ERA5 the same way, `aemet.AemetSource` the Spanish
+weather stations, and `local.LocalL2Source` methane L2 files already on disk.
+These readers were the package `xrproducts` until it moved here.
+
 ## Next steps
 
 - **Products docs:** [home](https://jejjohnson.github.io/geotoolz/index-5/) ·
@@ -186,6 +220,7 @@ it.
   [GOES-R ABI](https://jejjohnson.github.io/geotoolz/goes/) ·
   [Himawari AHI](https://jejjohnson.github.io/geotoolz/himawari/) ·
   [Carbon Mapper](https://jejjohnson.github.io/geotoolz/carbonmapper/) ·
+  [archives](https://jejjohnson.github.io/geotoolz/archives/) ·
   [API reference](https://jejjohnson.github.io/geotoolz/reference/products/api/).
 - **The whole stack:** the root [README](https://github.com/jejjohnson/geotoolz#readme)
   walks a Carbon Mapper + Sentinel-2 methane example through all four packages.

@@ -22,7 +22,7 @@ Keep both with the public helpers in `geoops.carrier`, and test a new step with 
 - [geocatalog quickstart](https://jejjohnson.github.io/geotoolz/quickstart-1/): build, query and load a catalog
 - [geopatcher](https://jejjohnson.github.io/geotoolz/index-2/): split a field into patches, process, stitch back (geometry × sampler × window × aggregation)
 - [geopatcher quickstart](https://jejjohnson.github.io/geotoolz/quickstart/): tile and stitch a raster
-- [geoproducts](https://jejjohnson.github.io/geotoolz/index-5/): readers for GOES-R ABI, Himawari AHI, Carbon Mapper
+- [geoproducts](https://jejjohnson.github.io/geotoolz/index-5/): readers for GOES-R ABI, Himawari AHI, Carbon Mapper, and for the CMEMS, CDS (ERA5) and AEMET archives as xarray Datasets
 - [geocloud](https://jejjohnson.github.io/geotoolz/index-4/): the pooled obstore client, file verbs (list / download / upload / copy / sync / sign), per-bucket credentials (also for GDAL), async COG reads and validated COG writes
 - [patch_ops](https://jejjohnson.github.io/geotoolz/patch-ops/): geotoolz ↔ geopatcher bridge operators (`GridSampler`, `ApplyToChips`, `MergePatches`)
 

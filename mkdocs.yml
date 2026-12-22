@@ -108,7 +108,6 @@ plugins:
             - packages/geotoolz-array/src
             - packages/geotoolz-contracts/src
             - packages/xrtoolz-ops/src
-            - packages/xrtoolz-products/src
           options:
             docstring_style: google
             # Parse `Returns:  X: desc` as *type: description* (not as a
@@ -184,7 +183,7 @@ nav:
       - geoarray.coords: array/api/coords.md
       - geoarray.types: array/api/types.md
   - geocontracts: contracts/api.md
-  - xarray lane (xrops, xrproducts):
+  - xarray lane (xrops):
       - Overview: xarray/api/index.md
       - Composition: xarray/api/composition.md
       - Geoprocessing:
@@ -205,8 +204,6 @@ nav:
       - Diagnostics:
           - Metrics: xarray/api/metrics.md
           - Budgets: xarray/api/budgets.md
-      - Data Acquisition:
-          - Archive Readers (xrproducts): xarray/api/reader.md
       - Bridges & Integration:
           - scikit-learn on xarray (xrops.learn): xarray/api/learn.md
           - Inference: xarray/api/inference.md
@@ -217,7 +214,7 @@ nav:
 
 markdown_extensions:
   # docs/hooks/xarray_options.py: xrtoolz's mkdocstrings options on the
-  # xrops / xrproducts directives (scripts/build_docs.py puts docs/hooks on
+  # xrops directives (scripts/build_docs.py puts docs/hooks on
   # PYTHONPATH).
   - xarray_options
   - admonition

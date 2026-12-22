@@ -4,6 +4,8 @@ Every authenticated provider keeps its credentials in one owner-only JSON
 file, ``~/.geoproducts/auth_<provider>.json``, with environment variables
 taking priority. This module holds the parts that do not depend on the
 provider: the path convention, owner-only writes, reading, and JWT expiry.
+The archive services (CMEMS, CDS, AEMET) have config files of their own, which
+their loaders read with `parse_key_values`.
 """
 
 from __future__ import annotations
@@ -16,7 +18,13 @@ from typing import Any
 from geoproducts._src.files import write_private_json
 
 
-__all__ = ["auth_path", "jwt_expiry", "read_json_config", "write_private_json"]
+__all__ = [
+    "auth_path",
+    "jwt_expiry",
+    "parse_key_values",
+    "read_json_config",
+    "write_private_json",
+]
 
 
 def auth_path(provider: str) -> Path:
@@ -64,3 +72,24 @@ def jwt_expiry(token: str) -> float | None:
         return None
     exp = claims.get("exp") if isinstance(claims, dict) else None
     return float(exp) if isinstance(exp, int | float) else None
+
+
+def parse_key_values(text: str) -> dict[str, str]:
+    """Parse ``key: value`` / ``key=value`` / ``key value`` config files.
+
+    Separators are tried in order ``=``, ``:``, ``<space>`` — ``=``
+    first so URL values like ``https://...`` don't get mis-split on
+    their embedded scheme colon. ``.cdsapirc`` (colon-separated) still
+    parses correctly because its lines never contain ``=``.
+    """
+    out: dict[str, str] = {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        for sep in ("=", ":", " "):
+            if sep in line:
+                k, _, v = line.partition(sep)
+                out[k.strip().lower()] = v.strip()
+                break
+    return out

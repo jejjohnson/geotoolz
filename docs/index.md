@@ -40,7 +40,7 @@ an operator — *tile → predict → stitch* is one more `Sequential`.
 | `geotoolz-patcher` | `geopatcher` | split a field into patches, run an operator per patch, stitch back (Geometry × Sampler × Window × Aggregation) | [Patcher](patcher/index.md) |
 | `geotoolz-catalog` | `geocatalog` | find, index, join, load and stage files (`GeoSlice` queries over GeoParquet) | [Catalog](catalog/index.md) |
 | `geotoolz-cloud` | `geocloud` | reach object storage: one client pool, file verbs, credentials, COG reads and writes | [Cloud](cloud/index.md) |
-| `geotoolz-products` | `geoproducts` | read Earth-observation products (GOES-R ABI, Himawari AHI, Carbon Mapper, …) as `geoarray.RasterSource`s that read `GeoArray`s | [Products](products/index.md) |
+| `geotoolz-products` | `geoproducts` | read Earth-observation products (GOES-R ABI, Himawari AHI, Carbon Mapper, …) as `geoarray.RasterSource`s that read `GeoArray`s, and archives (Copernicus Marine, ERA5, AEMET) as xarray Datasets | [Products](products/index.md) |
 | `geotoolz-array` | `geoarray` | carry rasters: `GeoArray` (NumPy or JAX data with transform, CRS, fill and attrs; a JAX pytree), `Grid` / `PixelWindow`, the `RasterSource` protocol, the georeader bridge | [Array](array/index.md) |
 | `geotoolz-contracts` | `geocontracts` | say what data must be: the CF variable registry, bounding boxes and time ranges, and contracts of level, quantity and shape | [Contracts](contracts/geocontracts.md) |
 
@@ -71,6 +71,7 @@ pip install geotoolz-contracts                # the CF variables and data contra
 | patcher ↔ COGs in buckets (`geopatcher.fields.CogField`) | `geotoolz-patcher[cog]` |
 | COG reads (`geocloud.cog.CogSource`) | `geotoolz-cloud[cog]` |
 | a sensor's reader and its bucket helpers | `geotoolz-products[goes]` / `[himawari]` / `[carbonmapper]` |
+| an archive service | `geotoolz-products[cmems]` / `[cds]` / `[aemet]` |
 
 Each package page lists its own extras. Pre-PyPI, install from a clone:
 

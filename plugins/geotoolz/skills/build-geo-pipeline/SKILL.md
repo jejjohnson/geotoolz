@@ -51,6 +51,7 @@ an object-store client — look it up:
 | index and load model states (forecast runs × members × leads) | `geotoolz-catalog` | `geocatalog.build.build_state_catalog`, `geocatalog.states.load_states` and its typed queries |
 | copy remote assets locally | `geotoolz-catalog` | `geocatalog.staging.stage` |
 | read a sensor product (GOES, Himawari, …) | `geotoolz-products` | `geoproducts.<sensor>.Reader`, `.aws` download helpers, `geoproducts.stack` |
+| fetch a reanalysis, an ocean product or station data (ERA5, CMEMS, AEMET) as an xarray Dataset | `geotoolz-products` | `geoproducts.cds.CDSSource`, `cmems.CMEMSSource`, `aemet.AemetSource`; names in `geoproducts.CATALOG` |
 | tile, process, stitch with overlap blending | `geotoolz-patcher` | `geopatcher.SpatialPatcher` + `spatial.geometry/sampler/window/aggregation` |
 | band math, masks, radiometry, ML on rasters | `geoops` | operator families (`gz.NDVI`, `gz.DNToReflectance`, `gz.qa.*`, `gz.learn.*`, …) |
 | write COG / GeoTIFF / Zarr, or a committed Icechunk group with its snapshot id | `geoops` | `gz.WriteCOG`, `gz.WriteGeoTIFF`, `gz.WriteZarr`, `gz.WriteIcechunk` |

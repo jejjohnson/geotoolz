@@ -1,12 +1,12 @@
 # Open a methane plume scene and select one plume
 
-An emission-rate fit for one catalogued plume needs four things from the product files: the matched-filter enhancement, its per-pixel sensitivity and uncertainty on the same grid, and the plume's outline and source point. EMIT ships the three rasters as separate COGs (`EMIT_L2B_CH4ENH`, `EMIT_L2B_CH4SENS`, `EMIT_L2B_CH4UNCERT`) and the outline as a plume-complex GeoJSON; AVIRIS-3 ships `*_CH4_ORT`, `*_CH4_SNS_ORT` and `*_CH4_UNC_ORT`. The openers read the rasters from NetCDF, so convert the GeoTIFFs first (for example with `rioxarray.open_rasterio(...).to_netcdf`), and install the NetCDF backend with `pip install 'xrtoolz-products[local]'`.
+An emission-rate fit for one catalogued plume needs four things from the product files: the matched-filter enhancement, its per-pixel sensitivity and uncertainty on the same grid, and the plume's outline and source point. EMIT ships the three rasters as separate COGs (`EMIT_L2B_CH4ENH`, `EMIT_L2B_CH4SENS`, `EMIT_L2B_CH4UNCERT`) and the outline as a plume-complex GeoJSON; AVIRIS-3 ships `*_CH4_ORT`, `*_CH4_SNS_ORT` and `*_CH4_UNC_ORT`. The openers read the rasters from NetCDF, so convert the GeoTIFFs first (for example with `rioxarray.open_rasterio(...).to_netcdf`), and install the NetCDF backend with `pip install 'geotoolz-products[local]'`.
 
 ## The scene with its companions
 
 ```python
 import xarray as xr
-from xrproducts import open_emit_ch4_l2b
+from geoproducts.local import open_emit_ch4_l2b
 
 scene: xr.Dataset = open_emit_ch4_l2b(
     "EMIT_L2B_CH4ENH_002_20231006T190153_2327912_020.nc",
@@ -24,7 +24,7 @@ The three share one `(time, y, x)` grid: a companion of another shape, or with c
 
 ```python
 import numpy as np
-from xrproducts import open_ch4_plume_complexes, plume_outline
+from geoproducts.local import open_ch4_plume_complexes, plume_outline
 
 plumes: xr.Dataset = open_ch4_plume_complexes("EMIT_L2B_CH4PLMMETA_002_20231006T190153_001234.json")
 plume_id = str(plumes["plume"].values[0])

@@ -19,7 +19,7 @@ A chapter is one subject and a notebook is one sitting with one idea. Each chapt
 
 **Where this series starts.** It starts where the carrier changes. Up to level L2 a scene is a raster with a transform and bands, and the first series works on it as a `GeoArray`. From level L3 a field is a cube with named dimensions, such as time, depth, latitude and longitude, and this series works on it with xarray. Notebook [1.2](#mta-ch1) of this series is also notebook 21.4, the last of the first.
 
-**Who does what.** [xrops](../xarray/index.md) holds the operators on fields, xrproducts reads the archives by name, [geopatcher](../patcher/index.md) cuts cubes into pieces, [geocatalog](../catalog/index.md) matches fields with observations, and [geocloud](../cloud/index.md) stores them. A few chapters borrow from neighbours of the stack: geophysix for the thermodynamics of air and pyrox-xtreme for thresholds and spells. Every step is a `pipekit_ops.Operator`, so any two of them chain with `Sequential` or `|`. Each chapter has an *Under the hood* paragraph that names the operators it uses.
+**Who does what.** [xrops](../xarray/index.md) holds the operators on fields, geoproducts reads the archives by name, [geopatcher](../patcher/index.md) cuts cubes into pieces, [geocatalog](../catalog/index.md) matches fields with observations, and [geocloud](../cloud/index.md) stores them. A few chapters borrow from neighbours of the stack: geophysix for the thermodynamics of air and pyrox-xtreme for thresholds and spells. Every step is a `pipekit_ops.Operator`, so any two of them chain with `Sequential` or `|`. Each chapter has an *Under the hood* paragraph that names the operators it uses.
 
 **What the letters mean.** [One table](#mta-symbols) holds the symbols that every chapter shares, with their shapes, and each chapter adds its own before its equations.
 
@@ -250,7 +250,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 - Area of a cell on a latitude–longitude grid: $A = R^2 \cos \varphi  \Delta \lambda  \Delta \varphi$, with the angles in radians
 - Area-weighted mean: $\langle f \rangle = \frac{\sum_i w_i f_i}{\sum_i w_i}$, with $w_i = \cos \varphi_i$
 
-**Under the hood.** `xrproducts.CMEMSSource` reads the products, `xrops.geom.SubsetBBox` cuts the box, `xrops.interpolate.RegridLike` puts both on one grid, `xrops.ocn.GeostrophicVelocities` and `RelativeVorticity` compute the flow, and `xrops.metrics.RMSE` scores it. `geoarray.interop.xarray.to_xarray` and `from_xarray` cross the seam.
+**Under the hood.** `geoproducts.cmems.CMEMSSource` reads the products, `xrops.geom.SubsetBBox` cuts the box, `xrops.interpolate.RegridLike` puts both on one grid, `xrops.ocn.GeostrophicVelocities` and `RelativeVorticity` compute the flow, and `xrops.metrics.RMSE` scores it. `geoarray.interop.xarray.to_xarray` and `from_xarray` cross the seam.
 
 **Read more.** [The xarray lane](../xarray/index.md) and [Operators and pipelines](../xarray/notebooks/operators_pipeline_demo.ipynb).
 
@@ -297,15 +297,15 @@ These keep one meaning through the whole series. A bold small letter is a vector
 
 - A daily total from hourly accumulations: $P_\text{day} = \sum_{h = 1}^{24} P_h$, where hour $h$ ends at $h$ o'clock, so the value stamped 00:00 belongs to the day before
 
-**Under the hood.** `xrproducts` holds `Request`, `BBox`, `TimeRange`, `CDSSource`, `CMEMSSource`, `AemetSource`, `load_cds`, `load_cmems` and `load_aemet`, and `open_tropomi_ch4_l2` reads TROPOMI. `xrops.atm.open_wrfout` reads WRF.
+**Under the hood.** `geocontracts` holds `BBox` and `TimeRange`, and `geoproducts` holds `Request` and one namespace per archive: `cds.CDSSource`, `cmems.CMEMSSource` and `aemet.AemetSource`, each with its `load_*` for credentials, and `local.open_tropomi_ch4_l2` for TROPOMI. `xrops.atm.open_wrfout` reads WRF.
 
-**Read more.** [xrtoolz-products](../xarray/packages/reader.md) and [screen a TROPOMI granule](../xarray/recipes/tropomi_ch4_screen.md).
+**Read more.** [the archive readers](../products/archives.md) and [screen a TROPOMI granule](../xarray/recipes/tropomi_ch4_screen.md).
 
 **Where it breaks.** Hourly rain is stored as the amount that fell in the hour ending at the time stamp. Take a storm of 230 mm from 21:00 to 03:00, with 130 mm before midnight, and group the hours by the date of their stamps. The first day gets 50 mm and the second 180 mm: the wettest hour, which ended at midnight, is booked on the wrong day.
 
 | # | Tutorial | Runs on | Key concepts | Status |
 | --- | --- | --- | --- | --- |
-| 2.1 ★ | ERA5 and CMEMS: a request is a region and a time | Gulf Stream | Request, BBox, TimeRange, presets, credentials, caches | rework, [CMEMS SST products](../xarray/notebooks/cmems_sst_products.ipynb); from [xrtoolz-products](../xarray/packages/reader.md) |
+| 2.1 ★ | ERA5 and CMEMS: a request is a region and a time | Gulf Stream | Request, BBox, TimeRange, presets, credentials, caches | rework, [CMEMS SST products](../xarray/notebooks/cmems_sst_products.ipynb); from [the archive readers](../products/archives.md) |
 | 2.2 | Rain gauges: station networks as points | Valencia | stations, daily and hourly series, station metadata | new |
 | 2.3 | Satellite L2 as a field: TROPOMI methane | Permian basin | L2 pixels, quality values, averaging kernels, screening | new, from [screen a TROPOMI granule](../xarray/recipes/tropomi_ch4_screen.md), [methane plume products](../xarray/recipes/methane_plume_products.md) |
 | 2.4 | Model output (WRF) as a cube | WRF valley run | staggered grids, destaggering, times, heights | new |
@@ -331,7 +331,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 
 - The chance that one set of parallel tracks crosses an eddy: $\min(1, 2r / D)$
 
-**Under the hood.** `xrproducts.StationCollection` holds stations, `xrops.ocn.calculate_ssh_alongtrack` builds sea level along a track, and `xrops.interpolate.AlongTrack` holds tracks.
+**Under the hood.** `geoproducts.StationCollection` holds stations, `xrops.ocn.calculate_ssh_alongtrack` builds sea level along a track, and `xrops.interpolate.AlongTrack` holds tracks.
 
 **Read more.** [Along-track SSH](../xarray/notebooks/ocean_alongtrack_ssh.ipynb) and [the CMEMS SSH products](../xarray/notebooks/cmems_ssh_products.ipynb).
 
@@ -846,7 +846,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 - NDVI: $\frac{\rho_\text{NIR} - \rho_\text{red}}{\rho_\text{NIR} + \rho_\text{red}}$, and NDSI: $\frac{\rho_\text{green} - \rho_\text{SWIR}}{\rho_\text{green} + \rho_\text{SWIR}}$
 - SPI: $\mathrm{SPI} = \Phi^{-1}(F(P_k))$, where $P_k$ is the rain summed over $k$ months, $F$ its fitted distribution and $\Phi$ the standard normal distribution function
 
-**Under the hood.** `xrproducts.load_cds` reads the `era5.land` preset, `xrproducts.CDSInsituArchive` reads the `cds_insitu_land` stations, `xrops.Lift` runs `geoops.NDVI` and `geoops.NDSI` on every time step, and `xrops.anomaly` builds the climatology. The drought indices need code we don't have yet.
+**Under the hood.** `geoproducts.cds.load_cds` reads the `era5.land` preset, `geoproducts.cds.CDSInsituArchive` reads the `cds_insitu_land` stations, `xrops.Lift` runs `geoops.NDVI` and `geoops.NDSI` on every time step, and `xrops.anomaly` builds the climatology. The drought indices need code we don't have yet.
 
 **Read more.** [Cross to xarray](../array/how-to/xarray.md) and [the xarray lane](../xarray/index.md).
 
@@ -883,7 +883,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 - Sea-ice area: $S = \sum_i A_i  c_i$
 - Optical flow: find the displacement $\mathbf{d}$ that makes $c(\mathbf{x} + \mathbf{d}, t_2) \approx c(\mathbf{x}, t_1)$, with a smooth $\mathbf{d}$
 
-**Under the hood.** `xrproducts.load_cmems` reads OSTIA, whose `ICE_CONC` variable is sea-ice concentration on a 0.05° grid, `xrops.geom.ReprojectMatch` moves it to a polar grid, and `geoops.geom.OpticalFlowTVL1` takes each pair of days, turned into `GeoArray`s with `GeoArray.from_xarray`, and returns the drift in pixels. A reader for ice-sheet altimetry tracks is the code we don't have yet.
+**Under the hood.** `geoproducts.cmems.load_cmems` reads OSTIA, whose `ICE_CONC` variable is sea-ice concentration on a 0.05° grid, `xrops.geom.ReprojectMatch` moves it to a polar grid, and `geoops.geom.OpticalFlowTVL1` takes each pair of days, turned into `GeoArray`s with `GeoArray.from_xarray`, and returns the drift in pixels. A reader for ice-sheet altimetry tracks is the code we don't have yet.
 
 **Read more.** [The CMEMS SST products](../xarray/notebooks/cmems_sst_products.ipynb) and [Along-track SSH](../xarray/notebooks/ocean_alongtrack_ssh.ipynb), which uses the same kind of tracks.
 
@@ -1221,7 +1221,7 @@ These keep one meaning through the whole series. A bold small letter is a vector
 - Bytes read for one place's time series: $\lceil T / c_t \rceil  c_t c_y c_x  b$
 - Bytes read for one map: $\lceil N_y / c_y \rceil \lceil N_x / c_x \rceil  c_t c_y c_x  b$
 
-**Under the hood.** `xarray.Dataset.to_zarr` writes the chunks, `geocloud.icechunk.open_repo` and `open_dataset` open a repository and read a snapshot, `geocloud.hdf.read_netcdf` reads NetCDF back, and `xrproducts.apply_cf_attrs` and `validate_dataset` set and check the CF attributes. Writing several groups in one transaction needs code we don't have yet.
+**Under the hood.** `xarray.Dataset.to_zarr` writes the chunks, `geocloud.icechunk.open_repo` and `open_dataset` open a repository and read a snapshot, `geocloud.hdf.read_netcdf` reads NetCDF back, and `geoproducts.apply_cf_attrs` and `validate_dataset` set and check the CF attributes. Writing several groups in one transaction needs code we don't have yet.
 
 **Read more.** [Icechunk](../cloud/how-to/icechunk.md), [HDF and NetCDF](../cloud/how-to/hdf.md) and [Dask](../xarray/dask.md).
 

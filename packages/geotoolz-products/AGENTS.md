@@ -1,14 +1,24 @@
 # geotoolz-products (`geoproducts`) — agent rules
 
 Readers for Earth-observation products, each turning a mission's or
-provider's files into a lazy `geoarray.RasterSource` whose reads return a
-`geoarray.GeoArray`. The root [`AGENTS.md`](../../AGENTS.md) applies too;
+provider's files into the carrier its geometry needs. The root [`AGENTS.md`](../../AGENTS.md) applies too;
 this file adds what is specific to the readers. geoops is never a
 dependency, not even an extra: presets are plain data. georeader
 is a base dependency used only internally, as an engine (map-coordinate
 windows, reprojection, rasterize, `RasterioReader`): every public API takes
 and returns `GeoArray` / `RasterSource`, never `GeoTensor` / `GeoData`.
 Satpy is never a dependency — it may be read for reference, not imported.
+
+## Which carrier
+
+The geometry of what is read picks it (geostack `docs/design/products.md`,
+PD-D2); the caller crosses lanes with geoarray's converters.
+
+| What a read returns | Carrier | Base class |
+|---|---|---|
+| one acquisition on an affine grid | lazy `RasterSource`, read into `GeoArray` | `ProductReader` |
+| one acquisition on 2-D latitude and longitude | `GeoSwath` | none |
+| a cube over time or levels; stations, profiles, along-track; an L2 file opened as it is | `xarray.Dataset` | `DataSource` |
 
 ## The reader contract
 
@@ -57,6 +67,22 @@ geoproducts/<sensor>/
 Heavy format dependencies sit behind a per-sensor extra (`[goes]` → h5py)
 and are imported lazily.
 
+## An archive provider
+
+`cmems/`, `cds/`, `aemet/` and `local/` subclass `DataSource`
+(`_src/archive.py`): `list_datasets`, `describe`, `download` and `open`, which
+returns an `xarray.Dataset`. The types of a request (`BBox`, `TimeRange`,
+`Variable`, …) come from `geocontracts`; never define another. The facade is
+`<provider>/__init__.py` and the code is in `<provider>/_src/`, with
+`catalog.py` and `presets/` as data, `credentials.py` for the service's own
+config file and `source.py` for the client.
+
+- Every provider imports on a base install: xarray is imported under
+  `TYPE_CHECKING` and through `require("xarray", ...)` in the function that
+  needs it, and the client on first use.
+- A new dataset gets a short name in `_src/catalog.py` (`CATALOG`).
+- Downloads are kept with `_src/cache.py` (`GEOPRODUCTS_CACHE`).
+
 ## The shared reader toolkit — use it, extend it
 
 Before writing any plumbing in a sensor package, use `geoproducts/_src/`;
@@ -67,7 +93,9 @@ if something is missing, add it there so the next reader gets it:
 | `net.py` | HTTP API clients: retries, `Retry-After`, backoff, atomic writes of response chunks (`retrying`, `retry_after_seconds`, `stream_to_file`, `bearer_headers_for`); plain URL / object downloads go through `geocloud.files` |
 | `s3.py` | public buckets without credentials (`list_objects`, `download_object`, `object_url`), unsigned through `geocloud.files` |
 | `files.py` | atomic writes (`atomic_path`, `atomic_write_text`, `write_private_json`) |
-| `credentials.py` | `~/.geoproducts/auth_<provider>.json` + env vars (`auth_path`, `read_json_config`, `jwt_expiry`) |
+| `credentials.py` | `~/.geoproducts/auth_<provider>.json` + env vars (`auth_path`, `read_json_config`, `jwt_expiry`); `parse_key_values` reads a service's own `key: value` file |
+| `cache.py` | one file per archive request under `~/.cache/geoproducts` (`cache_path`) |
+| `archive.py`, `catalog.py`, `request.py`, `station.py` | `DataSource`, the short names, and what an archive takes and describes |
 | `query.py` | lon/lat bbox validation and UTC time windows for API queries |
 | `hdf.py` | `PackedGridReader` (NetCDF-4 / HDF5 bands on one grid, local or remote); the CF decoders are `geocloud.hdf`'s, reached lazily as `hdf.attr(...)` so readers import on a base install |
 | `geostationary.py` | the geostationary fixed grid (`FixedGrid`, `geos_crs`, `scan_angle_transform`, `on_earth`) |

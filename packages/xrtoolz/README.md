@@ -5,7 +5,7 @@ The xarray side of the geostack in one install. This distribution holds no code:
 | Distribution | Import | Use it for |
 | --- | --- | --- |
 | `xrtoolz-ops` | `xrops` | Operator families on xarray: atm, ocn, budgets, geo, interpolate, metrics, transforms, viz |
-| `xrtoolz-products` | `xrproducts` | Readers for CMEMS, CDS, AEMET and local L2 products |
+| `geotoolz-products` | `geoproducts` | Readers; for xarray, the CMEMS, CDS, AEMET and local L2 archives (install the extra of the service, `geotoolz-products[cmems]`) |
 
 ```bash
 pip install xrtoolz          # the whole family

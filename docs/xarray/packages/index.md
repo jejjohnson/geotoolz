@@ -8,8 +8,8 @@ works on its own.
 
 | Distribution | Import | Scope | Standalone deps |
 |---|---|---|---|
-| [`xrtoolz-products`](reader.md) | `xrproducts` | Authenticated archive readers (CMEMS, CDS, AEMET) | numpy, pandas, xarray |
-| `xrtoolz-ops` | `xrops` | geo, ocn, budgets, interpolate, transforms, metrics, viz, calculus ([`xrops.grad`](grad.md)), … | xrtoolz-products, pipekit-array, geotoolz-ops |
+| [`geotoolz-products`](../../products/archives.md) | `geoproducts` | Readers, among them the CMEMS, CDS and AEMET archives as xarray Datasets | geotoolz-array, geotoolz-contracts, georeader |
+| `xrtoolz-ops` | `xrops` | geo, ocn, budgets, interpolate, transforms, metrics, viz, calculus ([`xrops.grad`](grad.md)), … | geotoolz-contracts, pipekit-array, geotoolz-ops |
 | `xrtoolz` | `xrtoolz` | the umbrella: no code, installs the family | all of the above |
 
 ## Which import do I use?

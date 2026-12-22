@@ -1,10 +1,11 @@
 """Render the xarray lane's API pages with the mkdocstrings options xrtoolz used.
 
-The xrops, xrproducts and geocontracts docstrings document constructor
-arguments on the class and leave many return types to the prose, so the
-geotoolz defaults would misrender them and fail ``zensical build --strict``.
-This Markdown extension gives every ``::: xrops.…``, ``::: xrproducts.…`` and
-``::: geocontracts.…`` directive xrtoolz's options, keeping any option the page
+The docstrings of xrops, geocontracts and the archive readers of geoproducts
+document constructor arguments on the class and leave many return types to the
+prose, so the geotoolz defaults would misrender them and fail
+``zensical build --strict``. This Markdown extension gives every
+``::: xrops.…``, ``::: geocontracts.…`` and archive reader directive
+(``::: geoproducts.cmems``, …) xrtoolz's options, keeping any option the page
 sets itself; the other geotoolz pages are unchanged.
 
 Zensical, which builds the API reference, does not run MkDocs hooks, but it
@@ -39,7 +40,9 @@ OPTIONS: dict[str, Any] = {
     "heading_level": 3,
 }
 DIRECTIVE = re.compile(
-    r"^(?P<indent>\s*):::\s+(?:xrops|xrproducts|geocontracts)(?:\.\S+)?\s*$"
+    r"^(?P<indent>\s*):::\s+(?:(?:xrops|geocontracts)(?:\.\S+)?"
+    r"|geoproducts\.(?:cmems|cds|aemet|local|DataSource|DatasetInfo|DatasetKind"
+    r"|Request|Station|StationCollection|CatalogEntry|all_entries|describe))\s*$"
 )
 KEY = re.compile(r"^\s*(?P<key>\w+)\s*:")
 

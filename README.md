@@ -66,7 +66,7 @@ itself becomes an operator: *tile → predict → stitch* is one more
 | [`geotoolz-patcher`](packages/geotoolz-patcher) | `geopatcher` | Four-axis Patcher (Geometry × Sampler × Window × Aggregation): split a field into patches, run an operator per patch, stitch back | [Patcher →](https://jejjohnson.github.io/geotoolz/index-2/) |
 | [`geotoolz-catalog`](packages/geotoolz-catalog) | `geocatalog` | Queryable spatiotemporal index over geospatial files: STAC/CMR discovery → GeoParquet catalog → `GeoSlice` → loaders | [Catalog →](https://jejjohnson.github.io/geotoolz/index-3/) |
 | [`geotoolz-cloud`](packages/geotoolz-cloud) | `geocloud` | Cloud object storage for the stack: one process-wide obstore client pool, file verbs (ls / download / upload / copy / sync / sign), per-bucket credentials, and Cloud-Optimized GeoTIFF reads and validated writes | [Cloud →](https://jejjohnson.github.io/geotoolz/index-4/) |
-| [`geotoolz-products`](packages/geotoolz-products) | `geoproducts` | Readers for Earth-observation data products — the `ProductReader` ABC, mission readers such as GOES-R ABI and Himawari AHI, and provider clients such as Carbon Mapper — each a `geoarray.RasterSource` that reads `GeoArray`s | [Products →](https://jejjohnson.github.io/geotoolz/index-5/) |
+| [`geotoolz-products`](packages/geotoolz-products) | `geoproducts` | Readers for Earth-observation data products — the `ProductReader` ABC, mission readers such as GOES-R ABI and Himawari AHI, and provider clients such as Carbon Mapper — each a `geoarray.RasterSource` that reads `GeoArray`s, plus archive services such as Copernicus Marine and ERA5 as xarray Datasets | [Products →](https://jejjohnson.github.io/geotoolz/index-5/) |
 | [`geotoolz-array`](packages/geotoolz-array) | `geoarray` | The carrier every package takes and returns: `GeoArray`, NumPy or JAX data with its transform, CRS, fill and attrs (a JAX pytree, so `jit` / `grad` / `vmap` work on it), plus `Grid` / `PixelWindow` geometry, the `RasterSource` protocol for lazy readers, and a zero-copy bridge to georeader | [Array →](https://jejjohnson.github.io/geotoolz/index-6/) |
 | [`geotoolz-contracts`](packages/geotoolz-contracts) | `geocontracts` | What data on an edge must be: the CF variable registry, bounding boxes and time ranges, and contracts of level × variable × shape, checked on carriers and on xarray | [Contracts →](https://jejjohnson.github.io/geotoolz/geocontracts/) |
 
@@ -281,6 +281,7 @@ pip install geotoolz-contracts                    # the CF variables and data co
 pip install 'geotoolz-products[goes]'             # + the GOES-R ABI reader
 pip install 'geotoolz-products[himawari]'         # + Himawari L2 cloud products (HSD needs no extra)
 pip install 'geotoolz-products[carbonmapper]'     # + the Carbon Mapper client
+pip install 'geotoolz-products[cmems,cds,aemet]'  # + the archive services, as xarray Datasets
 ```
 
 Pre-PyPI, install from a clone or via git URLs with

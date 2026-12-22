@@ -232,6 +232,12 @@ project:
               title: "Sentinel-1 GRD"
             - file: products/emit.md
               title: "EMIT L1B"
+        - title: "Archives"
+          children:
+            - file: products/archives.md
+              title: "CMEMS, CDS and AEMET"
+            - file: products/local-methane.md
+              title: "Methane L2 files on disk"
         - title: "How-to"
           children:
             - file: products/product-readers.md
@@ -272,8 +278,6 @@ project:
               title: "Overview"
             - file: xarray/packages/grad.md
               title: "Calculus (xrops.grad)"
-            - file: xarray/packages/reader.md
-              title: "xrtoolz-products (xrproducts)"
         - title: "Tutorials"
           children:
             - title: "Core"
@@ -374,7 +378,7 @@ project:
                   title: "Lagrangian"
                 - file: xarray/design/examples/phenomena.md
                   title: "Phenomena"
-            - title: "Reader (xrproducts)"
+            - title: "Archive readers (geoproducts)"
               children:
                 - file: xarray/design/reader/architecture.md
                   title: "Architecture"

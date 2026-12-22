@@ -104,10 +104,6 @@
   - changed-files:
     - any-glob-to-any-file: "packages/xrtoolz-ops/**"
 
-"pkg:xrtoolz-products":
-  - changed-files:
-    - any-glob-to-any-file: "packages/xrtoolz-products/**"
-
 # --- Default / legacy labels retained for Dependabot compatibility ---------
 
 "dependencies":

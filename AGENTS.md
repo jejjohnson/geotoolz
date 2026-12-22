@@ -22,11 +22,11 @@ person will find and reuse it.
 | `geotoolz-patcher` | `geopatcher` | Split a field into patches, process, stitch back (geometry × sampler × window × aggregation) | geotoolz-array, georeader (engine); `[cog]` → geotoolz-cloud; `[pipekit]` |
 | `geotoolz-catalog` | `geocatalog` | Find, index, join, load and stage files (`GeoSlice` queries, GeoParquet) | geopandas / pyarrow; `[patch]` → geotoolz-patcher; `[cloud]` → geotoolz-cloud |
 | `geotoolz-cloud` | `geocloud` | Object storage: the one obstore client pool, file verbs, credentials, async COG reads | geotoolz-array, obstore, georeader (engine) |
-| `geotoolz-products` | `geoproducts` | Readers for EO products (GOES, Himawari, CarbonMapper, …), each a `geoarray.RasterSource` that reads `GeoArray`s | geotoolz-array, georeader (engine); `[goes]` / `[himawari]` → geotoolz-cloud |
+| `geotoolz-products` | `geoproducts` | Readers for EO products (GOES, Himawari, CarbonMapper, …), each a `geoarray.RasterSource` that reads `GeoArray`s, and for archives (CMEMS, CDS, AEMET, L2 files on disk), each a `DataSource` that opens an `xarray.Dataset` | geotoolz-array, geotoolz-contracts, georeader (engine); `[goes]` / `[himawari]` → geotoolz-cloud |
 | `geotoolz-array` | `geoarray` | `GeoArray`, the NumPy/JAX carrier every package takes and returns; `Grid` / `PixelWindow` geometry; the `RasterSource` protocol lazy readers implement; the georeader bridge (`geoarray.interop.georeader`) | numpy, pyproj, affine, pipekit, pipekit-array, functax (NumPy-only base); `[jax]`, `[georeader]`, `[vector]` |
 | `geotoolz-contracts` | `geocontracts` | What data must be: the CF `Variable` registry, `BBox` / `TimeRange`, validators, and `Contract` (level × variable × shape) | numpy, pandas; `[xarray]` |
 
-The xarray side is three more packages, moved here from jejjohnson/xrtoolz: `xrtoolz-ops` (`xrops`, operators on xarray datasets), `xrtoolz-products` (`xrproducts`, archive readers) and the `xrtoolz` umbrella. Their rules are in [`packages/xrtoolz-ops/AGENTS.md`](packages/xrtoolz-ops/AGENTS.md).
+The xarray side is two more packages, moved here from jejjohnson/xrtoolz: `xrtoolz-ops` (`xrops`, operators on xarray datasets) and the `xrtoolz` umbrella. Their rules are in [`packages/xrtoolz-ops/AGENTS.md`](packages/xrtoolz-ops/AGENTS.md).
 
 Dependencies point one way and every cross-package link is an optional extra
 (geoarray, the bottom of the workspace, is the one base dependency they share):
@@ -109,7 +109,7 @@ enforce them. Read it before changing that package:
 - [`packages/geotoolz-products/AGENTS.md`](packages/geotoolz-products/AGENTS.md) — `ProductReader`, sensor subpackages, the reader toolkit
 - [`packages/geotoolz-array/AGENTS.md`](packages/geotoolz-array/AGENTS.md) — the carrier, the pytree split, the membership test
 - [`packages/geotoolz-contracts/AGENTS.md`](packages/geotoolz-contracts/AGENTS.md) — the shared vocabulary, no carrier imports
-- [`packages/xrtoolz-ops/AGENTS.md`](packages/xrtoolz-ops/AGENTS.md) — the three xarray packages
+- [`packages/xrtoolz-ops/AGENTS.md`](packages/xrtoolz-ops/AGENTS.md) — the two xarray packages
 
 Conventions shared by the seven `geo*` packages:
 
