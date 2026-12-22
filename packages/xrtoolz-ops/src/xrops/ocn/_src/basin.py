@@ -160,9 +160,8 @@ def build_basin_bundle(
 
     names = ("tau_x", "tau_y", "qnet") + (("lsm",) if "lsm" in forcing else ())
     fields = _near(_source(forcing, names), centres["lon"]).rename(qnet="heat")
-    fields = _over_sea(fields, wet, coast_fill)
     grid = xr.Dataset(coords=centres)
-    on_grid = regrid_like(_wrapped(fields), grid)
+    on_grid = regrid_like(_over_sea(fields, wet, coast_fill), grid)
     for field in _FORCING:
         if bool((on_grid[field].isnull() & ocean).any()):
             raise ValueError(
@@ -247,11 +246,18 @@ def validate_basin_bundle(bundle: xr.Dataset) -> xr.Dataset:
     ]
     if kind not in (None, "real_basin", "spherical_cap"):
         wrong.append(f"geometry_kind is {kind!r}")
-    wrong += [
-        f"no coordinate {key!r}"
-        for key in ("lon", "lat") + (("x", "y") if plane else ())
-        if key not in bundle.coords
-    ]
+    axes: dict[str, tuple[str, ...]] = {"lon": ("y", "x"), "lat": ("y", "x")}
+    if plane:
+        axes |= {"x": ("x",), "y": ("y",)}
+    for key, dims in axes.items():
+        if key not in bundle.coords:
+            wrong.append(f"no coordinate {key!r}")
+        elif bundle[key].dims != dims:
+            wrong.append(f"{key!r} is on {bundle[key].dims}, not {dims}")
+        elif not bool(np.isfinite(bundle[key]).all()):
+            wrong.append(f"{key!r} is not finite everywhere")
+        elif len(dims) == 1 and not bool((bundle[key].diff(key) > 0).all()):
+            wrong.append(f"{key!r} does not increase")
     for key, units in _UNITS.items():
         if key not in bundle.data_vars:
             wrong.append(f"no variable {key!r}")
@@ -425,13 +431,14 @@ def _near(ds: xr.Dataset, lon: Float[np.ndarray, " n"]) -> xr.Dataset:
     return ds
 
 
-def _wrapped(ds: xr.Dataset) -> xr.Dataset:
-    """``ds``, with a column more on each side if it goes round the globe."""
+def _wrapped(ds: xr.Dataset, width: float) -> xr.Dataset:
+    """``ds``, ``width`` degrees wider on each side if it goes round the globe."""
     lon = ds["lon"].values
     step = float(lon[1] - lon[0])
     if lon.size * step < 360.0 - 0.5 * step:
         return ds
-    before, after = ds.isel(lon=[-1]), ds.isel(lon=[0])
+    n = int(np.ceil(width / step))
+    before, after = ds.isel(lon=slice(-n, None)), ds.isel(lon=slice(None, n))
     return xr.concat(
         [
             before.assign_coords(lon=before["lon"] - 360.0),
@@ -449,7 +456,8 @@ def _over_sea(ds: xr.Dataset, wet: xr.DataArray, coast_fill: CoastFill) -> xr.Da
     sea = water >= 1.0 - _MAX_LAND
     if not bool(sea.any()):
         raise ValueError("no cell of the forcing is at sea")
-    fields = ds[list(_FORCING)].where(sea.values)
+    # the nearest sea can be across the seam; a quarter turn is beyond any land
+    fields = _wrapped(ds[list(_FORCING)].where(sea.values), 90.0)
     if coast_fill == "nearest":
         return fields.map(fillnan_spatial, method="nearest")
     return fields.map(fillnan_laplacian)

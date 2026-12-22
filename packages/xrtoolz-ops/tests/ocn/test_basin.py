@@ -177,6 +177,39 @@ def test_a_band_round_the_globe():
     np.testing.assert_allclose(out["tau_x"], np.cos(np.deg2rad(out["lon"])), atol=5e-5)
 
 
+@pytest.mark.parametrize("coast_fill", ["nearest", "laplacian"])
+def test_the_coast_is_filled_across_the_seam(coast_fill):
+    gebco = _gebco(BBox(0.0, 360.0, -60.0, -40.0), step=1.0, lake=False)
+    gebco["bathymetry"][:] = 3000.0
+    lat, lon = np.arange(-62.0, -37.0), np.arange(-180.0, 180.0)
+    # land of the forcing from 0 to 7 E; the sea is 1 Pa west of it, 5 Pa east
+    land = (lon >= 0.0) & (lon < 8.0)
+    stress = np.where(lon < 0.0, 1.0, 5.0)
+    era5 = xr.Dataset(
+        {
+            n: (("lat", "lon"), np.tile(row, (lat.size, 1)))
+            for n, row in {
+                "tau_x": stress,
+                "tau_y": stress,
+                "qnet": stress,
+                "lsm": land.astype(float),
+            }.items()
+        },
+        coords={"lat": lat, "lon": lon},
+    )
+    out = BuildBasinBundle(
+        "band",
+        lon_bounds=(0.0, 360.0),
+        lat_bounds=(-60.0, -40.0),
+        nx=360,
+        ny=20,
+        coast_fill=coast_fill,
+    )(gebco, era5)
+    # one degree from the 1 Pa sea and seven from the 5 Pa sea
+    beside = out["tau_x"].values[:, 0]
+    assert (beside < 2.0).all()
+
+
 def test_the_operator_is_the_function(bundle):
     build = BuildBasinBundle(
         "test",
@@ -210,6 +243,9 @@ def test_gridax_reads_the_mask(bundle):
     [
         (lambda b: b.drop_vars("heat"), "no variable 'heat'"),
         (lambda b: b.drop_vars("x"), "no coordinate 'x'"),
+        (lambda b: b.assign_coords(lon=0.0), r"'lon' is on \(\)"),
+        (lambda b: b.assign_coords(lat=b["lat"] * np.nan), "'lat' is not finite"),
+        (lambda b: b.assign_coords(x=-b["x"]), "'x' does not increase"),
         (lambda b: b.assign_attrs(basin_layout_version="0.1.0"), "version 0.1.0"),
         (lambda b: b.assign_attrs(geometry_kind="cube"), "'cube'"),
         (lambda b: b.drop_attrs(), "no attribute 'basin_layout_version'"),
