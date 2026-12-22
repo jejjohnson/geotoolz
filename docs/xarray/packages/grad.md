@@ -249,7 +249,10 @@ chain is itself method selection — and the option composes with
 
 `grid_metrics_from_coords` derives the cell-width / face-area Datasets
 consumed by `xrops.budgets` from a Dataset's lon/lat (and optional
-depth) coordinates. The physical constants `EARTH_RADIUS`, `GRAVITY`,
+depth) coordinates. A coordinate that names its cell edges the CF way
+(`lat.attrs["bounds"] = "lat_bnds"`) gets exact widths from them;
+`use_bounds=False` keeps to the spacing of the centres, and
+`attrs["width_source"]` says which was used. The physical constants `EARTH_RADIUS`, `GRAVITY`,
 and `OMEGA` are exported at the top level and replace the equivalent
 `metpy.constants` lookups.
 
