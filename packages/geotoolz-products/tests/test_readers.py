@@ -39,6 +39,7 @@ def test_public_surface() -> None:
         "cmems",
         "describe",
         "emit",
+        "gebco",
         "goes",
         "himawari",
         "local",

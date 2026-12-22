@@ -380,3 +380,27 @@ Option B is cheap to implement because NaN is its own support detector: any sten
 - Producers write T-point collocated fields for evaluation. For somax this is the IO work tracked in jejjohnson/somax#204 (`snapshots.zarr` collocated, CF units on `x`/`y`).
 - The Cartesian sections of the `ocn` and `metrics` API pages state the rule: destagger C-grid output before calling the diagnostics.
 - If a non-somax consumer later needs native staggered evaluation, B is the fallback. It would arrive as a new issue with its own boundary-handling design, not as an extension of the collocated kernels.
+
+---
+
+## D15: Bathymetry — fetch the box, do not download the globe
+
+**Status:** accepted (2026-12-21, #729)
+
+**Context:** A regional basin needs the sea floor of one box. GEBCO publishes a global 15 arc-second grid as one 7 GB file, and as eight tiles.
+
+**Options:**
+
+- (A) **Whole file once.** Download 7 GB on first use and subset it locally.
+- (B) **Tiles.** Fetch the tiles a box touches (about 1 GB each) and join them.
+- (C) **The box.** Ask a server for the box and cache the answer, as `CDSSource` does.
+
+**Decision:** Option C, plus `path=` for a global file the user already has. The default is GEBCO 2026; ETOPO 2022 is the alternative.
+
+**Consequences:**
+
+- `geoproducts.gebco.GEBCOSource` reads both over OPeNDAP without a login: GEBCO from CEDA, ETOPO from NOAA CoastWatch's ERDDAP. One code path serves both servers and a local file.
+- A 42° by 20° box is 200 MB on the wire and took 13 s from CEDA in December 2026.
+- Each cached box records its release name and a checksum of its elevations, so a basin can be rebuilt and compared.
+- The reader depends on two public servers. When one is down, the other dataset or `path=` still works.
+- There is no tile mode and no download of the global file.

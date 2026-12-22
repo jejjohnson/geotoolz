@@ -235,7 +235,7 @@ project:
         - title: "Archives"
           children:
             - file: products/archives.md
-              title: "CMEMS, CDS and AEMET"
+              title: "CMEMS, CDS, AEMET and GEBCO"
             - file: products/local-methane.md
               title: "Methane L2 files on disk"
         - title: "How-to"
@@ -248,6 +248,8 @@ project:
               title: "GOES-19 mesoscale"
             - file: products/notebooks/himawari_japan.ipynb
               title: "Himawari over Japan"
+            - file: products/notebooks/gebco_gulf_stream.ipynb
+              title: "Gulf Stream bathymetry"
     - title: "Array — geoarray"
       children:
         - file: array/index.md

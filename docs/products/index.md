@@ -100,6 +100,6 @@ window without loading the scene.
 - [Concepts](concepts.md) — the `ProductReader` contract, `stack`, recipes and presets.
 - Sensors: [GOES-R ABI](goes.md) · [Himawari AHI](himawari.md) · [Carbon Mapper](carbonmapper.md).
 - [Add a product reader](product-readers.md) — the subpackage layout and the shared toolkit.
-- Tutorials: [GOES-19 mesoscale](notebooks/goes_mesoscale.ipynb) · [Himawari over Japan](notebooks/himawari_japan.ipynb).
+- Tutorials: [GOES-19 mesoscale](notebooks/goes_mesoscale.ipynb) · [Himawari over Japan](notebooks/himawari_japan.ipynb) · [Gulf Stream bathymetry](notebooks/gebco_gulf_stream.ipynb).
 - [API reference](https://jejjohnson.github.io/geotoolz/reference/products/api/).
 - The whole stack: [How the packages interlock](../geostack.md).

@@ -48,6 +48,7 @@ pip install 'geotoolz-products[cds]'             # Climate Data Store / ERA5 (cd
 pip install 'geotoolz-products[cds-insitu]'      # CDS stations + their GeoParquet archive
 pip install 'geotoolz-products[aemet]'           # AEMET OpenData + its GeoParquet archive
 pip install 'geotoolz-products[grib]'            # GRIB output of the CDS (cfgrib / ecCodes)
+pip install 'geotoolz-products[gebco]'           # GEBCO and ETOPO bathymetry (netcdf4, xarray)
 pip install 'geotoolz-products[local]'           # methane L2 files on disk (netcdf4, pyproj, xarray)
 ```
 
@@ -61,6 +62,7 @@ pip install 'geotoolz-products[local]'           # methane L2 files on disk (net
 | `[cmems]` | copernicusmarine, xarray | `geoproducts.cmems.CMEMSSource` |
 | `[cds]`, `[cds-insitu]`, `[grib]` | cdsapi, netcdf4, xarray; geopandas, pyarrow, loguru; cfgrib | `geoproducts.cds.CDSSource`, `CDSInsituArchive`, `format="grib"` |
 | `[aemet]` | httpx, geopandas, pyarrow, loguru, netcdf4, xarray | `geoproducts.aemet.AemetSource`, `AemetArchive` |
+| `[gebco]` | netcdf4, xarray | `geoproducts.gebco.GEBCOSource`: GEBCO 2026, ETOPO 2022 |
 | `[local]` | netcdf4, pyproj, xarray | `geoproducts.local`: TROPOMI, EMIT, AVIRIS-3, GHGSat, inventories |
 
 ## Quickstart — a sensor reader
@@ -215,7 +217,8 @@ glorys: xr.Dataset = source.open(
 ```
 
 `cds.CDSSource` reads ERA5 the same way, `aemet.AemetSource` the Spanish
-weather stations, and `local.LocalL2Source` methane L2 files already on disk.
+weather stations, `gebco.GEBCOSource` the sea floor of a box, and
+`local.LocalL2Source` methane L2 files already on disk.
 These readers were the package `xrproducts` until it moved here.
 
 ## Next steps

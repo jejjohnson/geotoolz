@@ -69,7 +69,7 @@ and are imported lazily.
 
 ## An archive provider
 
-`cmems/`, `cds/`, `aemet/` and `local/` subclass `DataSource`
+`cmems/`, `cds/`, `aemet/`, `gebco/` and `local/` subclass `DataSource`
 (`_src/archive.py`): `list_datasets`, `describe`, `download` and `open`, which
 returns an `xarray.Dataset`. The types of a request (`BBox`, `TimeRange`,
 `Variable`, …) come from `geocontracts`; never define another. The facade is

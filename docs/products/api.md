@@ -79,6 +79,12 @@ What the archive services below take and describe ([guide](archives.md)).
 
 ::: geoproducts.aemet
 
+## `geoproducts.gebco`
+
+GEBCO and ETOPO bathymetry ([guide](archives.md#bathymetry)).
+
+::: geoproducts.gebco
+
 ## `geoproducts.local`
 
 Methane L2 files on disk ([guide](local-methane.md)).

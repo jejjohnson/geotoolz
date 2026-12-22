@@ -429,6 +429,14 @@ jobs:
               assert "geotoolz-products[local]" in str(exc), exc
           else:
               raise AssertionError("open_ghgsat_ch4_l2 ran without xarray")
+          from geocontracts import BBox
+
+          try:
+              geoproducts.gebco.GEBCOSource().open(bbox=BBox(0, 1, 0, 1))
+          except ImportError as exc:
+              assert "geotoolz-products[gebco]" in str(exc), exc
+          else:
+              raise AssertionError("GEBCOSource opened a box without xarray")
           from geocontracts import TimeRange
 
           day = TimeRange.parse("2026-01-01", "2026-01-02")
