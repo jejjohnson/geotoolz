@@ -14,6 +14,7 @@ import pyproj
 from geocatalog._src._extras import require_extra
 from geocatalog._src._schema import CatalogKind
 from geocatalog._src.backends.icechunk.index import RowIndex, WalkRowIndex
+from geocatalog._src.backends.icechunk.pinned import PinnedQuery
 from geocatalog._src.backends.icechunk.schema import (
     SCHEMA_ATTR,
     CollectionSchema,
@@ -238,6 +239,22 @@ class IcechunkGeoCatalog:
             slice_, bounds=bounds, crs=crs, time=time, where=where, schema=self.schema
         )
         return dataclasses.replace(self, selections=(*self.selections, selection))
+
+    def pin(
+        self, slice_: GeoSlice | None = None, *, where: Mapping[str, Any] | None = None
+    ) -> PinnedQuery:
+        """These queries and this snapshot, as the definition of a dataset.
+
+        ``slice_`` and ``where`` narrow it as in `query`, whose other
+        arguments go there: ``catalog.query(bounds=…).pin()``.
+
+        Raises:
+            CollectionSchemaError: ``where`` does not fit the schema.
+        """
+        catalog = self
+        if slice_ is not None or where:
+            catalog = self.query(slice_, where=where)
+        return PinnedQuery(self.uri, self.snapshot, catalog.selections)
 
     @functools.cached_property
     def _rows(self) -> list[CatalogRow]:

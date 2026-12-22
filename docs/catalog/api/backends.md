@@ -15,6 +15,7 @@ a backend for you.
 ## Icechunk *(extras: `[icechunk]`)*
 
 ::: geocatalog.backends.IcechunkGeoCatalog
+::: geocatalog.backends.PinnedQuery
 
 ## Writing
 

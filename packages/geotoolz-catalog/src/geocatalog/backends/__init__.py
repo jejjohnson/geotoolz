@@ -7,7 +7,8 @@ written against one runs on the others:
 - `DuckDBGeoCatalog` — DuckDB-spatial over GeoParquet, for catalogs
   larger than memory (``[duckdb]`` extra; loads lazily).
 - `IcechunkGeoCatalog` — an Icechunk collection at one snapshot, its rows
-  stored on the groups they describe (``[icechunk]`` extra).
+  stored on the groups they describe (``[icechunk]`` extra). Its ``pin``
+  gives a `PinnedQuery`, a dataset named by a snapshot and a query.
 
 `CatalogRow` is the row ``iter_rows`` yields, and `GeoCatalogError`
 (with `CatalogMetadataError`, `CatalogSchemaError`,
@@ -36,6 +37,7 @@ from typing import TYPE_CHECKING
 
 from geocatalog._src._lazy import lazy_getattr
 from geocatalog._src.backends.icechunk.catalog import IcechunkGeoCatalog
+from geocatalog._src.backends.icechunk.pinned import PinnedQuery
 from geocatalog._src.backends.icechunk.schema import CollectionSchemaError
 from geocatalog._src.backends.memory import InMemoryGeoCatalog
 from geocatalog._src.base import (
@@ -67,6 +69,7 @@ __all__ = [
     "GeoCatalogWriter",
     "IcechunkGeoCatalog",
     "InMemoryGeoCatalog",
+    "PinnedQuery",
 ]
 
 

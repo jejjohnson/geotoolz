@@ -50,6 +50,7 @@ an object-store client — look it up:
 | read pixels on a target grid | `geotoolz-catalog` | `geocatalog.load.load_raster` / `load_raster_timeseries` / `load_xarray` |
 | index and load model states (forecast runs × members × leads) | `geotoolz-catalog` | `geocatalog.build.build_state_catalog`, `geocatalog.states.load_states` and its typed queries |
 | keep outputs and their catalog rows together, versioned | `geotoolz-catalog` | an Icechunk collection: `geocatalog.build.create_collection`, `catalog.transaction()`, then `open_catalog("icechunk://<repository>@<ref>")` |
+| fix a training set to one version of a collection | `geotoolz-catalog` | `catalog.pin(slice_, where=…)` → `.paths()`, and `.fingerprint()` for a dataset's `store_version` |
 | copy remote assets locally | `geotoolz-catalog` | `geocatalog.staging.stage` |
 | read a sensor product (GOES, Himawari, …) | `geotoolz-products` | `geoproducts.<sensor>.Reader`, `.aws` download helpers, `geoproducts.stack` |
 | fetch a reanalysis, an ocean product or station data (ERA5, CMEMS, AEMET) as an xarray Dataset | `geotoolz-products` | `geoproducts.cds.CDSSource`, `cmems.CMEMSSource`, `aemet.AemetSource`; names in `geoproducts.CATALOG` |

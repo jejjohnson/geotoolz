@@ -118,6 +118,7 @@ the step it serves:
 - How-tos: [STAC ingestion](how-to/stac-ingestion.md),
   [staging](how-to/staging.md), [large archives](how-to/large-archives.md),
   [Icechunk collections](how-to/create-icechunk-collection.md),
+  [Pinned training sets](how-to/pin-training-set.md),
   [matching sources](how-to/matchup.md),
   [catalog → patcher](how-to/catalog-to-patcher.md),
   [grid alignment](how-to/grid-alignment.md).
