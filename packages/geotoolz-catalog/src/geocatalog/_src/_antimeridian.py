@@ -122,14 +122,20 @@ def lonlat_polygon(
     built and the result folded back with `wrap_to_lonlat`, so the
     footprint is the small region the vertices enclose rather than its
     complement. Holes are unwrapped next to the shell (shifted by 360°
-    when needed) so they stay inside it.
+    when needed) so they stay inside it. A shell that goes once round a
+    pole encloses that pole: the one on its side of the equator.
     """
     if not crosses_antimeridian([*shell, shell[0]]) and not any(
         crosses_antimeridian([*h, h[0]]) for h in holes
     ):
         poly = shapely.Polygon(shell, [list(h) for h in holes if len(h) >= 3])
         return poly if poly.is_valid else shapely.make_valid(poly)
-    outer = unwrap_longitudes(shell)
+    outer = unwrap_longitudes([*shell, shell[0]])
+    turn = outer[-1][0] - outer[0][0]
+    if abs(turn) > 180.0:
+        # The ring does not close in the lon/lat plane: close it along the pole.
+        pole = math.copysign(90.0, sum(y for _, y in outer))
+        outer += [(outer[-1][0], pole), (outer[0][0], pole)]
     centre = (min(x for x, _ in outer) + max(x for x, _ in outer)) / 2.0
     inner = []
     for hole in holes:

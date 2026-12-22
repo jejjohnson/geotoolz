@@ -5,7 +5,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from geocatalog._src._extras import require_extra
-from geocatalog._src.backends.icechunk.schema import SCHEMA_ATTR, CollectionSchema
+from geocatalog._src.backends.icechunk.schema import (
+    ROOTS,
+    SCHEMA_ATTR,
+    CollectionSchema,
+)
 
 
 if TYPE_CHECKING:
@@ -15,8 +19,9 @@ if TYPE_CHECKING:
 def create_collection(uri: str, schema: CollectionSchema) -> icechunk.Repository:
     """Create an Icechunk collection and write its schema on the root group.
 
-    An Icechunk repository is a versioned Zarr store. The schema is written
-    in one commit on ``main``, together with the indexes it declares when the
+    An Icechunk repository is a versioned Zarr store. The schema and the
+    ``scenes``, ``products`` and ``cubes`` groups are written in one commit on
+    ``main``, together with the indexes it declares when the
     repository is spec version 3 (Icechunk 3). On Icechunk 2 there are no
     indexes to create.
 
@@ -55,6 +60,9 @@ def create_collection(uri: str, schema: CollectionSchema) -> icechunk.Repository
     if len(root.attrs) or next(iter(root.members()), None) is not None:
         raise FileExistsError(f"{uri} holds a repository that is not empty")
     root.attrs[SCHEMA_ATTR] = schema.to_attrs()
+    for name in ROOTS:
+        # Two writers that both create a parent group conflict on Icechunk 2.
+        root.create_group(name)
     if int(repo.spec_version) >= 3:
         for definition in schema.index_definitions():
             session.create_index(**definition)

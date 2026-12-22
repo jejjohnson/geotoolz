@@ -12,18 +12,14 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Protocol
 
 from geocatalog._src._extras import require_extra
-from geocatalog._src.backends.icechunk.row import decode_row
-from geocatalog._src.backends.icechunk.schema import ROW_ATTR
+from geocatalog._src.backends.icechunk.row import decode_row, row_uri
+from geocatalog._src.backends.icechunk.schema import ROOTS, ROW_ATTR
 from geocatalog._src.backends.icechunk.selection import Selection
 from geocatalog._src.base import CatalogRow
 
 
 if TYPE_CHECKING:
     import icechunk
-
-
-ROOTS = ("scenes", "products", "cubes")
-"""The top-level groups whose descendants may carry a row."""
 
 
 class RowIndex(Protocol):
@@ -71,10 +67,10 @@ class WalkRowIndex:
         return [
             decode_row(
                 attrs[path],
-                filepath=f"icechunk://{self._uri}@{self._snapshot}/{path}",
+                filepath=row_uri(self._uri, self._snapshot, path),
             )
             for path in sorted(attrs)
         ]
 
 
-__all__ = ["ROOTS", "RowIndex", "WalkRowIndex"]
+__all__ = ["RowIndex", "WalkRowIndex"]

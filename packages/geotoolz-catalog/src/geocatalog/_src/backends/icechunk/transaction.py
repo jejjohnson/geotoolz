@@ -1,0 +1,214 @@
+"""Writing carriers and their rows into an Icechunk collection, in one commit."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from types import TracebackType
+from typing import TYPE_CHECKING, Any
+
+import geoarray
+import shapely
+
+from geocatalog._src._antimeridian import lonlat_polygon
+from geocatalog._src._extras import require_extra
+from geocatalog._src.backends.icechunk.row import encode_row, row_uri
+from geocatalog._src.backends.icechunk.schema import (
+    ROOTS,
+    ROW_ATTR,
+    CollectionSchema,
+    CollectionSchemaError,
+)
+from geocatalog._src.base import CatalogConflictError
+
+
+if TYPE_CHECKING:
+    import icechunk
+
+
+_FEATURE = "Writing to an Icechunk catalog"
+
+
+class IcechunkTransaction:
+    """A `CatalogTransaction` on one branch of a collection.
+
+    Everything goes into one Icechunk session. Committing it moves the branch
+    in one step; if another writer moved it first, the session is rebased onto
+    the new head, which works whenever the two wrote different groups.
+
+    Args:
+        repo: The open repository.
+        uri: Its location.
+        schema: The collection's schema, which every row is checked against.
+        branch: An existing branch.
+        message: The commit message.
+    """
+
+    def __init__(
+        self,
+        repo: icechunk.Repository,
+        uri: str,
+        schema: CollectionSchema,
+        *,
+        branch: str,
+        message: str,
+    ) -> None:
+        zarr = require_extra("zarr", "icechunk", feature=_FEATURE)
+        self._cloud = require_extra("geocloud.icechunk", "icechunk", feature=_FEATURE)
+        self._repo = repo
+        self._uri = uri
+        self._schema = schema
+        self._branch = branch
+        self._message = message
+        self._session = repo.writable_session(branch)
+        self._root = zarr.open_group(self._session.store, mode="a")
+        self._keys: list[str] = []
+        self._closed = False
+        self._snapshot: str | None = None
+
+    @property
+    def snapshot(self) -> str | None:
+        """The snapshot the commit made; ``None`` before it."""
+        return self._snapshot
+
+    def put(
+        self,
+        key: str,
+        carrier: geoarray.GeoArray,
+        row: Mapping[str, Any],
+        *,
+        stamp: Mapping[str, str] | None = None,
+    ) -> str:
+        """Write one carrier and its row; see `CatalogTransaction.put`."""
+        key = self._new_key(key)
+        fields = _stamped(row, stamp)
+        if carrier.crs is None:
+            raise CollectionSchemaError(f"crs: the carrier for {key} has none")
+        outline = geoarray.footprint(carrier, "EPSG:4326")
+        encoded = encode_row(
+            fields,
+            footprint=lonlat_polygon(shapely.get_coordinates(outline).tolist()),
+            crs=carrier.crs,
+            schema=self._schema,
+        )
+        io = require_extra("geoops.io", "icechunk", feature=_FEATURE)
+        parts = key.split("/")
+        prefixes = ("/".join(parts[:n]) for n in range(1, len(parts) + 1))
+        first_new = next(path for path in prefixes if path not in self._root)
+        try:
+            io.WriteZarr(store=self._session.store, group=key)(carrier)
+            self._root[key].attrs[ROW_ATTR] = encoded
+        except BaseException:
+            # A caller may catch this and go on: leave no half-written group,
+            # nor the parents made for it.
+            if first_new in self._root:
+                del self._root[first_new]
+            raise
+        self._keys.append(key)
+        return key
+
+    def uri(self, key: str) -> str:
+        """The ``filepath`` of the row at ``key``, once committed.
+
+        Raises:
+            RuntimeError: Before the commit, when the snapshot has no id yet.
+            KeyError: This transaction put no row at ``key``.
+        """
+        if self._snapshot is None:
+            raise RuntimeError("a row's URI names its snapshot; commit first")
+        key = key.strip("/")
+        if key not in self._keys:
+            raise KeyError(f"this transaction put no row at {key!r}")
+        return row_uri(self._uri, self._snapshot, key)
+
+    def commit(self) -> str:
+        """Commit everything put so far; see `CatalogTransaction.commit`."""
+        self._require_open()
+        icechunk = require_extra("icechunk", "icechunk", feature=_FEATURE)
+        if not self._session.has_uncommitted_changes:
+            self._snapshot = self._session.snapshot_id
+        else:
+            try:
+                self._snapshot = self._session.commit(
+                    self._message,
+                    rebase_with=self._cloud.merge_resolver(self._repo),
+                    rebase_tries=1000,
+                )
+            except icechunk.ConflictError as exc:
+                # The same session would conflict again, whatever is added.
+                self._session.discard_changes()
+                self._closed = True
+                raise self._conflict(exc) from exc
+        self._closed = True
+        return self._snapshot
+
+    def __enter__(self) -> IcechunkTransaction:
+        self._require_open()
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        if exc_type is not None and not self._closed:
+            self._session.discard_changes()
+            self._closed = True
+        elif not self._closed:
+            self.commit()
+
+    def _require_open(self) -> None:
+        if self._closed:
+            raise RuntimeError("this transaction is over; start another")
+
+    def _new_key(self, key: str) -> str:
+        """``key`` without outer slashes, if a row can be written there."""
+        self._require_open()
+        parts = key.strip("/").split("/")
+        if len(parts) < 2 or parts[0] not in ROOTS or {"", ".", ".."} & {*parts}:
+            raise ValueError(
+                f"key {key!r}: name a group under {', '.join(f'{r}/' for r in ROOTS)}"
+            )
+        for depth in range(2, len(parts)):
+            parent = "/".join(parts[:depth])
+            if parent not in self._root:
+                break
+            if ROW_ATTR in self._root[parent].attrs:
+                raise ValueError(f"key {key!r}: {parent} is itself a row's group")
+        key = "/".join(parts)
+        if key in self._root:
+            raise CatalogConflictError(
+                f"{key} already exists on branch {self._branch!r} of {self._uri}"
+            )
+        return key
+
+    def _conflict(self, exc: Exception) -> CatalogConflictError:
+        """Name the keys, or the shared parent, that two writers both made."""
+        paths = [str(c.path).strip("/") for c in getattr(exc, "conflicts", None) or ()]
+        where = f"branch {self._branch!r} of {self._uri}"
+        keys = [
+            key
+            for key in self._keys
+            if any(path == key or path.startswith(f"{key}/") for path in paths)
+        ]
+        if keys:
+            return CatalogConflictError(
+                f"another writer committed {', '.join(keys)} to {where}; "
+                "nothing of this transaction was written"
+            )
+        return CatalogConflictError(
+            f"another writer changed {', '.join(paths) or 'the same groups'} on "
+            f"{where}; nothing of this transaction was written. If that is a "
+            "parent group both writers created, run the transaction again: it "
+            "exists now."
+        )
+
+
+def _stamped(row: Mapping[str, Any], stamp: Mapping[str, str] | None) -> dict[str, Any]:
+    clash = sorted(set(row) & set(stamp or {}))
+    if clash:
+        raise CollectionSchemaError(f"{clash[0]}: given by both the row and the stamp")
+    return {**row, **(stamp or {})}
+
+
+__all__ = ["IcechunkTransaction"]

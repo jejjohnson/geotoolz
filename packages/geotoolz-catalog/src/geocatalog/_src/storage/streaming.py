@@ -847,6 +847,7 @@ def append_files(
     batch_size: int = 10_000,
     n_workers: int = 1,
     max_open_writers: int = _DEFAULT_MAX_OPEN_WRITERS,
+    schema: pa.Schema | None = None,
 ) -> DuckDBGeoCatalog:
     """Append new files to a Hive-partitioned GeoParquet archive.
 
@@ -888,6 +889,8 @@ def append_files(
         n_workers: Process-pool size for extraction.
         max_open_writers: Cap on concurrently open shard writers; see
             `write_partitioned_rows`.
+        schema: Arrow types for the extras columns, as in
+            `StreamingParquetWriter`. ``None`` infers them from the new rows.
 
     Returns:
         A `DuckDBGeoCatalog` opened on the updated archive.
@@ -965,6 +968,7 @@ def append_files(
         batch_size=batch_size,
         replace=False,
         max_open_writers=max_open_writers,
+        schema=schema,
     )
     if rows_written == 0:
         if skipped and indexed:
@@ -1091,6 +1095,7 @@ def _write_partitioned_rows(
     batch_size: int = 10_000,
     replace: bool,
     max_open_writers: int = _DEFAULT_MAX_OPEN_WRITERS,
+    schema: pa.Schema | None = None,
 ) -> int:
     partitions = tuple(partition_by)
     if not partitions:
@@ -1131,6 +1136,7 @@ def _write_partitioned_rows(
             schema_version=schema_version,
             write_bbox=write_bbox,
             batch_size=batch_size,
+            schema=schema,
         )
 
     try:
@@ -1150,13 +1156,13 @@ def _write_partitioned_rows(
                 open_writers.move_to_end(values)
             writer.write_row({k: v for k, v in row.items() if k not in partition_set})
             rows_written += 1
+        for writer in open_writers.values():
+            writer.close()
     except BaseException:
         for writer in open_writers.values():
             writer.abort()
         shutil.rmtree(staging, ignore_errors=True)
         raise
-    for writer in open_writers.values():
-        writer.close()
 
     if rows_written == 0:
         shutil.rmtree(staging, ignore_errors=True)
@@ -1259,6 +1265,25 @@ def _archive_schema_version(archive: Path) -> int:
         can_migrate=True,
     )
     return min(versions)
+
+
+def _archive_extras(archive: Path) -> pa.Schema:
+    """The extras columns of ``archive``'s shards, with their Arrow types.
+
+    A column that is all null in one shard takes its type from the next one
+    that has values.
+    """
+    fields: dict[str, pa.Field] = {}
+    for shard in sorted(archive.rglob("*.parquet")):
+        for field in pq.read_schema(shard):
+            known = fields.get(field.name)
+            if field.name not in _WRITER_OWNED and (
+                known is None or pa.types.is_null(known.type)
+            ):
+                fields[field.name] = field
+        if not any(pa.types.is_null(field.type) for field in fields.values()):
+            break
+    return pa.schema(list(fields.values()))
 
 
 def _indexed_filepaths(archive: Path) -> set[str]:

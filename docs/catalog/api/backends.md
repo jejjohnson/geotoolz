@@ -16,6 +16,11 @@ a backend for you.
 
 ::: geocatalog.backends.IcechunkGeoCatalog
 
+## Writing
+
+::: geocatalog.backends.CatalogTransaction
+::: geocatalog.backends.GeoCatalogWriter
+
 ## Rows
 
 ::: geocatalog.backends.CatalogRow
@@ -32,4 +37,5 @@ Errors about a catalog's state or artifacts derive from
 ::: geocatalog.backends.CatalogSchemaError
 ::: geocatalog.backends.CatalogMetadataError
 ::: geocatalog.backends.CatalogClosedError
+::: geocatalog.backends.CatalogConflictError
 ::: geocatalog.backends.CollectionSchemaError
