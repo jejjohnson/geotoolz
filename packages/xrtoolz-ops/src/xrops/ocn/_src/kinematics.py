@@ -42,6 +42,7 @@ import numpy as np
 import xarray as xr
 from diagnostix import columns, kinematics
 from geophysix import rotation
+from geophysix.earth import SPHERE
 from geophysix.seawater import LINEAR_EOS
 
 from xrops import grad
@@ -69,6 +70,30 @@ def coriolis_parameter(
     if isinstance(f, xr.DataArray):
         return f
     return float(f) if np.ndim(f) == 0 else f
+
+
+def f_beta_plane(ref_lat: float) -> tuple[float, float]:
+    """The β-plane constants ``(f₀, β)`` at a reference latitude.
+
+    ``f₀ = 2Ω sin φ₀`` and ``β = 2Ω cos φ₀ / R``, on the mean sphere that
+    `xrops.geom.mercator_local_grid` projects from
+    (`geophysix.rotation.coriolis`, `geophysix.rotation.beta`). The pair is
+    the ``f=`` of the diagnostics here on an ``(x, y)`` grid; add the ``y``
+    of ``ref_lat`` as a third entry unless it is the middle of the axis.
+
+    Args:
+        ref_lat: Reference latitude φ₀ in **degrees**.
+
+    Returns:
+        ``(f₀, β)`` in s⁻¹ and m⁻¹ s⁻¹.
+
+    Example:
+        >>> f0, beta = f_beta_plane(38.0)
+        >>> f"{f0:.3e} {beta:.3e}"
+        '8.979e-05 1.804e-11'
+    """
+    f0 = rotation.coriolis(float(ref_lat), earth=SPHERE)
+    return float(f0), float(rotation.beta(float(ref_lat), earth=SPHERE))
 
 
 def _coriolis_field(

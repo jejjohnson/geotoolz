@@ -14,10 +14,12 @@ from typing import Any, Literal
 import numpy as np
 import rioxarray  # noqa: F401  — needed so ds.rio is populated
 import xarray as xr
+from geophysix.earth import SPHERE
 from jaxtyping import Float
-from pyproj import CRS, Transformer
+from pyproj import CRS, Proj, Transformer
 from pyproj.aoi import AreaOfInterest
 from pyproj.database import query_utm_crs_info
+from xrproducts.types import BBox
 
 
 GridResolution = Literal["one_degree", "quarter_degree", "twelfth_degree", "other"]
@@ -463,6 +465,92 @@ def assign_local_xy(
         }
     )
     return out.assign_attrs(local_frame=frame.to_dict())
+
+
+def mercator_local_grid(bbox: BBox, *, ref_lat: float, nx: int, ny: int) -> xr.Dataset:
+    """An empty model grid in metres over a box, on a Mercator projection.
+
+    The target to regrid bathymetry or forcing onto for a rectangular basin
+    model. Its cells are uniform in ``x`` and ``y``, and the map is true to
+    scale at ``ref_lat``:
+
+    ``x = R cos φ₀ (λ − λ_min)``,
+    ``y = R cos φ₀ [ψ(φ) − ψ(φ_min)]``, ``ψ(φ) = ln tan(π/4 + φ/2)``
+
+    (PROJ's ``merc`` with ``lat_ts``, on the mean sphere). Away from φ₀ a
+    metre of the grid is ``cos φ / cos φ₀`` metres on the ground: at 30°N on
+    a grid true at 38°N, 1.10. `xrops.ocn.f_beta_plane` gives the matching
+    Coriolis constants.
+
+    Args:
+        bbox: The box, whose sides are the outer edges of the cells. One
+            that crosses the antimeridian (``lon_min > lon_max``) gets
+            longitudes that run on past 180.
+        ref_lat: Latitude φ₀ of true scale, degrees.
+        nx: Number of cells eastward.
+        ny: Number of cells northward.
+
+    Returns:
+        A Dataset without variables, with the cell centres ``x`` and ``y``
+        (1-D, metres from the south-west corner) and their ``lon`` and
+        ``lat`` (2-D, on ``(y, x)``, degrees). The attributes are ``Lx_m``
+        and ``Ly_m``, the sides of the domain, ``ref_lat_deg``,
+        ``projection``, ``lon_bounds`` and ``lat_bounds``.
+
+    Raises:
+        ValueError: If the box has no area, reaches a pole or is wider than
+            the globe, if ``ref_lat`` is a pole, or if ``nx`` or ``ny`` is
+            not positive.
+
+    Example:
+        >>> from xrproducts.types import BBox
+        >>> grid = mercator_local_grid(
+        ...     BBox(-6.0, 36.5, 30.0, 46.0), ref_lat=38.0, nx=128, ny=64
+        ... )
+        >>> dict(grid.sizes), round(grid.attrs["Lx_m"] / 1e3)
+        ({'x': 128, 'y': 64}, 3724)
+    """
+    if nx < 1 or ny < 1:
+        raise ValueError(f"nx and ny must be positive; got nx={nx}, ny={ny}.")
+    if not abs(ref_lat) < 90.0:
+        raise ValueError(f"ref_lat must lie between the poles; got {ref_lat}.")
+    if not (0.0 < bbox.width <= 360.0 and bbox.height > 0.0):
+        raise ValueError(f"The box needs an area, at most the globe wide; got {bbox}.")
+    if max(abs(bbox.lat_min), abs(bbox.lat_max)) >= 90.0:
+        raise ValueError(f"Mercator does not reach a pole; got {bbox}.")
+    proj = Proj(proj="merc", lat_ts=ref_lat, R=SPHERE.semi_major)
+    # longitudes from the middle of the box, so that none wraps in PROJ
+    half = 0.5 * bbox.width
+    (west, east), (south, north) = proj([-half, half], [bbox.lat_min, bbox.lat_max])
+    lx, ly = east - west, north - south
+    x = (np.arange(nx) + 0.5) * lx / nx
+    y = (np.arange(ny) + 0.5) * ly / ny
+    lon, lat = proj(*np.meshgrid(x + west, y + south), inverse=True)
+    lon = lon + bbox.lon_min + half
+    return xr.Dataset(
+        coords={
+            "x": ("x", x, {"units": "m", "long_name": "distance east of the corner"}),
+            "y": ("y", y, {"units": "m", "long_name": "distance north of the corner"}),
+            "lon": (
+                ("y", "x"),
+                lon,
+                {"units": "degrees_east", "standard_name": "longitude"},
+            ),
+            "lat": (
+                ("y", "x"),
+                lat,
+                {"units": "degrees_north", "standard_name": "latitude"},
+            ),
+        },
+        attrs={
+            "Lx_m": float(lx),
+            "Ly_m": float(ly),
+            "ref_lat_deg": float(ref_lat),
+            "projection": "mercator",
+            "lon_bounds": [float(bbox.lon_min), float(bbox.lon_max)],
+            "lat_bounds": [float(bbox.lat_min), float(bbox.lat_max)],
+        },
+    )
 
 
 def calc_latlon(ds: xr.Dataset) -> xr.Dataset:
