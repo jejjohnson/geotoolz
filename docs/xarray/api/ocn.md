@@ -98,6 +98,10 @@ calling these diagnostics.
 
 ::: xrops.ocn.operators.CalculateSSHAlongtrack
 
+## Surface heat flux
+
+::: xrops.ocn.operators.NetHeatFlux
+
 ## Validation
 
 ::: xrops.ocn.operators.ValidateSSH
@@ -165,3 +169,5 @@ These pure functions back the operators above; each takes `xr.DataArray`/`xr.Dat
 ::: xrops.ocn.calculate_ssh_alongtrack
 
 ::: xrops.ocn.calculate_ssh_unfiltered
+
+::: xrops.ocn.net_heat_flux

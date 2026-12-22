@@ -18,6 +18,7 @@ from geophysix.seawater import LINEAR_EOS
 
 from xrops._src.operator import Operator
 from xrops.ocn._src import (
+    fluxes as _fluxes,
     kinematics as _kinematics,
     ssh as _ssh,
 )
@@ -85,6 +86,44 @@ class ValidateVelocity(Operator):
 
     def get_config(self) -> dict[str, Any]:
         return {"u": self.u, "v": self.v}
+
+
+# ---------- surface fluxes -------------------------------------------------
+
+
+class NetHeatFlux(Operator):
+    """Add the net heat flux into the ocean, the sum of its four parts.
+
+    Wraps :func:`xrops.ocn.net_heat_flux`: in W m-2, positive downward.
+
+    Args:
+        variable: Name of the output.
+        longwave: Name of the net downward longwave flux.
+        shortwave: Name of the net downward shortwave flux.
+        latent: Name of the downward latent heat flux.
+        sensible: Name of the downward sensible heat flux.
+
+    Returns:
+        The input dataset with ``variable`` added.
+    """
+
+    def __init__(
+        self,
+        *,
+        variable: str = "qnet",
+        longwave: str = "msnlwrf",
+        shortwave: str = "msnswrf",
+        latent: str = "mslhf",
+        sensible: str = "msshf",
+    ):
+        self.variable = variable
+        self.longwave = longwave
+        self.shortwave = shortwave
+        self.latent = latent
+        self.sensible = sensible
+
+    def _apply(self, ds):
+        return _fluxes.net_heat_flux(ds, **self.get_config())
 
 
 # ---------- SSH composition ------------------------------------------------
@@ -960,6 +999,7 @@ __all__ = [
     "KineticEnergy",
     "LapseRate",
     "MixedLayerDepth",
+    "NetHeatFlux",
     "OkuboWeiss",
     "PotentialVorticityBarotropic",
     "RelativeVorticity",
