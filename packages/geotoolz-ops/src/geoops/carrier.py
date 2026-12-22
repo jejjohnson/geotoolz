@@ -7,7 +7,7 @@ plain array), with per-band metadata that matches the output bands and a
 naming ``geoarray.interop.georeader.from_georeader``. These are the
 helpers the built-in operators use to keep them; an operator you write on
 top of the stack uses the same ones, so it composes with everything else.
-The rules themselves are in the repository's ``AGENTS.md`` ("The two
+The rules themselves are in the repository's ``.claude/rules/code.md`` ("The two
 contracts") and ``docs/operators/concepts.md``.
 
 Rewrap:

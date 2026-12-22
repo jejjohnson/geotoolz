@@ -6,12 +6,14 @@ single source of truth for every coding agent working here (package map,
 rules). Each package adds its own rules in `packages/<package>/AGENTS.md`;
 read that file before changing the package.
 
+Rules that matter only for some files are in `.claude/rules/`; `AGENTS.md` has the table of which file to read before you change what.
+
 The essentials, in case you only read this file:
 
 - This is a uv workspace of five packages under `packages/`
   (`geotoolz`, `geotoolz-patcher`, `geotoolz-catalog`, `geotoolz-cloud`,
   `geotoolz-products`); each has `src/<import name>/` and `tests/`.
-- Keep the two contracts in `AGENTS.md` ("The two contracts"):
+- Keep the two contracts in `.claude/rules/code.md` ("The two contracts"):
   - pipekit `Operator`: a keyword-only constructor, an auto-derived JSON
     `get_config()`, `_apply` only, carrier in and carrier out;
   - `GeoArray`: rewrap with `wrap_like`, per-band `attrs` that match the
