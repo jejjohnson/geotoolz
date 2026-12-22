@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 import pandas as pd
@@ -148,6 +148,9 @@ class PairDispersion(Operator):
 
 class _RegionOperator(Operator):
     """An operator that holds regions, which a config can only name."""
+
+    #: The regions and the grid are live data that a config cannot carry.
+    forbid_in_yaml: ClassVar[bool] = True
 
     regions: Any
     grid: xr.Dataset | None

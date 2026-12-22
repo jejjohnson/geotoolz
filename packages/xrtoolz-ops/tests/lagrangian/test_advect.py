@@ -11,6 +11,7 @@ import subprocess
 import sys
 
 import numpy as np
+import pipekit_ops
 import pytest
 import regionmask
 import xarray as xr
@@ -317,6 +318,10 @@ def test_the_track_operators_are_the_functions(tracks, halves) -> None:
         matrix(tracks), connectivity_matrix(tracks, regions=halves, visited=True)
     )
     assert json.loads(json.dumps(matrix.get_config()))["visited"] is True
+    # the regions are not in the config, so loading one is refused
+    for op in (matrix, ResidenceTime(regions=halves)):
+        with pytest.raises(RuntimeError, match="forbid_in_yaml"):
+            pipekit_ops.loads(pipekit_ops.dumps(op))
 
 
 def test_without_tracerax_the_error_names_the_extra(northward, monkeypatch) -> None:
