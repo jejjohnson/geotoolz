@@ -46,6 +46,7 @@ STACK = (
     "geocloud",
     "geoproducts",
     "geoarray",
+    "geocontracts",
     "pipekit_ops",
 )
 SKIP_MARK = "<!-- docs-check: skip -->"

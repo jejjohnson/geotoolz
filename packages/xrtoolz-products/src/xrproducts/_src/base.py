@@ -9,8 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import xarray as xr
-
-from xrproducts.types import (
+from geocontracts import (
     BBox,
     DepthRange,
     PressureLevels,

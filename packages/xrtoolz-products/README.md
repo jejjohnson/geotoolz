@@ -30,7 +30,7 @@ and server-side subsetting.
 
 ## Install
 
-The core stays light (`numpy` / `pandas` / `xarray`); each service client is an
+The core stays light (`numpy` / `pandas` / `xarray` and `geotoolz-contracts`); each service client is an
 optional extra and is imported lazily:
 
 ```bash
@@ -47,6 +47,7 @@ While the ecosystem is pre-PyPI, install from source with `uv`.
 
 ```python
 import xrproducts
+from geocontracts import BBox, TimeRange
 
 src = xrproducts.CMEMSSource()                  # creds from env / ~/.cmems
 
@@ -54,8 +55,8 @@ src = xrproducts.CMEMSSource()                  # creds from env / ~/.cmems
 entry = xrproducts.CATALOG["glorys12.daily"]
 sel = dict(
     variables=["thetao", "so"],
-    bbox=xrproducts.BBox(-80, -50, 30, 45),     # Gulf Stream
-    time=xrproducts.TimeRange.parse("2020-01-01", "2020-01-31"),
+    bbox=BBox(-80, -50, 30, 45),                # Gulf Stream
+    time=TimeRange.parse("2020-01-01", "2020-01-31"),
 )
 
 src.list_datasets()                                   # discovery (no download)

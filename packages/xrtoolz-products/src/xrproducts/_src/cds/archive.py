@@ -48,9 +48,9 @@ from typing import Any, cast
 import numpy as np
 import pandas as pd
 import xarray as xr
+from geocontracts import BBox, TimeRange, Variable
 
 from xrproducts._src.cds.source import CDSSource
-from xrproducts.types import BBox, TimeRange, Variable
 
 
 PRESET_TO_DATASET: dict[str, str] = {

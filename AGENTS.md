@@ -7,7 +7,7 @@ adds its own rules in `packages/<package>/AGENTS.md`. Rules that matter only for
 
 ## What this repo is
 
-`geotoolz` is a uv workspace of six Python packages (plus a `geotoolz`
+`geotoolz` is a uv workspace of seven Python packages (plus a `geotoolz`
 umbrella distribution that installs them and holds no code): a remote-sensing
 stack on one carrier, `geoarray.GeoArray`, with the Operator / Sequential /
 Graph composition core
@@ -24,6 +24,7 @@ person will find and reuse it.
 | `geotoolz-cloud` | `geocloud` | Object storage: the one obstore client pool, file verbs, credentials, async COG reads | geotoolz-array, obstore, georeader (engine) |
 | `geotoolz-products` | `geoproducts` | Readers for EO products (GOES, Himawari, CarbonMapper, …), each a `geoarray.RasterSource` that reads `GeoArray`s | geotoolz-array, georeader (engine); `[goes]` / `[himawari]` → geotoolz-cloud |
 | `geotoolz-array` | `geoarray` | `GeoArray`, the NumPy/JAX carrier every package takes and returns; `Grid` / `PixelWindow` geometry; the `RasterSource` protocol lazy readers implement; the georeader bridge (`geoarray.interop.georeader`) | numpy, pyproj, affine, pipekit, pipekit-array, functax (NumPy-only base); `[jax]`, `[georeader]`, `[vector]` |
+| `geotoolz-contracts` | `geocontracts` | What data must be: the CF `Variable` registry, `BBox` / `TimeRange`, validators, and `Contract` (level × variable × shape) | numpy, pandas; `[xarray]` |
 
 The xarray side is three more packages, moved here from jejjohnson/xrtoolz: `xrtoolz-ops` (`xrops`, operators on xarray datasets), `xrtoolz-products` (`xrproducts`, archive readers) and the `xrtoolz` umbrella. Their rules are in [`packages/xrtoolz-ops/AGENTS.md`](packages/xrtoolz-ops/AGENTS.md).
 
@@ -31,7 +32,8 @@ Dependencies point one way and every cross-package link is an optional extra
 (geoarray, the bottom of the workspace, is the one base dependency they share):
 `geoops` never depends on `geoproducts`, nor `geoproducts` on `geoops`,
 the patcher never on `geoops`,
-and no package depends on `geotoolz-catalog`.
+and no package depends on `geotoolz-catalog`. `geotoolz-contracts` imports no
+other workspace package, so every reader and operator can depend on it.
 
 ### geoarray or geoops?
 
@@ -74,7 +76,7 @@ Before writing a helper, an adapter or a reader, find out whether it exists:
 
 1. **Search the capability index.**
    [`docs/capabilities.md`](docs/capabilities.md) lists every public name in
-   the six packages, once, at its home, with a one-line summary; each
+   the seven packages, once, at its home, with a one-line summary; each
    package's `__init__.py` docstring maps its namespaces. It leaves out the
    xrtoolz packages: search `packages/xrtoolz-ops/src/xrops/` for those.
 2. **Search the private toolkits.** Shared plumbing lives in `_src/` modules
@@ -106,9 +108,10 @@ enforce them. Read it before changing that package:
 - [`packages/geotoolz-cloud/AGENTS.md`](packages/geotoolz-cloud/AGENTS.md) — the client pool and the COG engine
 - [`packages/geotoolz-products/AGENTS.md`](packages/geotoolz-products/AGENTS.md) — `ProductReader`, sensor subpackages, the reader toolkit
 - [`packages/geotoolz-array/AGENTS.md`](packages/geotoolz-array/AGENTS.md) — the carrier, the pytree split, the membership test
+- [`packages/geotoolz-contracts/AGENTS.md`](packages/geotoolz-contracts/AGENTS.md) — the shared vocabulary, no carrier imports
 - [`packages/xrtoolz-ops/AGENTS.md`](packages/xrtoolz-ops/AGENTS.md) — the three xarray packages
 
-Conventions shared by the six `geo*` packages:
+Conventions shared by the seven `geo*` packages:
 
 - Python 3.12+, `from __future__ import annotations` in every module, type
   hints on every public function, Google-style docstrings with a short

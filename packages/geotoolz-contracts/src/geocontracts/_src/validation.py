@@ -1,7 +1,9 @@
 """CF-metadata-aware validators for downloaded / in-memory data.
 
-Validators are cheap checks that verify an :class:`xarray.DataArray` or
-:class:`xarray.Dataset` matches a :class:`Variable` description:
+Validators are cheap checks that verify an :class:`xarray.DataArray`, an
+:class:`xarray.Dataset` or a geoarray carrier (``GeoArray``, ``GeoSwath``,
+``GeoPoints``) matches a :class:`Variable` description. A carrier is read by
+its ``attrs``, ``data`` and ``fill_value``, so geoarray is never imported:
 
 - presence of the variable
 - CF attribute agreement (``standard_name``, ``units``)
@@ -15,13 +17,18 @@ whether to warn, raise, or autofix.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
-import xarray as xr
 
-from xrproducts.types._src.variable import Variable, resolve
+from geocontracts._src.variable import Variable, resolve
+
+
+if TYPE_CHECKING:
+    import xarray as xr
 
 
 class Severity(StrEnum):
@@ -68,8 +75,34 @@ class ValidationReport:
             raise ValueError("Validation failed:\n  " + "\n  ".join(lines))
 
 
+def _finite_range(da: Any) -> tuple[float, float] | None:
+    """``(min, max)`` over the entries that hold data; ``None`` if none do.
+
+    NaN, infinities and the nodata value are left out. The nodata value is a
+    carrier's ``fill_value``, which its xarray form keeps in ``attrs``.
+    """
+    fill = getattr(da, "fill_value", None)
+    if fill is None:
+        fill = da.attrs.get("fill_value")
+    has_fill = fill is not None and not (isinstance(fill, float) and math.isnan(fill))
+    if not hasattr(da, "where"):  # a geoarray carrier
+        values = np.asarray(da.data)
+        kept = np.isfinite(values) & (values != fill if has_fill else True)
+        values = values[kept]
+        return (float(values.min()), float(values.max())) if values.size else None
+    kept = np.isfinite(da) & (da != fill) if has_fill else np.isfinite(da)
+    finite_vals = da.where(kept)
+    # Reduce once, eagerly. `.item()` is not implemented for dask arrays, and
+    # lazily opened reader output is routinely dask-backed, so compute the
+    # three reductions together rather than scalarizing a lazy 0-d DataArray.
+    counted, lo, hi = finite_vals.count(), finite_vals.min(), finite_vals.max()
+    if counted.chunks is not None:  # dask-backed
+        counted, lo, hi = (v.compute() for v in (counted, lo, hi))
+    return (float(lo.values), float(hi.values)) if int(counted.values) else None
+
+
 def validate_variable(
-    da: xr.DataArray,
+    da: Any,
     variable: str | Variable,
     *,
     check_range: bool = True,
@@ -77,12 +110,13 @@ def validate_variable(
     check_standard_name: bool = True,
     check_dtype: bool = False,
 ) -> ValidationReport:
-    """Validate a single :class:`xarray.DataArray` against a :class:`Variable`.
+    """Validate one array against a :class:`Variable`.
 
     Args:
-        da: Array under test.
+        da: Array under test: an :class:`xarray.DataArray` or a geoarray
+            carrier.
         variable: Either a :class:`Variable` or a name looked up in
-            :data:`xrproducts.types.REGISTRY`.
+            :data:`geocontracts.REGISTRY`.
         check_range: If ``True`` and the variable defines ``valid_range``,
             flag finite values falling outside as errors.
         check_units: Compare ``da.attrs["units"]`` to the canonical
@@ -142,29 +176,15 @@ def validate_variable(
 
     if check_range and var.valid_range is not None:
         lo, hi = var.valid_range
-        finite_vals = da.where(np.isfinite(da))
-        # Reduce once, eagerly. `.item()` is not implemented for dask
-        # arrays, and lazily opened reader output is routinely
-        # dask-backed, so compute the three reductions together rather
-        # than scalarizing a lazy 0-d DataArray.
-        counted, lo_val, hi_val = (
-            finite_vals.count(),
-            finite_vals.min(),
-            finite_vals.max(),
-        )
-        if counted.chunks is not None:  # dask-backed
-            counted, lo_val, hi_val = (v.compute() for v in (counted, lo_val, hi_val))
-        n_finite = int(counted.values)
-        mn = float(lo_val.values) if n_finite > 0 else None
-        mx = float(hi_val.values) if n_finite > 0 else None
-        if mn is not None and (mn < lo or (mx is not None and mx > hi)):
+        found = _finite_range(da)
+        if found is not None and (found[0] < lo or found[1] > hi):
             report.add(
                 Issue(
                     variable=var.name,
                     severity=Severity.ERROR,
                     code="out_of_range",
                     message=(
-                        f"values in [{mn:.3g}, {mx:.3g}] fall outside "
+                        f"values in [{found[0]:.3g}, {found[1]:.3g}] fall outside "
                         f"valid_range [{lo}, {hi}]"
                     ),
                 )

@@ -1,32 +1,37 @@
-"""Shared typed primitives for ``xrproducts``.
+"""`geocontracts`: what data on an edge must be.
 
-These types are deliberately agnostic of any particular submodule
-(``data``, ``geo``, ``ocn``, ``atm``, ...). They exist so every module
-speaks the same language for things like "a lon/lat bounding box",
-"a time window", "a CF variable".
+The vocabulary the readers and the operators share, at the bottom of the
+workspace. It imports neither xarray nor geoarray: the functions take what
+either provides.
 
-Exports:
-
-- Spatial: :class:`BBox`.
-- Temporal: :class:`TimeRange`.
-- Vertical: :class:`DepthRange`, :class:`PressureLevels`.
-- Request: :class:`Request` (typed composition of the above).
-- Variables: :class:`Variable`, :data:`REGISTRY`, :func:`resolve`,
-  :func:`register`.
-- Validation: :func:`validate_variable`, :func:`validate_dataset`,
-  :func:`apply_cf_attrs`, :class:`ValidationReport`, :class:`Issue`,
-  :class:`Severity`.
-- Subsetting: :func:`subset_bbox`, :func:`subset_where`,
-  :func:`subset_time` (pure xarray; re-exported by :mod:`xrops.geom`).
+- Requests: `BBox`, `TimeRange`, `DepthRange`, `PressureLevels`.
+- Variables: `Variable` (name, CF standard name, units, aliases, valid range),
+  `REGISTRY`, `resolve`, `register`, and each entry under its own name
+  (`SST`, `U10`, `XCH4`, …).
+- Validators: `validate_variable`, `validate_dataset`, `apply_cf_attrs`, and
+  the `ValidationReport` of `Issue`s, each with a `Severity`.
+- Contracts: `Contract` = `Level` × `Variable` × `Shape`, with the metadata it
+  requires and, for L4 and L5, a `Stage`; `L1_RADIANCE_SCENE`.
+- Subsetting of xarray datasets: `subset_bbox`, `subset_time`,
+  `subset_where`.
+- `geocontracts.cf`: coordinate validators, and renames to and from CF
+  standard names.
 """
 
-from xrproducts.types._src.geometry import BBox
-from xrproducts.types._src.levels import DepthRange, PressureLevels
-from xrproducts.types._src.request import Request
-from xrproducts.types._src.station import Station, StationCollection
-from xrproducts.types._src.subset import subset_bbox, subset_time, subset_where
-from xrproducts.types._src.time import TimeRange
-from xrproducts.types._src.validation import (
+from __future__ import annotations
+
+from geocontracts._src.contract import (
+    L1_RADIANCE_SCENE,
+    Contract,
+    Level,
+    Shape,
+    Stage,
+)
+from geocontracts._src.geometry import BBox
+from geocontracts._src.levels import DepthRange, PressureLevels
+from geocontracts._src.subset import subset_bbox, subset_time, subset_where
+from geocontracts._src.time import TimeRange
+from geocontracts._src.validation import (
     Issue,
     Severity,
     ValidationReport,
@@ -34,7 +39,7 @@ from xrproducts.types._src.validation import (
     validate_dataset,
     validate_variable,
 )
-from xrproducts.types._src.variable import (
+from geocontracts._src.variable import (
     ADT,
     AIR_TEMPERATURE,
     AIR_TEMPERATURE_DAILY_MAX,
@@ -104,6 +109,7 @@ from xrproducts.types._src.variable import (
     SURFACE_PRESSURE_MIN_HPA,
     SURFACE_SNOW_THICKNESS,
     T2M,
+    TOA_SPECTRAL_RADIANCE,
     TOTAL_CLOUD_COVER,
     TP,
     U10,
@@ -141,6 +147,8 @@ from xrproducts.types._src.variable import (
 )
 
 
+__version__ = "0.0.0"  # x-release-please-version
+
 __all__ = [
     "ADT",
     "AIR_TEMPERATURE",
@@ -168,6 +176,7 @@ __all__ = [
     "FRESH_SNOW",
     "ICE_CONC",
     "KD490",
+    "L1_RADIANCE_SCENE",
     "MDT",
     "MEAN_SEA_LEVEL_PRESSURE_HPA",
     "MSL",
@@ -211,6 +220,7 @@ __all__ = [
     "SURFACE_PRESSURE_MIN_HPA",
     "SURFACE_SNOW_THICKNESS",
     "T2M",
+    "TOA_SPECTRAL_RADIANCE",
     "TOTAL_CLOUD_COVER",
     "TP",
     "U10",
@@ -238,14 +248,15 @@ __all__ = [
     "ZOOC",
     "ZSD",
     "BBox",
+    "Contract",
     "DepthRange",
     "Issue",
+    "Level",
     "PressureLevels",
     "Q",
-    "Request",
     "Severity",
-    "Station",
-    "StationCollection",
+    "Shape",
+    "Stage",
     "T",
     "TimeRange",
     "U",
@@ -253,6 +264,7 @@ __all__ = [
     "ValidationReport",
     "Variable",
     "Z",
+    "__version__",
     "apply_cf_attrs",
     "register",
     "resolve",

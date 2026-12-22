@@ -7,8 +7,9 @@ downstream code can branch on it.
 
 from __future__ import annotations
 
+from geocontracts import SO, SST, BBox
+
 from xrproducts._src.base import DatasetInfo, DatasetKind
-from xrproducts.types import SO, SST, BBox
 
 
 INSITU_DATASETS: dict[str, DatasetInfo] = {

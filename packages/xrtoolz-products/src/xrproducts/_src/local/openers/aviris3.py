@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import xarray as xr
+from geocontracts import CH4_ENHANCEMENT
 
 from xrproducts._src.local.openers._common import (
     attach_companions,
@@ -27,7 +28,6 @@ from xrproducts._src.local.openers._common import (
     open_raster,
     pick_raster,
 )
-from xrproducts.types import CH4_ENHANCEMENT
 
 
 #: Flare marker of the AVIRIS-3 sensitivity and uncertainty rasters.

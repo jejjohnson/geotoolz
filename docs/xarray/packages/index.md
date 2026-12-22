@@ -22,6 +22,6 @@ re-exports) were removed when the operators moved to `xrops`.
 
 ## Dependency shape
 
-`xrops.Operator` (in `xrops._src`) is how every xrops operator speaks pipekit's `Operator` protocol with xarray carriers. The calculus in `xrops.grad` runs on geoops's difference kernels, so no member pulls JAX. The main `xrtoolz` package consumes both — it depends on
-`xrtoolz-products` for the shared typed request vocabulary and CF
-`Variable` registry, whose service clients stay behind optional extras.
+`xrops.Operator` (in `xrops._src`) is how every xrops operator speaks pipekit's `Operator` protocol with xarray carriers. The calculus in `xrops.grad` runs on geoops's difference kernels, so no member pulls JAX. The main `xrtoolz` package installs both. The
+request vocabulary and the CF `Variable` registry they share are in
+[`geocontracts`](../../contracts/geocontracts.md).

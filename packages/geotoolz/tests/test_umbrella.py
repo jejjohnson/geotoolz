@@ -1,4 +1,4 @@
-"""The umbrella installs the five packages and exports nothing of its own."""
+"""The umbrella installs the packages and exports nothing of its own."""
 
 from __future__ import annotations
 
@@ -10,7 +10,16 @@ import geotoolz
 
 
 @pytest.mark.parametrize(
-    "module", ["geoops", "geopatcher", "geocatalog", "geocloud", "geoproducts"]
+    "module",
+    [
+        "geoops",
+        "geopatcher",
+        "geocatalog",
+        "geocloud",
+        "geoproducts",
+        "geoarray",
+        "geocontracts",
+    ],
 )
 def test_each_package_imports(module: str) -> None:
     assert importlib.import_module(module).__name__ == module

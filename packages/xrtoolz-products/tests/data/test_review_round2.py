@@ -8,17 +8,16 @@ import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
+from geocontracts import BBox, TimeRange
 
 from xrproducts import (
     AEMETCredentials,
     AemetSource,
-    BBox,
     CDSCredentials,
     CDSSource,
     CMEMSCredentials,
     CMEMSSource,
     Station,
-    TimeRange,
 )
 from xrproducts._src.aemet.source import _chunk_days_range
 

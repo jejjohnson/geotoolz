@@ -17,8 +17,7 @@ from pathlib import Path
 
 import numpy as np
 import xarray as xr
-
-from xrproducts.types import (
+from geocontracts import (
     CH4_PRIOR_PROFILE,
     COLUMN_AK,
     DRY_AIR_SUBCOLUMNS,

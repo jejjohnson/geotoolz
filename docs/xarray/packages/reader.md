@@ -31,7 +31,7 @@ subsetting.
 
 ## The light core
 
-The `[project] dependencies` are only `numpy` / `pandas` / `xarray`. Every
+The `[project] dependencies` are only `numpy` / `pandas` / `xarray` and `geotoolz-contracts`. Every
 service client is an optional extra, imported lazily at first use:
 
 | Extra | Pulls | Covers |
@@ -42,10 +42,9 @@ service client is an optional extra, imported lazily at first use:
 | `aemet` | `httpx`, `geopandas`, `pyarrow`, `loguru`, `netcdf4` | AEMET OpenData — `AemetSource`, `AemetArchive` |
 | `grib` | `cfgrib` | GRIB reader backend, for `CDSSource(format="grib")` |
 
-That light core is load-bearing for the workspace: `xrtoolz` depends on
-`xrtoolz-products` for the shared typed request vocabulary and the CF `Variable`
-registry (`xrops.geom` and `xrops.viz` import from `xrproducts.types`), so the
-archive clients must stay out of a plain `pip install xrtoolz`.
+`pip install xrtoolz` installs the readers, so the archive clients must stay
+out of the core. The request vocabulary and the CF `Variable` registry are in
+[`geocontracts`](../../contracts/geocontracts.md), which `xrops` uses too.
 
 ## The request vocabulary
 
@@ -54,7 +53,7 @@ payload dialect — the per-service knowledge lives on the type, not scattered
 through the adapters:
 
 ```python
-from xrproducts import BBox, TimeRange
+from geocontracts import BBox, TimeRange
 
 bbox = BBox(lon_min=-80, lon_max=-50, lat_min=30, lat_max=45)   # Gulf Stream
 time = TimeRange.parse("2020-01-01", "2020-01-31")

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from geocontracts import SO, SSH, SST, UO, VO, BBox
+
 from xrproducts._src.base import DatasetInfo, DatasetKind
-from xrproducts.types import SO, SSH, SST, UO, VO, BBox
 
 
 PHY_DATASETS: dict[str, DatasetInfo] = {

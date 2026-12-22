@@ -10,7 +10,8 @@ needs a NetCDF backend: `pip install 'xrtoolz-products[local]'`.
 ## One granule, screened
 
 ```python
-from xrproducts import BBox, LocalL2Source, TimeRange
+from geocontracts import BBox, TimeRange
+from xrproducts import LocalL2Source
 
 src = LocalL2Source()
 ds = src.open(

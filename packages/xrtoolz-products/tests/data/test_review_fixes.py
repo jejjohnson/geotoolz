@@ -8,11 +8,11 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 import xarray as xr
+from geocontracts import BBox, TimeRange, Variable, apply_cf_attrs
 
 from xrproducts import CDSCredentials, CDSSource, describe
 from xrproducts._src.cache import _json_default
 from xrproducts._src.cds.source import _engine_for_format, _suffix_for_format
-from xrproducts.types import BBox, TimeRange, Variable, apply_cf_attrs
 
 
 # ---- 1. apply_cf_attrs uses shallow copy --------------------------------
@@ -167,7 +167,7 @@ def test_validation_range_check_handles_empty_data_without_raising():
     """Construct an all-NaN DataArray so ``count() == 0``. The check
     must return cleanly — previously it could trip the "truth value of
     a DataArray is ambiguous" path on some xarray versions."""
-    from xrproducts.types import validate_variable
+    from geocontracts import validate_variable
 
     da = xr.DataArray(
         np.full((3,), np.nan),
@@ -180,7 +180,7 @@ def test_validation_range_check_handles_empty_data_without_raising():
 
 
 def test_validation_range_check_still_flags_when_data_present():
-    from xrproducts.types import validate_variable
+    from geocontracts import validate_variable
 
     da = xr.DataArray(
         np.array([50.0, 100.0]),  # way below SST's valid range [270, 320]

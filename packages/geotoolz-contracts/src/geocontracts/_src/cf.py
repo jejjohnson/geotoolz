@@ -10,20 +10,23 @@ from __future__ import annotations
 
 import functools
 from collections.abc import Callable
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 import pandas as pd
-import xarray as xr
 
-from xrops.transforms._src.encoders.coord_space import (
-    lat_180_to_90,
-    lon_360_to_180,
-)
+from geocontracts._src.geometry import wrap_180
+from geocontracts._src.variable import REGISTRY
 
 
-_LONGITUDE_ALIASES = ("longitude",)
-_LATITUDE_ALIASES = ("latitude",)
+if TYPE_CHECKING:
+    import xarray as xr
+
+
+#: names `validate_longitude` renames to ``lon``
+LONGITUDE_ALIASES = ("longitude",)
+#: names `validate_latitude` renames to ``lat``
+LATITUDE_ALIASES = ("latitude",)
 
 _LON_ATTRS = {
     "units": "degrees_east",
@@ -50,12 +53,12 @@ def validate_longitude(ds: xr.Dataset) -> xr.Dataset:
     Returns:
         Dataset with a harmonized ``lon`` coordinate.
     """
-    new_ds = _rename_first_match(ds, _LONGITUDE_ALIASES, "lon")
+    new_ds = _rename_first_match(ds, LONGITUDE_ALIASES, "lon")
     if "lon" not in new_ds.coords and "lon" not in new_ds.variables:
         raise KeyError("No longitude coordinate found (expected 'lon' or 'longitude').")
 
     existing_attrs = dict(new_ds["lon"].attrs)
-    new_ds["lon"] = lon_360_to_180(new_ds["lon"])
+    new_ds["lon"] = wrap_180(np.asarray(new_ds["lon"]))
     new_ds["lon"] = new_ds["lon"].assign_attrs(**{**existing_attrs, **_LON_ATTRS})
     return new_ds
 
@@ -73,12 +76,12 @@ def validate_latitude(ds: xr.Dataset) -> xr.Dataset:
     Returns:
         Dataset with a harmonized ``lat`` coordinate.
     """
-    new_ds = _rename_first_match(ds, _LATITUDE_ALIASES, "lat")
+    new_ds = _rename_first_match(ds, LATITUDE_ALIASES, "lat")
     if "lat" not in new_ds.coords and "lat" not in new_ds.variables:
         raise KeyError("No latitude coordinate found (expected 'lat' or 'latitude').")
 
     existing_attrs = dict(new_ds["lat"].attrs)
-    new_ds["lat"] = lat_180_to_90(new_ds["lat"])
+    new_ds["lat"] = (np.asarray(new_ds["lat"]) + 90.0) % 180.0 - 90.0
     new_ds["lat"] = new_ds["lat"].assign_attrs(**{**existing_attrs, **_LAT_ATTRS})
     return new_ds
 
@@ -139,6 +142,8 @@ def decode_cf_time(
     Returns:
         Dataset with the time coordinate decoded to ``datetime64``.
     """
+    import xarray as xr
+
     ds = ds.copy()
     if units is not None:
         ds[time] = ds[time].assign_attrs(units=units)
@@ -173,6 +178,8 @@ def validate_time(
         Dataset with the time coordinate cast to ``datetime64[ns]``,
         preserving the original dims and attrs.
     """
+    import xarray as xr
+
     ds = ds.copy()
     coord = ds[time]
     converted = pd.to_datetime(coord.values, unit=unit, origin=origin)
@@ -219,6 +226,8 @@ def check_dataset_coords(
     if missing:
         raise AssertionError(f"Dataset missing required coords: {sorted(missing)}")
     if validate:
+        import xarray as xr
+
         for name in require:
             fn = _COORD_VALIDATORS.get(name)
             if fn is not None:
@@ -302,9 +311,9 @@ def rename_from_cf_standard_names(
     fallback: Literal["passthrough", "raise"] = "passthrough",
     include_coords: bool = True,
 ) -> xr.Dataset:
-    """Rename CF ``standard_name``-shaped variables to xrops canonical names.
+    """Rename CF ``standard_name``-shaped variables to canonical names.
 
-    Uses the :mod:`xrproducts.types.Variable` registry as the authoritative
+    Uses the :data:`geocontracts.REGISTRY` as the authoritative
     ``standard_name → canonical_name`` mapping. Variables / coords whose
     name is not a registered CF ``standard_name`` pass through unchanged
     (``fallback="passthrough"``, default) or raise ``KeyError``
@@ -323,7 +332,7 @@ def rename_from_cf_standard_names(
 
     Returns:
         Dataset with CF-named variables renamed to their canonical
-        xrops names.
+        names.
 
     Raises:
         ValueError: If ``fallback`` is not ``"passthrough"`` or
@@ -374,8 +383,6 @@ def _build_cf_index() -> dict[str, str]:
     Only the first registry entry per ``standard_name`` is kept (collision
     deduplication happens naturally when iterating insertion order).
     """
-    from xrproducts.types import REGISTRY
-
     index: dict[str, str] = {}
     for var in REGISTRY.values():
         if var.standard_name and var.standard_name not in index:
@@ -391,6 +398,4 @@ def _canonical_name_set() -> frozenset[str]:
     aren't mistakenly flagged as unknown CF standard_names by
     ``rename_from_cf_standard_names(..., fallback="raise")``.
     """
-    from xrproducts.types import REGISTRY
-
     return frozenset(var.name for var in REGISTRY.values())

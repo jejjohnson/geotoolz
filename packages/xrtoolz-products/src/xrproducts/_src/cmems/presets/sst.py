@@ -7,8 +7,9 @@ the uppercase "METOFFICE-…" form directly as ``dataset_id``.
 
 from __future__ import annotations
 
+from geocontracts import ANALYSED_SST, ICE_CONC, SST_OBS, BBox
+
 from xrproducts._src.base import DatasetInfo, DatasetKind
-from xrproducts.types import ANALYSED_SST, ICE_CONC, SST_OBS, BBox
 
 
 SST_DATASETS: dict[str, DatasetInfo] = {

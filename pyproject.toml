@@ -22,6 +22,7 @@ geotoolz-catalog = { workspace = true }
 geotoolz-products = { workspace = true }
 geotoolz-cloud = { workspace = true }
 geotoolz-array = { workspace = true }
+geotoolz-contracts = { workspace = true }
 # The xarray lane (xrops and xrproducts), moved in from jejjohnson/xrtoolz;
 # xrops takes geotoolz-ops and geotoolz-array from the workspace.
 xrtoolz = { workspace = true }
@@ -164,6 +165,7 @@ dev = [
     # The carrier package with every extra, so its JAX tests run in the
     # fast tier instead of skipping.
     "geotoolz-array[jax,vector,georeader,xarray]",
+    "geotoolz-contracts[xarray]",
     # Test-only oracle for geoops.geom.difference (#539): the stencils must
     # equal finitediffx's. Never a runtime dependency (it is JAX-only).
     "finitediffx>=0.1",
@@ -212,6 +214,7 @@ docs = [
     "geotoolz-products",
     "geotoolz-cloud",
     "geotoolz-array",
+    "geotoolz-contracts",
     # The prose half of the site (concepts, how-tos, tutorials, design pages
     # and the executed notebooks) is built by mystmd, a Node CLI installed with
     # `npm install -g mystmd` rather than through uv. Zensical (the successor to
@@ -261,7 +264,7 @@ lines-after-imports = 2
 # The workspace sources live under packages/*/src, so root-level files
 # (docs notebooks) need the first-party classification made explicit.
 known-first-party = [
-    "geotoolz", "geoops", "geopatcher", "geocatalog", "geoarray",
+    "geotoolz", "geoops", "geopatcher", "geocatalog", "geoarray", "geocontracts",
     "xrtoolz", "xrops", "xrproducts",
 ]
 
@@ -302,6 +305,12 @@ directory = "packages/geotoolz-ops"
 [[tool.geostack.ci.lanes]]
 name = "geoarray"
 directory = "packages/geotoolz-array"
+pytest = ["-p", "pytest_no_skips"]
+env = { PYTHONPATH = "../../scripts" }
+
+[[tool.geostack.ci.lanes]]
+name = "geocontracts"
+directory = "packages/geotoolz-contracts"
 pytest = ["-p", "pytest_no_skips"]
 env = { PYTHONPATH = "../../scripts" }
 
@@ -370,7 +379,7 @@ fail_under = 93
 # Import contracts (`uv run poe imports`, run in CI's test job), checked with
 # import-linter over every geotoolz package, imports inside functions included.
 [tool.importlinter]
-root_packages = ["geoops", "geopatcher", "geocatalog", "geocloud", "geoproducts", "geoarray"]
+root_packages = ["geoops", "geopatcher", "geocatalog", "geocloud", "geoproducts", "geoarray", "geocontracts", "xrops"]
 include_external_packages = true
 
 # plumax and radtrax depend on geotoolz through their `[geo]` extras, so an
@@ -379,7 +388,7 @@ include_external_packages = true
 [[tool.importlinter.contracts]]
 name = "geotoolz never imports plumax or radtrax"
 type = "forbidden"
-source_modules = ["geoops", "geopatcher", "geocatalog", "geocloud", "geoproducts", "geoarray"]
+source_modules = ["geoops", "geopatcher", "geocatalog", "geocloud", "geoproducts", "geoarray", "geocontracts"]
 forbidden_modules = ["plumax", "radtrax"]
 
 # The I/O packages are pre- and post-processing and never use JAX or coordax
@@ -399,6 +408,21 @@ name = "products never import the operators"
 type = "forbidden"
 source_modules = ["geoproducts"]
 forbidden_modules = ["geoops"]
+
+# The contracts are the bottom: they read carriers and Datasets by their
+# attributes (#926).
+[[tool.importlinter.contracts]]
+name = "contracts import no other workspace package"
+type = "forbidden"
+source_modules = ["geocontracts"]
+forbidden_modules = ["geoops", "geopatcher", "geocatalog", "geocloud", "geoproducts", "geoarray", "xrops", "xrproducts"]
+
+# The operators take the shared types from geocontracts (#926).
+[[tool.importlinter.contracts]]
+name = "xarray operators never import the readers"
+type = "forbidden"
+source_modules = ["xrops"]
+forbidden_modules = ["xrproducts", "geoproducts"]
 
 # ---------------------------------------------------------------------------
 # Task runner (Poe the Poet) — replaces the old Makefile.
@@ -480,6 +504,7 @@ sequence = [
     { cmd = "uv run --group typecheck ty check src/geoproducts", cwd = "packages/geotoolz-products" },
     { cmd = "uv run --group typecheck ty check src/geocloud", cwd = "packages/geotoolz-cloud" },
     { cmd = "uv run --group typecheck ty check src/geoarray", cwd = "packages/geotoolz-array" },
+    { cmd = "uv run --group typecheck ty check src/geocontracts", cwd = "packages/geotoolz-contracts" },
     { cmd = "uv run --group typecheck ty check src/xrproducts", cwd = "packages/xrtoolz-products" },
     { cmd = "uv run --group typecheck ty check src/xrops", cwd = "packages/xrtoolz-ops" },
 ]
@@ -515,6 +540,7 @@ help = "Run every package's unit and docs tests with its own coverage floor"
 sequence = [
     { cmd = "uv run pytest -v -m \"not slow and not integration and not validation\"", cwd = "packages/geotoolz-ops" },
     { cmd = "uv run pytest -v -m \"not slow and not integration and not validation\"", cwd = "packages/geotoolz-array" },
+    { cmd = "uv run pytest -v -m \"not slow and not integration and not validation\"", cwd = "packages/geotoolz-contracts" },
     { cmd = "uv run pytest -v -m \"not slow and not integration and not validation\"", cwd = "packages/geotoolz-patcher" },
     { cmd = "uv run pytest -v -m \"not slow and not integration and not validation\"", cwd = "packages/geotoolz-catalog" },
     { cmd = "uv run pytest -v -m \"not slow and not integration and not validation\"", cwd = "packages/geotoolz-cloud" },

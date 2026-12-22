@@ -20,9 +20,8 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
+from geocontracts import BBox
 from geophysix.earth import great_circle_distance
-
-from xrproducts.types._src.geometry import BBox
 
 
 if TYPE_CHECKING:

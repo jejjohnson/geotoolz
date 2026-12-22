@@ -42,6 +42,7 @@ an operator — *tile → predict → stitch* is one more `Sequential`.
 | `geotoolz-cloud` | `geocloud` | reach object storage: one client pool, file verbs, credentials, COG reads and writes | [Cloud](cloud/index.md) |
 | `geotoolz-products` | `geoproducts` | read Earth-observation products (GOES-R ABI, Himawari AHI, Carbon Mapper, …) as `geoarray.RasterSource`s that read `GeoArray`s | [Products](products/index.md) |
 | `geotoolz-array` | `geoarray` | carry rasters: `GeoArray` (NumPy or JAX data with transform, CRS, fill and attrs; a JAX pytree), `Grid` / `PixelWindow`, the `RasterSource` protocol, the georeader bridge | [Array](array/index.md) |
+| `geotoolz-contracts` | `geocontracts` | say what data must be: the CF variable registry, bounding boxes and time ranges, and contracts of level, quantity and shape | [Contracts](contracts/geocontracts.md) |
 
 ![Dependency layers: every package stands on geotoolz-array (the GeoArray carrier); object storage in geotoolz-cloud; geotoolz-ops on pipekit; georeader is an internal engine; cross-package links are opt-in extras](assets/diagrams/stack-layers.png)
 
@@ -58,6 +59,7 @@ pip install geotoolz-catalog                  # catalog
 pip install geotoolz-cloud                    # object storage, COG writes
 pip install geotoolz-products                 # product readers
 pip install geotoolz-array                    # the GeoArray carrier alone (`[jax]` for JAX)
+pip install geotoolz-contracts                # the CF variables and data contracts
 ```
 
 | To connect… | Install |

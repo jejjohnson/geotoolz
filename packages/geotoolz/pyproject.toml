@@ -1,7 +1,7 @@
 [project]
 name = "geotoolz"
 version = "0.14.0"
-description = "The geostack in one install: geotoolz-ops, -patcher, -catalog, -cloud and -products."
+description = "The geostack in one install: geotoolz-ops, -patcher, -catalog, -cloud, -products, -array and -contracts."
 authors = [
     {name="J. Emmanuel Johnson", email="jemanjohnson34@gmail.com"},
 ]
@@ -18,8 +18,9 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Development Status :: 2 - Pre-Alpha",
 ]
-# The umbrella holds no code: it installs the five packages, each imported
-# under its own name (geoops, geopatcher, geocatalog, geocloud, geoproducts).
+# The umbrella holds no code: it installs the packages, each imported under
+# its own name (geoops, geopatcher, geocatalog, geocloud, geoproducts, geoarray,
+# geocontracts).
 # Lower bounds only: workspace siblings released in lockstep.
 dependencies = [
     # geoops' base became slim (#538): these four extras are what its base
@@ -30,6 +31,7 @@ dependencies = [
     "geotoolz-cloud>=0.6",
     "geotoolz-products>=0.6",
     "geotoolz-array>=0.3.0",
+    "geotoolz-contracts>=0.0.0",
 ]
 
 # Extras forward to the package that owns them, so `pip install

@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from xrproducts.types import (
+from geocontracts import (
     Severity,
     Variable,
     apply_cf_attrs,

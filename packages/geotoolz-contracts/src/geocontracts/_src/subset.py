@@ -3,15 +3,18 @@
 These are the pure-xarray subsetting helpers that both the archive readers
 (which screen a freshly opened product by bounding box, time window or
 quality flag) and :mod:`xrops.geom` (which re-exports them) rely on. They
-live here rather than in ``xrops`` because the dependency runs
-``xrops -> xrproducts``, never the other way round.
+live here because neither of those packages depends on the other.
 """
 
 from __future__ import annotations
 
-import numpy as np
-import pandas as pd
-import xarray as xr
+from typing import TYPE_CHECKING
+
+
+if TYPE_CHECKING:
+    import numpy as np
+    import pandas as pd
+    import xarray as xr
 
 
 def subset_bbox(

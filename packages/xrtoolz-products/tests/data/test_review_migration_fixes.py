@@ -12,12 +12,12 @@ import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
+from geocontracts import BBox, TimeRange
 
 from xrproducts import CDSCredentials, CDSSource
 from xrproducts._src.aemet.archive import _geodataframe_to_dataset
 from xrproducts._src.aemet.source import _subset_variables
 from xrproducts._src.credentials import load_cmems
-from xrproducts.types import BBox, TimeRange
 
 
 class _FakeCds:

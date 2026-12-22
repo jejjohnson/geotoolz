@@ -21,7 +21,7 @@ converted (`q = r / (1 + r)`) before it is CF specific humidity.
 `ch4_enhancement` (ppm m) is the EMIT L2B plume-enhancement quantity, and
 `ch4_column` (kg m⁻², `atmosphere_mass_content_of_methane`) is the canonical
 column-mass output of the `xrops.atm.gas.ch4` operators. All of them
-resolve through `xrproducts.resolve` and stamp CF attributes through
+resolve through `geocontracts.resolve` and stamp CF attributes through
 `apply_cf_attrs`.
 
 ## Local L2 products
@@ -86,9 +86,9 @@ is normalised to the dataset's longitude convention (`[-180, 180]` when any
 the antimeridian afterwards raises), `time` as a per-scanline mask on
 `scanline_time` for swaths or a mask on the `time` coordinate for scenes, and
 `paths=[a, b]` concatenates granules along `time` in the order given.
-`subset_bbox`, `subset_where` and `subset_time` now live in
-`xrproducts.types` (pure xarray) and are re-exported unchanged by
-`xrops.geom`, so the reader can screen without importing `xrtoolz`. See the
+`subset_bbox`, `subset_where` and `subset_time` live in
+[`geocontracts`](../../contracts/api.md) and are re-exported unchanged by
+`xrops.geom`. See the
 [TROPOMI recipe](../recipes/tropomi_ch4_screen.md) for a worked example.
 
 **Emission inventories.** `open_ch4_inventory(path, variable=None, units=None,

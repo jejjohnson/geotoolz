@@ -16,7 +16,7 @@
 # that inventory is what lets the MyST prose cross-reference into these pages.
 # ---------------------------------------------------------------------------
 site_name: geotoolz API reference
-site_description: API reference for the geostack packages (geoops, geopatcher, geocatalog, geocloud, geoproducts, geoarray and the xrtoolz xarray lane), generated from Google-style docstrings.
+site_description: API reference for the geostack packages (geoops, geopatcher, geocatalog, geocloud, geoproducts, geoarray, geocontracts and the xrtoolz xarray lane), generated from Google-style docstrings.
 site_author: J. Emmanuel Johnson
 repo_url: https://github.com/jejjohnson/geotoolz
 repo_name: jejjohnson/geotoolz
@@ -48,6 +48,9 @@ exclude_docs: |
   /array/*
   !/array/api/
   !/array/api.md
+  !/contracts/
+  /contracts/*
+  !/contracts/api.md
   !/cloud/
   /cloud/*
   !/cloud/api.md
@@ -103,6 +106,7 @@ plugins:
             - packages/geotoolz-cloud/src
             - packages/geotoolz-products/src
             - packages/geotoolz-array/src
+            - packages/geotoolz-contracts/src
             - packages/xrtoolz-ops/src
             - packages/xrtoolz-products/src
           options:
@@ -115,11 +119,11 @@ plugins:
             show_root_heading: true
             # geoarray re-exports functax's affine kernels (`to_pixel`);
             # griffe must load functax to resolve those aliases.
-            # xrops re-exports xrproducts names (subset_bbox, …); preload it
+            # xrops re-exports geocontracts names (subset_bbox, …); preload it
             # so griffe can resolve those aliases.
             preload_modules:
               - functax
-              - xrproducts
+              - geocontracts
 
 nav:
   - Overview: api/index.md
@@ -179,6 +183,7 @@ nav:
       - geoarray: array/api.md
       - geoarray.coords: array/api/coords.md
       - geoarray.types: array/api/types.md
+  - geocontracts: contracts/api.md
   - xarray lane (xrops, xrproducts):
       - Overview: xarray/api/index.md
       - Composition: xarray/api/composition.md

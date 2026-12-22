@@ -8,10 +8,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pytest
+from geocontracts import TimeRange
 
 from xrproducts import AemetAuthError, AEMETCredentials, AemetSource
 from xrproducts._src.aemet.source import AemetRateLimitError
-from xrproducts.types import TimeRange
 
 
 # ---- fake HTTP ----------------------------------------------------------

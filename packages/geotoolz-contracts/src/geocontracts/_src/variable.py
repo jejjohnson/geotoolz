@@ -1267,6 +1267,16 @@ PV_BAROTROPIC = Variable(
     cmap="RdBu_r",
 )
 
+# ---- Optical imagery (L1) --------------------------------------------------
+
+TOA_SPECTRAL_RADIANCE = Variable(
+    name="toa_spectral_radiance",
+    standard_name="toa_outgoing_radiance_per_unit_wavelength",
+    long_name="Top-of-atmosphere spectral radiance",
+    units="uW cm-2 sr-1 nm-1",
+    cmap="viridis",
+)
+
 
 REGISTRY: dict[str, Variable] = {
     v.name: v
@@ -1397,6 +1407,8 @@ REGISTRY: dict[str, Variable] = {
         LAPSE_RATE,
         MLD,
         PV_BAROTROPIC,
+        # Optical imagery (L1)
+        TOA_SPECTRAL_RADIANCE,
     )
 }
 

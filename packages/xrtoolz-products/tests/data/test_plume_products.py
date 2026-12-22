@@ -9,14 +9,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import geocontracts
 import numpy as np
 import pytest
 import xarray as xr
+from geocontracts import BBox
 
 import xrproducts
-import xrproducts.types
 from xrproducts import (
-    BBox,
     LocalL2Source,
     MissingPropertyError,
     ProductGridError,
@@ -529,7 +529,7 @@ def test_public_api_lists_the_new_names():
     ):
         assert name in xrproducts.__all__
         assert hasattr(xrproducts, name)
-    assert "CH4_SENSITIVITY" in xrproducts.types.__all__
-    assert xrproducts.resolve("ch4_sensitivity") is xrproducts.types.CH4_SENSITIVITY
+    assert "CH4_SENSITIVITY" in geocontracts.__all__
+    assert geocontracts.resolve("ch4_sensitivity") is geocontracts.CH4_SENSITIVITY
     assert issubclass(ProductGridError, ValueError)
     assert issubclass(MissingPropertyError, KeyError)

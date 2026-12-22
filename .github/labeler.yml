@@ -72,6 +72,10 @@
   - changed-files:
     - any-glob-to-any-file: "packages/geotoolz-array/**"
 
+"pkg:geotoolz-contracts":
+  - changed-files:
+    - any-glob-to-any-file: "packages/geotoolz-contracts/**"
+
 "pkg:geotoolz-ops":
   - changed-files:
     - any-glob-to-any-file: "packages/geotoolz-ops/**"

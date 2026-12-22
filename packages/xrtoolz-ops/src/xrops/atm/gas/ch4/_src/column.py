@@ -8,9 +8,9 @@ fraction directly.
 from __future__ import annotations
 
 import xarray as xr
+from geocontracts import Variable, apply_cf_attrs
 from geophysix import columns, thermo
 from geophysix.constants import CH4, STANDARD, Gas
-from xrproducts.types import Variable, apply_cf_attrs
 
 from xrops.atm._src.vertical import column_integral
 

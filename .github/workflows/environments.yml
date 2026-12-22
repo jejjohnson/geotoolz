@@ -563,6 +563,38 @@ jobs:
         working-directory: packages/geotoolz-array
         run: uv run --no-sync pytest -q --no-cov -m "$UNIT"
 
+  # `pip install geotoolz-contracts` without extras: numpy and pandas only, so
+  # every reader and operator can depend on it (#926).
+  geotoolz-contracts-base:
+    needs: scope
+    if: >-
+      needs.scope.outputs.code == 'true' && (needs.scope.outputs.packages == '*'
+      || contains(format(' {0} ', needs.scope.outputs.packages), ' geotoolz-contracts '))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - name: Install geotoolz-contracts (base, no extras)
+        run: uv sync --locked --package geotoolz-contracts --no-default-groups
+      - name: Import and smoke test
+        run: |
+          uv run --no-sync python - <<'EOF'
+          import importlib.util
+
+          for module in ("xarray", "geoarray", "pyproj", "jax"):
+              assert importlib.util.find_spec(module) is None, f"{module} installed"
+
+          import geocontracts.cf  # noqa: F401
+          from geocontracts import BBox, Contract, TimeRange, resolve
+
+          assert resolve("ssh").units == "m"
+          BBox(-80, -50, 30, 45), TimeRange.parse("2020-01-01", "2020-01-31")
+          Contract("L4", "u10", "field", stage="reanalysis")
+          print("geotoolz-contracts base install OK", geocontracts.__version__)
+          EOF
+
   # `pip install xrtoolz-ops` without extras: viz, metrics and ocn import
   # without cartopy (the optional `[maps]` extra), and the base pulls neither
   # JAX nor scikit-learn (geostack gate B1). einx is allowed: geoops's

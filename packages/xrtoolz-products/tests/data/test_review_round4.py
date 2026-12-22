@@ -4,18 +4,17 @@ from __future__ import annotations
 
 import pytest
 import xarray as xr
+from geocontracts import SEA_SURFACE_SALINITY, BBox, PressureLevels, TimeRange, resolve
 
 from xrproducts import (
     AEMETCredentials,
     AemetSource,
-    BBox,
     CDSCredentials,
     CDSSource,
     CMEMSCredentials,
     CMEMSSource,
 )
 from xrproducts._src.aemet.source import _subset_variables
-from xrproducts.types import SEA_SURFACE_SALINITY, PressureLevels, TimeRange, resolve
 
 
 def _cds() -> CDSSource:

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import pytest
+from geocontracts import BBox
 
-from xrproducts.types import BBox, Station, StationCollection
+from xrproducts import Station, StationCollection
 
 
 def _s(

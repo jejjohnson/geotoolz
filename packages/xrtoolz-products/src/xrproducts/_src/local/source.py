@@ -9,6 +9,14 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import xarray as xr
+from geocontracts import (
+    BBox,
+    DepthRange,
+    PressureLevels,
+    TimeRange,
+    Variable,
+    subset_bbox,
+)
 
 from xrproducts._src.base import DatasetInfo, DataSource
 from xrproducts._src.local.catalog import LOCAL_DATASETS
@@ -17,14 +25,6 @@ from xrproducts._src.local.openers import (
     open_emit_ch4_l2b,
     open_ghgsat_ch4_l2,
     open_tropomi_ch4_l2,
-)
-from xrproducts.types import (
-    BBox,
-    DepthRange,
-    PressureLevels,
-    TimeRange,
-    Variable,
-    subset_bbox,
 )
 
 

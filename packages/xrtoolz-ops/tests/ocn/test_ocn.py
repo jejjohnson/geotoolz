@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 import xarray as xr
+from geocontracts import SSH, UO, VO
 from pipekit_ops import Sequential
 
 from xrops.ocn import (
@@ -32,8 +33,6 @@ from xrops.ocn import (
     strain_magnitude,
     streamfunction,
     tensor_strain,
-    validate_ssh,
-    validate_velocity,
     velocity_magnitude,
 )
 from xrops.ocn.operators import (
@@ -56,6 +55,7 @@ from xrops.ocn.operators import (
     ShearVorticity,
     Streamfunction,
     ValidateSSH,
+    ValidateVelocity,
     VelocityMagnitude,
 )
 
@@ -560,17 +560,18 @@ def test_calculate_ssh_alongtrack_lwe_none_matches_direct_addition():
 # ---------- validation -----------------------------------------------------
 
 
-def test_validate_ssh_sets_attrs():
-    ds = xr.Dataset({"ssh": ("i", np.arange(3.0))})
-    out = validate_ssh(ds)
-    assert out["ssh"].attrs["standard_name"] == "sea_surface_height"
+def test_validate_ssh_tags_with_the_registry_entry():
+    ds = xr.Dataset({"zos": ("i", np.arange(3.0), {"units": "cm", "cell": "a"})})
+    out = ValidateSSH(variable="zos")(ds)
+    assert out["zos"].attrs == {**SSH.cf_attrs(), "cell": "a"}
+    assert ds["zos"].attrs["units"] == "cm"
 
 
-def test_validate_velocity_sets_attrs():
+def test_validate_velocity_tags_with_the_registry_entries():
     ds = xr.Dataset({"u": ("i", [0.0]), "v": ("i", [0.0])})
-    out = validate_velocity(ds)
-    assert out["u"].attrs["standard_name"] == "sea_water_x_velocity"
-    assert out["v"].attrs["standard_name"] == "sea_water_y_velocity"
+    out = ValidateVelocity()(ds)
+    assert out["u"].attrs == UO.cf_attrs()
+    assert out["v"].attrs == VO.cf_attrs()
 
 
 # ---------- L1 operators ---------------------------------------------------

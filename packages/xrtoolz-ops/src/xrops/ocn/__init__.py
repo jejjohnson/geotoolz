@@ -13,7 +13,7 @@ Content:
   barotropic potential vorticity, Brunt–Väisälä frequency, mixed
   layer depth.
 - SSH composition from altimetry products (``calculate_ssh_alongtrack``).
-- Variable attribute harmonization (``validate_ssh``, ``validate_velocity``).
+- Variable attribute harmonization (``ValidateSSH``, ``ValidateVelocity``).
 - Layer-1 ``Operator`` wrappers (:mod:`xrops.ocn.operators`), all
   re-exported here.
 
@@ -54,10 +54,6 @@ from xrops.ocn._src.kinematics import (
 from xrops.ocn._src.ssh import (
     calculate_ssh_alongtrack,
     calculate_ssh_unfiltered,
-)
-from xrops.ocn._src.validation import (
-    validate_ssh,
-    validate_velocity,
 )
 from xrops.ocn.operators import (
     AbsoluteVorticity,
@@ -146,7 +142,5 @@ __all__ = [
     "strain_magnitude",
     "streamfunction",
     "tensor_strain",
-    "validate_ssh",
-    "validate_velocity",
     "velocity_magnitude",
 ]

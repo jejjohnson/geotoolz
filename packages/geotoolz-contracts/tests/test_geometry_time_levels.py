@@ -6,7 +6,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from xrproducts.types import BBox, DepthRange, PressureLevels, TimeRange
+from geocontracts import BBox, DepthRange, PressureLevels, TimeRange
 
 
 # ---- BBox ----------------------------------------------------------------

@@ -48,6 +48,10 @@ PACKAGES: dict[str, tuple[str, tuple[str, ...]]] = {
         "packages/geotoolz-cloud/pyproject.toml",
         ("packages/geotoolz-cloud/src/geocloud",),
     ),
+    "geotoolz-contracts": (
+        "packages/geotoolz-contracts/pyproject.toml",
+        ("packages/geotoolz-contracts/src/geocontracts",),
+    ),
     "geotoolz-ops": (
         "packages/geotoolz-ops/pyproject.toml",
         ("packages/geotoolz-ops/src/geoops",),
@@ -104,6 +108,7 @@ ALLOWED: dict[str, str] = {
     "geoarray": "geotoolz-array",
     "geocatalog": "geotoolz-catalog",
     "geocloud": "geotoolz-cloud",
+    "geocontracts": "geotoolz-contracts",
     "geoops": "geotoolz-ops",
     "geopatcher": "geotoolz-patcher",
     "geoproducts": "geotoolz-products",
@@ -142,6 +147,11 @@ FORBIDDEN_INSIDE: dict[str, dict[str, str]] = {
         "xrtoolz": "xrtoolz",
     },
     "geotoolz-cloud": {
+        "xrops": "xrtoolz-ops",
+        "xrproducts": "xrtoolz-products",
+        "xrtoolz": "xrtoolz",
+    },
+    "geotoolz-contracts": {
         "xrops": "xrtoolz-ops",
         "xrproducts": "xrtoolz-products",
         "xrtoolz": "xrtoolz",

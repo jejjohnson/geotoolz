@@ -1,6 +1,6 @@
 """geotoolz — the geostack in one install.
 
-This distribution holds no code. It installs the five packages of the
+This distribution holds no code. It installs the packages of the
 stack, each imported under its own name:
 
 | Distribution | Import | Use it for |
@@ -10,6 +10,8 @@ stack, each imported under its own name:
 | ``geotoolz-catalog`` | ``geocatalog`` | Find, index, join and load files |
 | ``geotoolz-cloud`` | ``geocloud`` | Object storage and COG reads |
 | ``geotoolz-products`` | ``geoproducts`` | Readers for Earth-observation products |
+| ``geotoolz-array`` | ``geoarray`` | ``GeoArray``, the carrier |
+| ``geotoolz-contracts`` | ``geocontracts`` | CF variables and data contracts |
 
     import geoops as gz
     import geopatcher as gp

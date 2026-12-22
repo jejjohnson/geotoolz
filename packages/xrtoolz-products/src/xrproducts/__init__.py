@@ -3,9 +3,9 @@
 ``xrproducts`` turns a typed :class:`Request` into a service-specific payload
 and downloads or opens an :class:`xarray.Dataset` from external geoscience
 archives (CMEMS, CDS, AEMET). The typed request vocabulary
-(:class:`BBox`, :class:`TimeRange`, :class:`Variable`, ...) lives in
-:mod:`xrproducts.types`; this top-level namespace re-exports the reader API
-and the common request types flat.
+(:class:`~geocontracts.BBox`, :class:`~geocontracts.TimeRange`,
+:class:`~geocontracts.Variable`, ...) lives in :mod:`geocontracts`; this
+namespace exports the reader API flat.
 
 Reader API:
 
@@ -29,18 +29,10 @@ Reader API:
 - CDS extras: :class:`CDSInsituArchive`, :class:`CDSFormProfile`,
   :data:`INSITU`, :data:`REANALYSIS`.
 
-Request vocabulary (also available via :mod:`xrproducts.types`):
+Request types of the readers:
 
-- Spatial / temporal / vertical: :class:`BBox`, :class:`TimeRange`,
-  :class:`DepthRange`, :class:`PressureLevels`.
-- Composition: :class:`Request`.
+- :class:`Request`, composed of `geocontracts` types.
 - Stations: :class:`Station`, :class:`StationCollection`.
-- Variables: :class:`Variable`, :data:`REGISTRY`, :func:`resolve`,
-  :func:`register`.
-- Validation: :func:`validate_variable`, :func:`validate_dataset`,
-  :func:`apply_cf_attrs`, :class:`ValidationReport`, :class:`Issue`,
-  :class:`Severity`.
-- Subsetting: :func:`subset_bbox`, :func:`subset_where`, :func:`subset_time`.
 """
 
 from xrproducts._src.aemet import (
@@ -81,28 +73,8 @@ from xrproducts._src.local import (
     open_tropomi_ch4_l2,
     plume_outline,
 )
-from xrproducts.types import (
-    REGISTRY,
-    BBox,
-    DepthRange,
-    Issue,
-    PressureLevels,
-    Request,
-    Severity,
-    Station,
-    StationCollection,
-    TimeRange,
-    ValidationReport,
-    Variable,
-    apply_cf_attrs,
-    register,
-    resolve,
-    subset_bbox,
-    subset_time,
-    subset_where,
-    validate_dataset,
-    validate_variable,
-)
+from xrproducts._src.request import Request
+from xrproducts._src.station import Station, StationCollection
 
 
 __version__ = "0.5.1"  # x-release-please-version
@@ -111,7 +83,6 @@ __all__ = [
     "CATALOG",
     "INSITU",
     "REANALYSIS",
-    "REGISTRY",
     "AEMETCredentials",
     "AemetArchive",
     "AemetAuthError",
@@ -119,7 +90,6 @@ __all__ = [
     "AemetRateLimitError",
     "AemetSource",
     "ArchiveCoverage",
-    "BBox",
     "CDSCredentials",
     "CDSFormProfile",
     "CDSInsituArchive",
@@ -130,22 +100,14 @@ __all__ = [
     "DataSource",
     "DatasetInfo",
     "DatasetKind",
-    "DepthRange",
-    "Issue",
     "LocalL2Source",
     "MissingPropertyError",
-    "PressureLevels",
     "ProductGridError",
     "Request",
-    "Severity",
     "Station",
     "StationCollection",
-    "TimeRange",
-    "ValidationReport",
-    "Variable",
     "__version__",
     "all_entries",
-    "apply_cf_attrs",
     "describe",
     "load_aemet",
     "load_cds",
@@ -157,11 +119,4 @@ __all__ = [
     "open_ghgsat_ch4_l2",
     "open_tropomi_ch4_l2",
     "plume_outline",
-    "register",
-    "resolve",
-    "subset_bbox",
-    "subset_time",
-    "subset_where",
-    "validate_dataset",
-    "validate_variable",
 ]

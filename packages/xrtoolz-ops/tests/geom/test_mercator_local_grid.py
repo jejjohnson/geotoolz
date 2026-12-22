@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from xrproducts.types import BBox
+from geocontracts import BBox
 
 from xrops.geom import mercator_local_grid
 from xrops.grad import EARTH_RADIUS, OMEGA

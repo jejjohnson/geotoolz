@@ -9,9 +9,7 @@ dataset uses :data:`REANALYSIS_PRESSURE`, which additionally serialises
 
 from __future__ import annotations
 
-from xrproducts._src.base import DatasetInfo
-from xrproducts._src.cds.profiles import REANALYSIS, REANALYSIS_PRESSURE
-from xrproducts.types import (
+from geocontracts import (
     BLH,
     D2M,
     MSL,
@@ -29,6 +27,9 @@ from xrproducts.types import (
     V,
     Z,
 )
+
+from xrproducts._src.base import DatasetInfo
+from xrproducts._src.cds.profiles import REANALYSIS, REANALYSIS_PRESSURE
 
 
 REANALYSIS_DATASETS: dict[str, DatasetInfo] = {

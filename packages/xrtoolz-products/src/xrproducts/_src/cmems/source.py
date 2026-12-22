@@ -10,17 +10,17 @@ from pathlib import Path
 from typing import Any
 
 import xarray as xr
-
-from xrproducts._src.base import DatasetInfo, DataSource
-from xrproducts._src.cmems.catalog import CMEMS_DATASETS
-from xrproducts._src.credentials import CMEMSCredentials, load_cmems
-from xrproducts.types import (
+from geocontracts import (
     BBox,
     DepthRange,
     PressureLevels,
     TimeRange,
     Variable,
 )
+
+from xrproducts._src.base import DatasetInfo, DataSource
+from xrproducts._src.cmems.catalog import CMEMS_DATASETS
+from xrproducts._src.credentials import CMEMSCredentials, load_cmems
 
 
 class CMEMSSource(DataSource):

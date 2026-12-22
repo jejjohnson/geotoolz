@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import pandas as pd
 import pytest
+from geocontracts import AIR_TEMPERATURE_DAILY_MEAN
 
 from xrproducts import AEMETCredentials, AemetSource
 from xrproducts._src.aemet.archive import AemetArchive
 from xrproducts._src.aemet.source import _normals_to_dataset, _subset_variables
-from xrproducts.types import AIR_TEMPERATURE_DAILY_MEAN
 
 
 def _archive(tmp_path):

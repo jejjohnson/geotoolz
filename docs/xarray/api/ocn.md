@@ -165,7 +165,3 @@ These pure functions back the operators above; each takes `xr.DataArray`/`xr.Dat
 ::: xrops.ocn.calculate_ssh_alongtrack
 
 ::: xrops.ocn.calculate_ssh_unfiltered
-
-::: xrops.ocn.validate_ssh
-
-::: xrops.ocn.validate_velocity

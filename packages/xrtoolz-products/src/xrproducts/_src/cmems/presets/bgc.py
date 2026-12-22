@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from xrproducts._src.base import DatasetInfo, DatasetKind
-from xrproducts.types import (
+from geocontracts import (
     CHL,
     NO3,
     O2,
@@ -15,6 +14,8 @@ from xrproducts.types import (
     ZOOC,
     BBox,
 )
+
+from xrproducts._src.base import DatasetInfo, DatasetKind
 
 
 BGC_DATASETS: dict[str, DatasetInfo] = {

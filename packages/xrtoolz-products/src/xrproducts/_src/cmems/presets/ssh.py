@@ -8,8 +8,9 @@ to :class:`~xrproducts.CMEMSSource`.
 
 from __future__ import annotations
 
+from geocontracts import ADT, SLA, UGOS, VGOS, BBox
+
 from xrproducts._src.base import DatasetInfo, DatasetKind
-from xrproducts.types import ADT, SLA, UGOS, VGOS, BBox
 
 
 SSH_DATASETS: dict[str, DatasetInfo] = {
