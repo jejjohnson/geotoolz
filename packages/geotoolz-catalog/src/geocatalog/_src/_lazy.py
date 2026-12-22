@@ -26,6 +26,7 @@ LAZY: dict[str, str] = {
     "from_stac_items": "geocatalog._src.storage.stac",
     "from_stac_search": "geocatalog._src.storage.stac",
     "load_states": "geocatalog._src.formats.states",
+    "load_tree": "geocatalog._src.formats.tree",
     "load_vector": "geocatalog._src.formats.vector",
     "load_xarray": "geocatalog._src.formats.xarray_backend",
     "to_stac_collection": "geocatalog._src.storage.stac",

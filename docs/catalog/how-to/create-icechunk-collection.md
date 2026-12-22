@@ -187,6 +187,58 @@ To use a query as a training set, [pin it](pin-training-set.md).
 `june.to_geoparquet(path)` exports the rows for tools that do not read
 Icechunk. `union` and `intersect` give an in-memory catalog.
 
+## Load the scenes
+
+`load_tree` reads the rows of a query, one tree node per scene. Each scene
+keeps its own UTM grid and is cropped to the box, so a per-scene algorithm
+such as a matched filter sees the pixels that were measured, not a mosaic:
+
+```text
+two overpasses, two UTM zones          load_tree(catalog, box)
+
+ 32613, 20 m   ┌──────┐                /                    DataTree
+               │  ┌───┼──┐             ├── S2A_13SER        (band, y, x), 32613
+               └──┼───┘  │  32614      └── S2B_14SKA        (band, y, x), 32614
+                  └──────┘
+```
+
+```python
+import geoarray
+import numpy as np
+import pandas as pd
+import xarray as xr
+from geoarray import GeoArray
+
+from geocatalog import GeoSlice, open_catalog
+from geocatalog.backends import IcechunkGeoCatalog
+from geocatalog.build import CollectionSchema, create_collection
+from geocatalog.load import load_tree
+
+create_collection("memory://permian-load", CollectionSchema(cell_degrees=0.5))
+catalog: IcechunkGeoCatalog = open_catalog("icechunk://memory://permian-load@main")
+overpass: pd.Timestamp = pd.Timestamp("2026-06-03T17:45:21")
+row: dict = {"kind": "scene", "start_time": overpass, "end_time": overpass}
+with catalog.transaction(message="Two overpasses") as txn:
+    for name, epsg, east in (("S2A_13SER", 32613, 768_000.0), ("S2B_14SKA", 32614, 202_000.0)):
+        grid: tuple = (20.0, 0.0, east, 0.0, -20.0, 3_550_000.0)       # near 102.1° W, 32.0° N
+        txn.put(f"scenes/{name}", GeoArray(np.zeros((1, 600, 600), "uint16"), grid, epsg, dims="band y x"), row)
+
+box: GeoSlice = GeoSlice(
+    bounds=(-102.12, 31.97, -102.08, 32.0),
+    interval=pd.Interval(pd.Timestamp("2026-06-01"), pd.Timestamp("2026-06-30"), closed="both"),
+    resolution=(0.001, 0.001),                                         # not used by load_tree
+    crs="EPSG:4326",
+)
+tree: xr.DataTree = load_tree(catalog.at("main"), box)
+scenes: dict[str, dict[str, GeoArray]] = geoarray.from_datatree(tree)  # node path → variable → carrier
+assert sorted(scenes) == ["/S2A_13SER", "/S2B_14SKA"]
+assert scenes["/S2B_14SKA"]["values"].crs.to_epsg() == 32614
+```
+
+A row reads the snapshot in its `filepath`, so this works on a union of two
+snapshots too. A catalog of GeoTIFFs gives the same kind of tree, with each
+node named after its file.
+
 ## Pitfalls
 
 - **The first query reads every row.** On Icechunk 2 that takes about 1.5 s

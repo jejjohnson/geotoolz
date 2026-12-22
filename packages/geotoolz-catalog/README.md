@@ -86,7 +86,7 @@ named for the step it serves:
 | hold | `geocatalog.backends` | `InMemoryGeoCatalog`, `DuckDBGeoCatalog`, `IcechunkGeoCatalog`, `CatalogRow`, the errors |
 | join | `geocatalog.matchup` | `matchup`, `MatchupRow`, the spatial / temporal strategies |
 | coverage | `geocatalog.coverage` | `counts` per day, H3 cell and sensor, `aggregate` |
-| read | `geocatalog.load` | `load_raster`, `aload_raster`, `load_raster_timeseries`, `load_xarray`, `load_vector` |
+| read | `geocatalog.load` | `load_raster`, `aload_raster`, `load_raster_timeseries`, `load_xarray`, `load_vector`, `load_tree` |
 | model states | `geocatalog.states` | `load_states`, `forecasts`, `ensemble_at`, `forecast_chain`, `lead_window`, `at_time`, `latest_analysis`, `CF_NAMES` |
 | save / share | `geocatalog.storage` | `to_geoparquet` / `from_geoparquet`, `StreamingParquetWriter`, `to_stac_collection`, `CatalogBundle` |
 | stage | `geocatalog.staging` | `stage` (into a `geocloud.cache.LocalCache`) |
