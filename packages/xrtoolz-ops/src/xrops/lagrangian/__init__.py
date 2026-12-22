@@ -14,16 +14,46 @@ drifter track in the same form can take the place of a simulated one:
 
 ``validate_trajectory`` checks it, and ``seed_particles`` (``SeedParticles``)
 makes the first one: particles on a grid, in a region or at given points.
+``advect_particles`` carries them along a velocity field, and ``pair_dispersion``,
+``residence_time``, ``connectivity_matrix`` and ``ftle`` say what the flow did to
+them.
+
+The numbers come from tracerax, which runs on JAX: install the ``[lagrangian]``
+extra. The schema, the seeding and ``pair_dispersion`` (diagnostix) need no extra.
 """
 
+from xrops.lagrangian._src.advect import advect_particles
+from xrops.lagrangian._src.diagnostics import (
+    connectivity_matrix,
+    ftle,
+    pair_dispersion,
+    residence_time,
+)
 from xrops.lagrangian._src.schema import make_trajectory, validate_trajectory
 from xrops.lagrangian._src.seed import seed_particles
-from xrops.lagrangian.operators import SeedParticles
+from xrops.lagrangian.operators import (
+    FTLE,
+    AdvectParticles,
+    ConnectivityMatrix,
+    PairDispersion,
+    ResidenceTime,
+    SeedParticles,
+)
 
 
 __all__ = [
+    "FTLE",
+    "AdvectParticles",
+    "ConnectivityMatrix",
+    "PairDispersion",
+    "ResidenceTime",
     "SeedParticles",
+    "advect_particles",
+    "connectivity_matrix",
+    "ftle",
     "make_trajectory",
+    "pair_dispersion",
+    "residence_time",
     "seed_particles",
     "validate_trajectory",
 ]
