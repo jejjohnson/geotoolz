@@ -265,8 +265,11 @@ def validate_basin_bundle(bundle: xr.Dataset) -> xr.Dataset:
         mask = bundle["mask"]
         if not bool(mask.isin([0, 1]).all()):
             wrong.append("'mask' has values other than 0 and 1")
-        if not bool(((bundle["bathymetry"] > 0) == (mask == 1)).all()):
-            wrong.append("'bathymetry' is not positive exactly where 'mask' is 1")
+        depth = bundle["bathymetry"]
+        if not bool(np.isfinite(depth).all()):
+            wrong.append("'bathymetry' is not finite everywhere")
+        elif not bool(xr.where(mask == 1, depth > 0, depth == 0).all()):
+            wrong.append("'bathymetry' is not positive at sea and 0 on land")
         for key in _FORCING:
             if not bool(np.isfinite(bundle[key]).all()):
                 wrong.append(f"{key!r} is not finite everywhere")
@@ -405,11 +408,21 @@ def _source(ds: xr.Dataset, names: tuple[str, ...]) -> xr.Dataset:
 
 
 def _near(ds: xr.Dataset, lon: Float[np.ndarray, " n"]) -> xr.Dataset:
-    """``ds`` with its longitudes in the convention of ``lon``."""
+    """``ds`` with its longitudes in the convention of ``lon``, without a hole there."""
     middle = 0.5 * (lon[0] + lon[-1])
     turns = np.round((middle - ds["lon"].values) / 360.0)
     ds = ds.assign_coords(lon=ds["lon"].values + 360.0 * turns).sortby("lon")
-    return ds.drop_duplicates("lon")
+    ds = ds.drop_duplicates("lon")
+    # a region on the far side of the globe is split in two around the target
+    west, east = ds["lon"].values[:-1], ds["lon"].values[1:]
+    hole = (east - west > 1.5 * np.median(east - west)) & (east > lon[0])
+    hole &= west < lon[-1]
+    if hole.any():
+        raise ValueError(
+            f"the forcing has nothing from {west[hole][0]:g} to {east[hole][0]:g} E, "
+            f"and the target goes from {lon[0]:g} to {lon[-1]:g} E"
+        )
+    return ds
 
 
 def _wrapped(ds: xr.Dataset) -> xr.Dataset:

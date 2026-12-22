@@ -214,7 +214,21 @@ def test_gridax_reads_the_mask(bundle):
         (lambda b: b.assign_attrs(geometry_kind="cube"), "'cube'"),
         (lambda b: b.drop_attrs(), "no attribute 'basin_layout_version'"),
         (lambda b: b.assign(mask=b["mask"] * 2), "values other than 0 and 1"),
-        (lambda b: b.assign(mask=1 - b["mask"]), "not positive exactly"),
+        (lambda b: b.assign(mask=1 - b["mask"]), "not positive at sea"),
+        (
+            lambda b: b.assign(bathymetry=b["bathymetry"].where(b["mask"] == 1, -1.0)),
+            "0 on land",
+        ),
+        (
+            lambda b: b.assign(bathymetry=b["bathymetry"].where(b["mask"] == 1)),
+            "'bathymetry' is not finite",
+        ),
+        (
+            lambda b: b.assign(
+                bathymetry=b["bathymetry"].where(b["mask"] == 0, np.inf)
+            ),
+            "'bathymetry' is not finite",
+        ),
         (lambda b: b.assign(tau_x=b["tau_x"].T), r"'tau_x' is on \('x', 'y'\)"),
         (lambda b: b.assign(heat=b["heat"].assign_attrs(units="J m-2")), "'J m-2'"),
         (lambda b: b.assign(heat=b["heat"].where(b["mask"] == 0)), "not finite"),
@@ -244,6 +258,9 @@ def test_errors_say_what_to_do(grid):
         build(gebco=_gebco(small))
     with pytest.raises(ValueError, match="one forcing cell wider"):
         build(era5=_era5(small))
+    far = _era5().assign_coords(longitude=_era5()["longitude"] + 185.0)
+    with pytest.raises(ValueError, match="forcing has nothing from"):
+        build(era5=far)
     with pytest.raises(ValueError, match="mean over time"):
         build(era5=_era5().expand_dims(time=2))
     with pytest.raises(ValueError, match=r"no .*qnet"):
