@@ -103,6 +103,54 @@ To read with xarray instead, open the repository with
 `geocloud.icechunk.open_repo(uri, virtual_prefixes=…)`. Readers of virtual
 COGs need the `[virtual]` extra too, for the TIFF codecs.
 
+## Swaths: EMIT radiance
+
+An EMIT L1B granule holds 285 bands in sensor geometry, about 1.8 GB. It has
+no regular grid, so tell the ingest where its LOC file is. You need the
+`[swath]` extra:
+
+```text
+ EMIT_L1B_RAD_….nc  ── radiance (row, col, band) ──► referenced
+ EMIT_L1B_LOC_….nc  ── lat, lon (row, col) ────────► written, about 25 MB
+                       glt_x, glt_y (ortho_y, ortho_x)
+```
+
+```python
+import pandas as pd
+import xarray as xr
+from geoarray import GeoSwath
+from geocloud.icechunk import open_repo
+
+from geocatalog.backends import IcechunkGeoCatalog
+from geocatalog.build import SwathGeoreference, ingest_virtual
+
+
+def ingest_emit(catalog: IcechunkGeoCatalog, folder: str, day: pd.Timestamp) -> GeoSwath:
+    """Reference one granule of a bucket, and open it again."""
+    snapshot: str = ingest_virtual(
+        catalog,
+        [f"{folder}/EMIT_L1B_RAD_001_20261014T171512_2428711_004.nc"],
+        key=lambda url: "scenes/2428711_004",
+        row=lambda url: {"kind": "scene", "start_time": day, "end_time": day},
+        georeference=SwathGeoreference(loc=lambda url: url.replace("_RAD_", "_LOC_")),
+        message="EMIT L1B, 14 Oct 2026",
+    )
+    repo = open_repo(catalog.uri, virtual_prefixes=("s3://my-emit/",))
+    store = repo.readonly_session(snapshot_id=snapshot).store
+    scene: xr.Dataset = xr.open_zarr(store, group="scenes/2428711_004", consolidated=False)
+    return GeoSwath.from_xarray(scene["radiance"].isel(band=slice(240, 285)))   # the CH₄ window
+```
+
+The group has the names `geoproducts.emit.open_l1b` gives, so code written
+for one reads the other. `load_tree` crops grids and does not read swaths.
+
+## Ingest again
+
+Run the same ingest every day on whatever the bucket holds. A file that is
+already there under its key is skipped, and if nothing is new there is no
+commit. A file that was reprocessed under the same URL raises
+`CatalogConflictError`; give the new version its own key.
+
 ## The files must not move or change
 
 A reference is an address. If the file moves or is deleted, the scene can no
@@ -117,6 +165,7 @@ anything short-lived.
 | --- | --- |
 | Tiled GeoTIFF or COG, with deflate, LZW, ZSTD or LERC | yes, as one `values` array |
 | NetCDF-4 or HDF5, on a regular grid | yes, the variables of the root group under their own names |
+| EMIT L1B radiance, with its LOC file | yes, with `SwathGeoreference` |
 | Striped TIFF | no: a strip is not a tile |
 | JPEG 2000 (`.jp2`, as Sentinel-2 SAFE) | no: its tiles are not separate byte ranges |
 | TIFF with an internal mask, or missing tiles | no: the mask or the gaps would be lost |

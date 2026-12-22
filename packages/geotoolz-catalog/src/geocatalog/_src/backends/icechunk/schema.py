@@ -24,6 +24,9 @@ ValueType = Literal["int64", "float64", "timestamp", "bool", "string"]
 ROW_ATTR = "geocatalog:row"
 """The attribute of a group that holds its row."""
 
+SOURCE_ATTR = "geocatalog:source"
+"""The attribute that says which files a group's virtual chunks refer to."""
+
 SCHEMA_ATTR = "geocatalog:schema"
 """The attribute of the root group that holds the collection's schema."""
 

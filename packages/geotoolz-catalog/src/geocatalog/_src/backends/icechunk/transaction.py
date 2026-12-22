@@ -8,9 +8,11 @@ from types import TracebackType
 from typing import TYPE_CHECKING, Any
 
 import geoarray
+import numpy as np
+import pyproj
 import shapely
 
-from geocatalog._src._antimeridian import lonlat_polygon
+from geocatalog._src._antimeridian import lonlat_polygon, wrap_to_lonlat
 from geocatalog._src._extras import require_extra
 from geocatalog._src._plane import horizontal_plane
 from geocatalog._src.backends.icechunk.row import encode_row, row_uri
@@ -26,6 +28,7 @@ from geocatalog._src.base import CatalogConflictError
 if TYPE_CHECKING:
     import icechunk
     import xarray as xr
+    from shapely.geometry.base import BaseGeometry
 
 
 _FEATURE = "Writing to an Icechunk catalog"
@@ -85,7 +88,7 @@ class IcechunkTransaction:
         io = require_extra("geoops.io", "icechunk", feature=_FEATURE)
         return self._put(
             key,
-            carrier,
+            lambda: _grid_place(carrier),
             _stamped(row, stamp),
             lambda key: io.WriteZarr(store=self._session.store, group=key)(carrier),
         )
@@ -105,7 +108,7 @@ class IcechunkTransaction:
         checksum = modified.replace(microsecond=0) + datetime.timedelta(seconds=1)
         return self._put(
             key,
-            georeference(dataset),
+            lambda: _place(dataset),
             _stamped(row, stamp),
             lambda key: dataset.vz.to_icechunk(
                 self._session.store, group=key, last_updated_at=checksum
@@ -115,21 +118,14 @@ class IcechunkTransaction:
     def _put(
         self,
         key: str,
-        carrier: geoarray.GeoArray,
+        place: Callable[[], tuple[BaseGeometry, pyproj.CRS]],
         fields: Mapping[str, Any],
         write: Callable[[str], object],
     ) -> str:
-        """Write a group and its row; ``carrier`` gives the footprint and CRS."""
+        """Write a group and its row; ``place`` gives the footprint and CRS."""
         key = self._new_key(key)
-        if carrier.crs is None:
-            raise CollectionSchemaError(f"crs: the carrier for {key} has none")
-        outline = geoarray.footprint(carrier, "EPSG:4326")
-        encoded = encode_row(
-            fields,
-            footprint=lonlat_polygon(shapely.get_coordinates(outline).tolist()),
-            crs=carrier.crs,
-            schema=self._schema,
-        )
+        footprint, crs = place()
+        encoded = encode_row(fields, footprint=footprint, crs=crs, schema=self._schema)
         parts = key.split("/")
         prefixes = ("/".join(parts[:n]) for n in range(1, len(parts) + 1))
         first_new = next(path for path in prefixes if path not in self._root)
@@ -144,6 +140,11 @@ class IcechunkTransaction:
             raise
         self._keys.append(key)
         return key
+
+    def attrs(self, key: str) -> Mapping[str, Any]:
+        """The attributes of the group at ``key``, empty if there is none."""
+        key = key.strip("/")
+        return dict(self._root[key].attrs) if key in self._root else {}
 
     def uri(self, key: str) -> str:
         """The ``filepath`` of the row at ``key``, once committed.
@@ -243,7 +244,50 @@ class IcechunkTransaction:
         )
 
 
-def georeference(dataset: xr.Dataset) -> geoarray.GeoArray:
+def _grid_place(
+    carrier: geoarray.GeoArray,
+) -> tuple[BaseGeometry, pyproj.CRS]:
+    """A grid's lon/lat footprint and its CRS."""
+    if carrier.crs is None:
+        raise CollectionSchemaError("crs: the carrier has none")
+    outline = geoarray.footprint(carrier, "EPSG:4326")
+    return lonlat_polygon(shapely.get_coordinates(outline).tolist()), carrier.crs
+
+
+def _place(dataset: xr.Dataset) -> tuple[BaseGeometry, pyproj.CRS]:
+    """A dataset's lon/lat footprint and its CRS, from its swath or its grid."""
+    swath = horizontal_plane(dataset, "swath")
+    if swath is None:
+        return _grid_place(grid_of(dataset))
+    carrier = geoarray.GeoSwath.from_xarray(swath)
+    return swath_footprint(carrier.lat, carrier.lon), carrier.crs
+
+
+def swath_footprint(lat: np.ndarray, lon: np.ndarray) -> BaseGeometry:
+    """The convex hull of a swath's pixels in lon/lat.
+
+    It holds every pixel, so a query never misses the swath. Pixels without
+    a place (NaN, or a fill value) are left out.
+
+    Raises:
+        CollectionSchemaError: No pixel has a place, or the swath spans more
+            than 180° of longitude, as one over a pole does.
+    """
+    placed = (np.abs(lat) <= 90) & (np.abs(lon) <= 360)
+    if not placed.any():
+        raise CollectionSchemaError("footprint: no pixel has a latitude and longitude")
+    lat, lon = lat[placed].astype(float), lon[placed].astype(float)
+    # Within 180° of the first pixel, so that a swath over 180° E is in one piece.
+    lon = lon[0] + (lon - lon[0] + 180) % 360 - 180
+    if np.ptp(lon) > 180:
+        raise CollectionSchemaError(
+            "footprint: the swath spans more than 180° of longitude"
+        )
+    hull = shapely.convex_hull(shapely.multipoints(np.stack([lon, lat], axis=-1)))
+    return wrap_to_lonlat(hull)
+
+
+def grid_of(dataset: xr.Dataset) -> geoarray.GeoArray:
     """A carrier on the dataset's grid, for its footprint; it holds no pixels.
 
     Raises:
@@ -253,7 +297,7 @@ def georeference(dataset: xr.Dataset) -> geoarray.GeoArray:
     """
     plane = horizontal_plane(dataset)
     if plane is None:
-        raise CollectionSchemaError("georeference: no variable is on a y x grid")
+        raise CollectionSchemaError("grid: no variable is on a y x grid")
     return geoarray.GeoArray.from_xarray(plane)
 
 
@@ -264,4 +308,4 @@ def _stamped(row: Mapping[str, Any], stamp: Mapping[str, str] | None) -> dict[st
     return {**row, **(stamp or {})}
 
 
-__all__ = ["IcechunkTransaction", "georeference"]
+__all__ = ["IcechunkTransaction", "grid_of"]

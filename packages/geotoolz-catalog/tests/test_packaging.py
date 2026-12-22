@@ -29,6 +29,7 @@ IMPORT_TO_DIST = {
     "geoarray": "geotoolz-array",
     "geocloud": "geotoolz-cloud",
     "geoops": "geotoolz-ops",
+    "geoproducts": "geotoolz-products",
     "geopatcher": "geotoolz-patcher",
     "georeader": "georeader-spaceml",
     "planetary_computer": "planetary-computer",

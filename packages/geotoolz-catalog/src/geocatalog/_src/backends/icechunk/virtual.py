@@ -13,15 +13,15 @@ from geoarray.coords import SpectralAxis
 
 from geocatalog._src._extras import require_extra
 from geocatalog._src.backends.icechunk.catalog import IcechunkGeoCatalog
-from geocatalog._src.backends.icechunk.transaction import (
-    georeference,
-)
+from geocatalog._src.backends.icechunk.schema import SOURCE_ATTR
+from geocatalog._src.backends.icechunk.transaction import grid_of
 from geocatalog._src.base import GeoCatalogError
 from geocatalog._src.utils.uri import parse_uri
 
 
 if TYPE_CHECKING:
     import xarray as xr
+    from geocloud.files import ObjectInfo
 
 
 _FEATURE = "`ingest_virtual`"
@@ -41,6 +41,32 @@ class VirtualIngestError(GeoCatalogError, ValueError):
     """
 
 
+@dataclasses.dataclass(frozen=True)
+class SwathGeoreference:
+    """How `ingest_virtual` places files in sensor geometry: per-pixel lat/lon.
+
+    A swath has no affine grid. Its place is a latitude and a longitude per
+    pixel, which come in a file of their own, and a lookup table (GLT) that
+    says which pixel each cell of a map grid takes. Both are small and are
+    written into the collection; the radiance stays in its file.
+
+    The files are EMIT L1B granules, as `geoproducts.emit.open_l1b` reads
+    them, so the group has the same variables: ``radiance``, ``lat``, ``lon``,
+    ``glt_x``, ``glt_y``, and the bands' ``wavelength`` and ``fwhm``.
+
+    Args:
+        loc: Radiance URL → the URL of its LOC file.
+
+    Example:
+        >>> from geocatalog.build import SwathGeoreference
+        >>> place = SwathGeoreference(loc=lambda url: url.replace("_RAD_", "_LOC_"))
+        >>> place.loc("s3://bucket/EMIT_L1B_RAD_001_x.nc")
+        's3://bucket/EMIT_L1B_LOC_001_x.nc'
+    """
+
+    loc: Callable[[str], str]
+
+
 def ingest_virtual(
     catalog: IcechunkGeoCatalog,
     urls: Iterable[str],
@@ -49,6 +75,7 @@ def ingest_virtual(
     row: Callable[[str], Mapping[str, Any]],
     message: str,
     branch: str = "main",
+    georeference: SwathGeoreference | None = None,
 ) -> str:
     """Add files to a collection as references to their own tiles.
 
@@ -59,7 +86,11 @@ def ingest_virtual(
     ``GeoArray.from_xarray`` like any other.
 
     A GeoTIFF gives one ``(band, y, x)`` array named ``values``. A NetCDF-4 or
-    HDF5 file keeps the variables of its root group.
+    HDF5 file keeps the variables of its root group. A swath, with
+    ``georeference=SwathGeoreference(…)``, opens with ``GeoSwath.from_xarray``.
+
+    Ingesting a file again under the same key changes nothing, not even its
+    row, and if every file is there already no commit is made.
 
     The files must stay where they are. A read checks that a file has not
     changed since it was ingested, by its modification time, and fails if it
@@ -77,20 +108,24 @@ def ingest_virtual(
         row: URL → the row: ``kind``, ``start_time``, ``end_time`` and extras.
         message: The commit message.
         branch: The branch to commit to; a new name makes one.
+        georeference: How the files say where they are. ``None`` for files on
+            a regular grid; a `SwathGeoreference` for swaths.
 
     Returns:
-        The snapshot id of the commit.
+        The snapshot id of the commit, or of the branch if nothing was new.
 
     Raises:
         VirtualIngestError: A file's tiles are not independent byte ranges
             (JPEG 2000, a striped TIFF, an unsupported compression), it has an
             internal mask or missing tiles, or no readable georeference.
             Nothing is committed.
-        CatalogConflictError: A key exists on the branch.
+        CatalogConflictError: A key exists on the branch, for another file or
+            for an earlier version of this one.
         CollectionSchemaError: A row does not fit the schema.
         ValueError: A URL carries a signature, which would be stored, or is
             under a scheme Icechunk cannot reference.
-        ImportError: The ``[virtual]`` extra is not installed.
+        ImportError: The ``[virtual]`` extra, or ``[swath]`` for swaths, is
+            not installed.
 
     Example:
         >>> from geocatalog.build import ingest_virtual
@@ -109,11 +144,28 @@ def ingest_virtual(
     writable = _declare(catalog, prefixes)
     with writable.transaction(branch=branch, message=message) as txn:
         for url, location in sources.items():
-            info = files.info(location)
-            dataset = _virtual_dataset(url, location)
-            txn.put_virtual(key(url), dataset, row(url), modified=info.last_modified)
+            loc = None if georeference is None else _location(georeference.loc(url))
+            infos = [files.info(uri) for uri in (location, loc) if uri is not None]
+            source = [_identity(info) for info in infos]
+            path = key(url)
+            if txn.attrs(path).get(SOURCE_ATTR) == source:
+                continue
+            dataset = _virtual_dataset(url, location, loc)
+            dataset.attrs[SOURCE_ATTR] = source
+            txn.put_virtual(path, dataset, row(url), modified=infos[0].last_modified)
     assert txn.snapshot is not None
     return txn.snapshot
+
+
+def _identity(info: ObjectInfo) -> dict[str, Any]:
+    """What tells a file from another version of it, as JSON."""
+    modified = info.last_modified
+    return {
+        "url": info.uri,
+        "size": info.size,
+        "last_modified": None if modified is None else modified.isoformat(),
+        "e_tag": info.e_tag,
+    }
 
 
 def _location(url: str) -> str:
@@ -162,7 +214,7 @@ def _declare(
     return dataclasses.replace(catalog, repo=repo)
 
 
-def _virtual_dataset(url: str, location: str) -> xr.Dataset:
+def _virtual_dataset(url: str, location: str, loc: str | None) -> xr.Dataset:
     """The file as a CF Dataset of virtual arrays, ready to write."""
     suffix = parse_uri(location).suffix.lower()
     if suffix not in (*_TIFF, *_HDF5):
@@ -171,9 +223,10 @@ def _virtual_dataset(url: str, location: str) -> xr.Dataset:
             "its pixels with IcechunkGeoCatalog.transaction"
         )
     try:
-        read = _tiff if suffix in _TIFF else _hdf5
-        dataset = read(location)
-        georeference(dataset)
+        if loc is not None:
+            return _swath(location, loc)
+        dataset = _tiff(location) if suffix in _TIFF else _hdf5(location)
+        grid_of(dataset)
     except Exception as exc:
         # async-tiff raises an exception class it does not export. Anything
         # else, such as a file that is not there, is not about its layout.
@@ -265,6 +318,23 @@ def _hdf5(location: str) -> xr.Dataset:
     return _with_crs(ds)
 
 
+def _swath(location: str, loc: str) -> xr.Dataset:
+    """An EMIT L1B granule, its radiance by reference and the rest loaded."""
+    emit = require_extra("geoproducts.emit", "swath", feature="`SwathGeoreference`")
+    parsers = require_extra("virtualizarr.parsers", "virtual", feature=_FEATURE)
+    try:
+        lazy = emit.open_l1b(location, loc=loc)
+    except KeyError as exc:
+        raise VirtualIngestError(f"not an EMIT L1B granule: {exc.args[0]}") from exc
+    ds = lazy.drop_vars("radiance").load()
+    manifests = _parse(location, parsers.HDFParser())
+    radiance = manifests.to_virtual_dataset(loadable_variables=[])["radiance"]
+    # The file's own order: a virtual chunk cannot be transposed. geoarray
+    # puts the bands first when it reads the swath.
+    kept = {k: v for k, v in radiance.attrs.items() if k in ("units", "_FillValue")}
+    return ds.assign(radiance=(("row", "col", "band"), radiance.data, kept))
+
+
 def _even(coord: xr.DataArray) -> xr.DataArray:
     """Float32 centres that round from an even spacing, at that spacing.
 
@@ -287,7 +357,7 @@ def _is_nan(value: Any) -> bool:
 
 def _with_crs(ds: xr.Dataset) -> xr.Dataset:
     """``ds`` with its CRS as WKT, which is how geoarray reads one."""
-    plane = georeference(ds)
+    plane = grid_of(ds)
     mappings = [c.attrs for c in ds.coords.values() if "grid_mapping_name" in c.attrs]
     if len(mappings) > 1:
         raise ValueError("its variables are on more than one grid mapping")
@@ -315,4 +385,4 @@ def _with_crs(ds: xr.Dataset) -> xr.Dataset:
     return ds
 
 
-__all__ = ["VirtualIngestError", "ingest_virtual"]
+__all__ = ["SwathGeoreference", "VirtualIngestError", "ingest_virtual"]

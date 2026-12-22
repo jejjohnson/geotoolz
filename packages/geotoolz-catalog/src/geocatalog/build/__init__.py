@@ -18,6 +18,8 @@
 - `ingest_virtual` — COGs and NetCDF-4 files as scenes of such a
   collection, by reference: their pixels stay where they are
   (``[virtual]`` extra). `VirtualIngestError` names a file that cannot be.
+  `SwathGeoreference` places EMIT L1B swaths by their LOC files (``[swath]``
+  extra).
 - `append_files` — add files to an existing GeoParquet catalog without
   rebuilding it.
 
@@ -42,6 +44,7 @@ from geocatalog._src._lazy import lazy_getattr
 from geocatalog._src.backends.icechunk.create import create_collection
 from geocatalog._src.backends.icechunk.schema import CollectionSchema
 from geocatalog._src.backends.icechunk.virtual import (
+    SwathGeoreference,
     VirtualIngestError,
     ingest_virtual,
 )
@@ -57,6 +60,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "CollectionSchema",
+    "SwathGeoreference",
     "VirtualIngestError",
     "append_files",
     "build_raster_catalog",

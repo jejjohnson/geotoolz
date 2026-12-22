@@ -29,8 +29,10 @@ catalog, and append new files to a saved one.
 
 ::: geocatalog.build.CollectionSchema
 
-## Files by reference *(extras: `[virtual]`)*
+## Files by reference *(extras: `[virtual]`, `[swath]`)*
 
 ::: geocatalog.build.ingest_virtual
+
+::: geocatalog.build.SwathGeoreference
 
 ::: geocatalog.build.VirtualIngestError
