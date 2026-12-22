@@ -112,6 +112,8 @@ These pure functions back the operators above; each takes `xr.DataArray`/`xr.Dat
 
 ::: xrops.ocn.coriolis_normalized
 
+::: xrops.ocn.f_beta_plane
+
 ::: xrops.ocn.streamfunction
 
 ::: xrops.ocn.geostrophic_velocities

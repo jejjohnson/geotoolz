@@ -66,6 +66,30 @@ $Ri_b(z)=\frac{g\,(\theta_v-\theta_{v,s})(z-z_s)}{\theta_{v,s}\,(u^2+v^2)}$.
         - HypsometricHeight
         - PBLHeightBulkRichardson
 
+## Thermodynamics
+
+On pressure levels, with geophysix's formulas for dry and moist air:
+$\theta=T\,(p_0/p)^{\kappa}$, $T_v=T\,(1+(1/\varepsilon-1)\,q)$ and
+$w=-\omega/(\rho g)$; and the column water vapour
+$\int q\,\mathrm{d}p/g$ with its transport
+$\int (q u, q v)\,\mathrm{d}p/g$, by the trapezoid rule over the levels, in
+either order. A pressure whose `units` say hPa or mbar is converted to Pa; one
+without `units` is taken to be in Pa.
+
+::: xrops.atm
+    options:
+      members:
+        - potential_temperature
+        - virtual_temperature
+        - vertical_velocity_hydrostatic
+        - total_column_water
+        - integrated_water_transport
+        - PotentialTemperature
+        - VirtualTemperature
+        - VerticalVelocityHydrostatic
+        - TotalColumnWater
+        - IntegratedWaterTransport
+
 ## Methane columns
 
 Column averaging kernel in the TROPOMI / OCO convention,

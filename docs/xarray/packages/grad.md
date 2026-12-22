@@ -1,6 +1,6 @@
 # xrops.grad — finite-difference calculus
 
-`xrops.grad` provides partial derivatives and vector-calculus operators (`∇`, `∇·`, `∇×`, `Δ`) on labeled xarray grids, and the `Gradient` and `Difference` operators over them. The stencils are geoops's diagnostic difference kernel (`geoops.geom.difference`, geostack OP-O7), which follows [finitediffx](https://github.com/ASEM000/finitediffx)'s rules on NumPy; `xrops.grad` adds the xarray layer. It replaces the former `xrtoolz-grad` (`xrgrad`) distribution, with the same functions and numbers.
+`xrops.grad` provides partial derivatives and vector-calculus operators (`∇`, `∇·`, `∇×`, `Δ`) on labeled xarray grids, and the `Gradient`, `Difference`, `Laplacian`, `Divergence` and `Curl` operators over them. The stencils are geoops's diagnostic difference kernel (`geoops.geom.difference`, geostack OP-O7), which follows [finitediffx](https://github.com/ASEM000/finitediffx)'s rules on NumPy; `xrops.grad` adds the xarray layer. It replaces the former `xrtoolz-grad` (`xrgrad`) distribution, with the same functions and numbers.
 
 ## Geometry dispatch
 
@@ -249,7 +249,10 @@ chain is itself method selection — and the option composes with
 
 `grid_metrics_from_coords` derives the cell-width / face-area Datasets
 consumed by `xrops.budgets` from a Dataset's lon/lat (and optional
-depth) coordinates. The physical constants `EARTH_RADIUS`, `GRAVITY`,
+depth) coordinates. A coordinate that names its cell edges the CF way
+(`lat.attrs["bounds"] = "lat_bnds"`) gets exact widths from them;
+`use_bounds=False` keeps to the spacing of the centres, and
+`attrs["width_source"]` says which was used. The physical constants `EARTH_RADIUS`, `GRAVITY`,
 and `OMEGA` are exported at the top level and replace the equivalent
 `metpy.constants` lookups.
 

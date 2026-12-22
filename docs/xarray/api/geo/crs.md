@@ -27,6 +27,12 @@ rasters that already carry projected `x`/`y` axes.
 
 ::: xrops.geom.assign_local_xy
 
+`mercator_local_grid(bbox, ref_lat=, nx=, ny=)` makes a new grid instead: a
+rectangular model domain in metres, with the longitude and latitude of each
+cell, to regrid bathymetry or forcing onto.
+
+::: xrops.geom.mercator_local_grid
+
 ## Functions
 
 These pure functions back the operators above; each takes `xr.DataArray`/`xr.Dataset` and a `dim:` argument.

@@ -15,7 +15,11 @@ from typing import Any, Literal
 import xarray as xr
 
 from xrops._src.operator import Operator
-from xrops.atm._src import vertical as _vertical, wind as _wind
+from xrops.atm._src import (
+    thermodynamics as _thermodynamics,
+    vertical as _vertical,
+    wind as _wind,
+)
 
 
 # ---------- wind -----------------------------------------------------------
@@ -310,3 +314,196 @@ class PBLHeightBulkRichardson(Operator):
             "level": self.level,
             "name": self.name,
         }
+
+
+# ---------- thermodynamics -------------------------------------------------
+
+
+class PotentialTemperature(Operator):
+    """Potential temperature of dry air, ``θ = T (p₀ / p)^κ``.
+
+    See :func:`xrops.atm.potential_temperature`.
+
+    Args:
+        temperature: Air temperature [K].
+        pressure: Pressure, in Pa or in the unit its ``units`` names.
+        name: Name of the output variable.
+
+    Returns:
+        The input dataset with ``name`` added.
+    """
+
+    def __init__(
+        self,
+        *,
+        temperature: str = "temperature",
+        pressure: str = "pressure",
+        name: str = "potential_temperature",
+    ) -> None:
+        self.temperature = temperature
+        self.pressure = pressure
+        self.name = name
+
+    def _apply(self, ds: xr.Dataset) -> xr.Dataset:
+        return _thermodynamics.potential_temperature(
+            ds,
+            temperature=self.temperature,
+            pressure=self.pressure,
+            name=self.name,
+        )
+
+
+class VirtualTemperature(Operator):
+    """Virtual temperature of moist air, ``T_v = T (1 + (1/ε − 1) q)``.
+
+    See :func:`xrops.atm.virtual_temperature`.
+
+    Args:
+        temperature: Air temperature [K].
+        specific_humidity: Specific humidity [kg kg⁻¹].
+        name: Name of the output variable.
+
+    Returns:
+        The input dataset with ``name`` added.
+    """
+
+    def __init__(
+        self,
+        *,
+        temperature: str = "temperature",
+        specific_humidity: str = "specific_humidity",
+        name: str = "virtual_temperature",
+    ) -> None:
+        self.temperature = temperature
+        self.specific_humidity = specific_humidity
+        self.name = name
+
+    def _apply(self, ds: xr.Dataset) -> xr.Dataset:
+        return _thermodynamics.virtual_temperature(
+            ds,
+            temperature=self.temperature,
+            specific_humidity=self.specific_humidity,
+            name=self.name,
+        )
+
+
+class VerticalVelocityHydrostatic(Operator):
+    """Vertical velocity from pressure velocity, ``w = −ω / (ρ g)``.
+
+    See :func:`xrops.atm.vertical_velocity_hydrostatic`.
+
+    Args:
+        omega: Pressure velocity [Pa s⁻¹].
+        pressure: Pressure, in Pa or in the unit its ``units`` names.
+        temperature: Air temperature [K].
+        name: Name of the output variable.
+
+    Returns:
+        The input dataset with ``name`` added.
+    """
+
+    def __init__(
+        self,
+        *,
+        omega: str = "omega",
+        pressure: str = "pressure",
+        temperature: str = "temperature",
+        name: str = "w",
+    ) -> None:
+        self.omega = omega
+        self.pressure = pressure
+        self.temperature = temperature
+        self.name = name
+
+    def _apply(self, ds: xr.Dataset) -> xr.Dataset:
+        return _thermodynamics.vertical_velocity_hydrostatic(
+            ds,
+            omega=self.omega,
+            pressure=self.pressure,
+            temperature=self.temperature,
+            name=self.name,
+        )
+
+
+class TotalColumnWater(Operator):
+    """Water vapour in the column, ``∫ q dp / g`` [kg m⁻²].
+
+    See :func:`xrops.atm.total_column_water`.
+
+    Args:
+        specific_humidity: Specific humidity [kg kg⁻¹].
+        pressure: Pressure, in Pa or in the unit its ``units`` names.
+        level: Vertical dimension.
+        name: Name of the output variable.
+
+    Returns:
+        The input dataset with ``name`` added (``level`` reduced away).
+    """
+
+    def __init__(
+        self,
+        *,
+        specific_humidity: str = "specific_humidity",
+        pressure: str = "pressure",
+        level: str = "level",
+        name: str = "total_column_water",
+    ) -> None:
+        self.specific_humidity = specific_humidity
+        self.pressure = pressure
+        self.level = level
+        self.name = name
+
+    def _apply(self, ds: xr.Dataset) -> xr.Dataset:
+        return _thermodynamics.total_column_water(
+            ds,
+            specific_humidity=self.specific_humidity,
+            pressure=self.pressure,
+            level=self.level,
+            name=self.name,
+        )
+
+
+class IntegratedWaterTransport(Operator):
+    """Integrated water vapour transport, ``∫ (q u, q v) dp / g``.
+
+    See :func:`xrops.atm.integrated_water_transport`.
+
+    Args:
+        u: Eastward wind [m s⁻¹].
+        v: Northward wind [m s⁻¹].
+        specific_humidity: Specific humidity [kg kg⁻¹].
+        pressure: Pressure, in Pa or in the unit its ``units`` names.
+        level: Vertical dimension.
+        names: Names of the eastward and the northward output variables.
+
+    Returns:
+        The input dataset with both ``names`` added (``level`` reduced away).
+    """
+
+    def __init__(
+        self,
+        *,
+        u: str = "u",
+        v: str = "v",
+        specific_humidity: str = "specific_humidity",
+        pressure: str = "pressure",
+        level: str = "level",
+        names: tuple[str, str] = ("ivt_u", "ivt_v"),
+    ) -> None:
+        self.u = u
+        self.v = v
+        self.specific_humidity = specific_humidity
+        self.pressure = pressure
+        self.level = level
+        self.names = (names[0], names[1])
+
+    def _apply(self, ds: xr.Dataset) -> xr.Dataset:
+        return _thermodynamics.integrated_water_transport(
+            ds,
+            u=self.u,
+            v=self.v,
+            specific_humidity=self.specific_humidity,
+            pressure=self.pressure,
+            level=self.level,
+            names=self.names,
+        )
