@@ -9,6 +9,8 @@ actually accepts today.
 - **Reanalysis-style** (ERA5 single/pressure levels, ERA5-Land) uses
   ``format``, ``product_type``, ``area``, ``year/month/day``
   (all arrays), and optionally ``pressure_level``.
+- **Reanalysis monthly means** take the same keys without ``day``, with
+  ``time=00:00`` and their own ``product_type``.
 - **In-situ surface-land** uses ``data_format`` (``csv`` or
   ``netcdf``), ``version``, ``time_aggregation``, ``variable``,
   ``area``, a **single-valued** ``year`` string, and array
@@ -52,6 +54,8 @@ class CDSFormProfile:
             via ``**extras``.
         includes_product_type: Whether ``product_type`` is part of the
             form.
+        product_type: The ``product_type`` that stands for "the reanalysis"
+            in this family. It replaces the source's default ``"reanalysis"``.
         uses_area: Whether ``bbox`` serialises to ``area``.
         uses_pressure_level: Whether :class:`PressureLevels` serialises
             to ``pressure_level``.
@@ -64,6 +68,7 @@ class CDSFormProfile:
             key. ERA5 reanalyses are hourly products and reject a
             request that sends only ``year/month/day``; the adapter
             derives the hours from the request :class:`TimeRange`.
+        uses_day: Whether the form has a ``day`` key. Monthly means do not.
         required_extras: Keys the caller must supply via ``**extras``
             (e.g. ``"time_aggregation"`` for in-situ-land).
     """
@@ -73,10 +78,12 @@ class CDSFormProfile:
     format_default: str = "netcdf"
     fixed: Mapping[str, Any] = field(default_factory=dict, hash=False)
     includes_product_type: bool = False
+    product_type: str = "reanalysis"
     uses_area: bool = True
     uses_pressure_level: bool = False
     year_is_array: bool = True
     uses_time: bool = False
+    uses_day: bool = True
     required_extras: tuple[str, ...] = field(default_factory=tuple)
 
     def __post_init__(self) -> None:
@@ -115,6 +122,23 @@ REANALYSIS_PRESSURE = CDSFormProfile(
 
 Same as :data:`REANALYSIS` but serialises :class:`PressureLevels` to the
 ``pressure_level`` form key.
+"""
+
+
+REANALYSIS_MONTHLY = CDSFormProfile(
+    family="reanalysis-monthly",
+    format_key="data_format",
+    format_default="netcdf",
+    fixed={"time": ["00:00"]},
+    includes_product_type=True,
+    product_type="monthly_averaged_reanalysis",
+    uses_day=False,
+)
+"""Profile for the monthly means of single-level ERA5.
+
+``year`` and ``month`` arrays without ``day``. A monthly mean is stamped at
+00:00 on the first day of its month. The means by hour of day need
+``product_type="monthly_averaged_reanalysis_by_hour_of_day"`` and ``time=``.
 """
 
 

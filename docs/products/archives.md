@@ -86,6 +86,43 @@ raw `wrfout` variables that map onto the same CF quantity; `q` carries no
 `wrf` alias because `QVAPOR` is a mixing ratio w.r.t. dry air and must be
 converted (`q = r / (1 + r)`) before it is CF specific humidity.
 
+## ERA5 wind stress and heat fluxes
+
+What an ocean model is forced with, as monthly means (catalog short name
+`era5.single_levels.monthly`). A 31-year mean over the Gulf Stream:
+
+```python
+from geocontracts import MSLHF, MSNLWRF, MSNSWRF, MSSHF, TAUX, TAUY, BBox, TimeRange
+
+from geoproducts import CATALOG, cds
+from xrops.ocn import net_heat_flux
+
+ds = cds.CDSSource().open(
+    CATALOG["era5.single_levels.monthly"].dataset_id,
+    variables=[TAUX, TAUY, MSNLWRF, MSNSWRF, MSLHF, MSSHF],
+    bbox=BBox(-82.0, -40.0, 25.0, 45.0),
+    time=TimeRange.parse("1993-01", "2023-12"),
+)
+ds = net_heat_flux(ds)  # adds qnet, W m-2
+climatology = ds.mean("valid_time")
+```
+
+| Registry entry | Name in the dataset | Name in a CDS file | Units |
+|---|---|---|---|
+| `TAUX`, `TAUY` | `tau_x`, `tau_y` | `avg_iews`, `avg_inss` (before: `metss`, `mntss`) | N m⁻² |
+| `MSNLWRF`, `MSNSWRF` | `msnlwrf`, `msnswrf` | `avg_snlwrf`, `avg_snswrf` | W m⁻² |
+| `MSLHF`, `MSSHF` | `mslhf`, `msshf` | `avg_slhtf`, `avg_ishf` | W m⁻² |
+
+**Signs.** These are ERA5's *mean* fields, and all are positive downward: a
+positive `tau_x` pushes the ocean eastward, and a positive heat flux warms it.
+Latent heat flux is therefore negative nearly everywhere. ERA5's accumulated
+fields (`ewss`, `nsss`, `slhf`, `sshf`) are N m⁻² s or J m⁻² per time step;
+`net_heat_flux` refuses them.
+
+A monthly mean is stamped at 00:00 on the first day of its month, so
+`TimeRange.parse("1993-01", "2023-12")` covers whole years. `mean("valid_time")`
+gives a month of 28 days the weight of one of 31.
+
 ## API reference
 
 - [`geoproducts.cmems`, `cds`, `aemet` and `local`](https://jejjohnson.github.io/geotoolz/reference/products/api/#geoproductscmems)

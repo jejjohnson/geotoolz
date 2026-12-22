@@ -247,6 +247,75 @@ SSRD = Variable(
     cmap="inferno",
 )
 
+# ---- Surface momentum and heat fluxes --------------------------------------
+# ERA5 "mean" fluxes: averages over the accumulation period, in N m-2 and
+# W m-2, positive downward (into the ocean). The accumulated fields (``ewss``,
+# ``nsss``, ``sshf``, ...) are per square metre and time step, and are not these.
+
+TAUX = Variable(
+    name="tau_x",
+    standard_name="surface_downward_eastward_stress",
+    long_name="Eastward surface stress",
+    units="N m-2",
+    aliases={"cds": "mean_eastward_turbulent_surface_stress"},
+    valid_range=(-10.0, 10.0),
+    cmap="RdBu_r",
+)
+
+TAUY = Variable(
+    name="tau_y",
+    standard_name="surface_downward_northward_stress",
+    long_name="Northward surface stress",
+    units="N m-2",
+    aliases={"cds": "mean_northward_turbulent_surface_stress"},
+    valid_range=(-10.0, 10.0),
+    cmap="RdBu_r",
+)
+
+MSNLWRF = Variable(
+    name="msnlwrf",
+    standard_name="surface_net_downward_longwave_flux",
+    long_name="Net downward longwave flux at the surface",
+    units="W m-2",
+    aliases={"cds": "mean_surface_net_long_wave_radiation_flux"},
+    cmap="RdBu_r",
+)
+
+MSNSWRF = Variable(
+    name="msnswrf",
+    standard_name="surface_net_downward_shortwave_flux",
+    long_name="Net downward shortwave flux at the surface",
+    units="W m-2",
+    aliases={"cds": "mean_surface_net_short_wave_radiation_flux"},
+    cmap="inferno",
+)
+
+MSLHF = Variable(
+    name="mslhf",
+    standard_name="surface_downward_latent_heat_flux",
+    long_name="Downward latent heat flux at the surface",
+    units="W m-2",
+    aliases={"cds": "mean_surface_latent_heat_flux"},
+    cmap="RdBu_r",
+)
+
+MSSHF = Variable(
+    name="msshf",
+    standard_name="surface_downward_sensible_heat_flux",
+    long_name="Downward sensible heat flux at the surface",
+    units="W m-2",
+    aliases={"cds": "mean_surface_sensible_heat_flux"},
+    cmap="RdBu_r",
+)
+
+QNET = Variable(
+    name="qnet",
+    standard_name="surface_downward_heat_flux_in_sea_water",
+    long_name="Net downward heat flux into the ocean",
+    units="W m-2",
+    cmap="RdBu_r",
+)
+
 # ---- ERA5 boundary layer + pressure levels --------------------------------
 # Single-level boundary-layer height plus the pressure-level fields CDS
 # returns as ``u, v, w, t, z, q`` on ``(valid_time, pressure_level,
@@ -1305,6 +1374,14 @@ REGISTRY: dict[str, Variable] = {
         TP,
         SP,
         SSRD,
+        # Surface momentum and heat fluxes
+        TAUX,
+        TAUY,
+        MSNLWRF,
+        MSNSWRF,
+        MSLHF,
+        MSSHF,
+        QNET,
         # ERA5 boundary layer + pressure levels
         BLH,
         U,

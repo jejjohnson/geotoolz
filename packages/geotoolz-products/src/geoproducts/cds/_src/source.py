@@ -17,7 +17,9 @@ from geocontracts import (
     PressureLevels,
     TimeRange,
     Variable,
+    apply_cf_attrs,
 )
+from geocontracts.cf import rename_variables
 
 from geoproducts._src.archive import DatasetInfo, DataSource
 from geoproducts._src.extras import require
@@ -43,7 +45,8 @@ class CDSSource(DataSource):
             to force a format for every request from this source.
         product_type: Default ``product_type`` form entry when the
             dataset's profile admits it (reanalysis datasets; ignored
-            for in-situ).
+            for in-situ). ``"reanalysis"`` means the monthly averages for the
+            monthly-mean datasets.
     """
 
     source_id = "cds"
@@ -137,6 +140,10 @@ class CDSSource(DataSource):
         ``xr.Dataset``. Both the cache file suffix and the xarray engine
         follow :attr:`format`, so reconfiguring to ``"grib"`` remains
         consistent end-to-end.
+
+        The surface stresses and mean heat fluxes of ERA5 come back under
+        their registry names (``tau_x``, ``msnlwrf``, ...) with CF
+        attributes, whichever name the file has for them.
         """
         from geoproducts._src.cache import cache_path
 
@@ -214,7 +221,7 @@ class CDSSource(DataSource):
                 ) from exc
             raise
         # CDS may over-fetch (year/month/day cartesian); trim to the window.
-        return _trim_to_time(ds, time)
+        return _name_surface_fluxes(_trim_to_time(ds, time))
 
     # ---- payload construction --------------------------------------------
 
@@ -267,7 +274,10 @@ class CDSSource(DataSource):
             form[fmt_key] = profile.format_default
 
         if profile.includes_product_type:
-            pt = extras.pop("product_type", self.product_type)
+            default = self.product_type
+            if default == "reanalysis":
+                default = profile.product_type
+            pt = extras.pop("product_type", default)
             if pt is not None:
                 form["product_type"] = pt
         elif "product_type" in extras:
@@ -313,16 +323,18 @@ class CDSSource(DataSource):
                 # is rejected. Derive the hours from the TimeRange ``freq``
                 # (default daily -> ["00:00"]); let an explicit ``time`` in
                 # ``extras`` win via the ``form.update(extras)`` below.
+                if not profile.uses_day:
+                    del time_form["day"]
                 if profile.uses_time and "time" not in extras:
                     time_form["time"] = time.cds_times()
                 # CDS only accepts year/month/day arrays, so a partial-month
                 # range is requested as a cartesian superset. Warn when that
                 # over-fetches beyond the dates the caller actually asked for
                 # (open() trims the result; download() returns the superset).
-                if _date_cartesian_overfetches(time):
+                if _date_cartesian_overfetches(time, by_day=profile.uses_day):
                     warnings.warn(
                         f"CDS dataset {dataset_id!r}: the requested time range "
-                        "spans a partial month/year, so the year/month/day form "
+                        "spans a partial month/year, so the CDS form "
                         "fetches a cartesian superset of dates. open() trims the "
                         "result to the window; download() returns the superset.",
                         stacklevel=3,
@@ -337,15 +349,20 @@ class CDSSource(DataSource):
 # ---- time-window helpers ----------------------------------------------------
 
 
-def _date_cartesian_overfetches(time: TimeRange) -> bool:
+def _date_cartesian_overfetches(time: TimeRange, *, by_day: bool = True) -> bool:
     """Whether the CDS ``year/month/day`` cartesian over-covers the range.
 
     CDS has no way to express an arbitrary set of dates, so a partial-month
     or partial-year window is requested as ``product(years, months, days)``.
     Returns ``True`` when that product (restricted to calendar-valid dates)
     is a strict superset of the dates the :class:`TimeRange` actually spans.
+    With ``by_day=False`` it compares ``product(years, months)`` with the months.
     """
     idx = time.to_index()
+    if not by_day:
+        spanned = {(t.year, t.month) for t in idx}
+        years, months = ({t[i] for t in spanned} for i in (0, 1))
+        return len(years) * len(months) > len(spanned)
     realized = {(t.year, t.month, t.day) for t in idx}
     years = {t.year for t in idx}
     months = {t.month for t in idx}
@@ -381,6 +398,30 @@ def _trim_to_time(ds: xr.Dataset, time: TimeRange | None) -> xr.Dataset:
             except (TypeError, KeyError, ValueError):
                 return ds
     return ds
+
+
+# ---- file names of the surface fluxes ---------------------------------------
+
+
+# ecCodes 2.39 renamed these fields, so a file has one name or the other,
+# depending on when it was made.
+_SURFACE_FLUX_NAMES: dict[str, str] = {
+    "avg_iews": "tau_x",
+    "metss": "tau_x",
+    "avg_inss": "tau_y",
+    "mntss": "tau_y",
+    "avg_snlwrf": "msnlwrf",
+    "avg_snswrf": "msnswrf",
+    "avg_slhtf": "mslhf",
+    "avg_ishf": "msshf",
+}
+
+
+def _name_surface_fluxes(ds: xr.Dataset) -> xr.Dataset:
+    """Give the stresses and mean heat fluxes their registry names and attributes."""
+    ds = rename_variables(ds, _SURFACE_FLUX_NAMES)
+    present = [n for n in set(_SURFACE_FLUX_NAMES.values()) if n in ds.data_vars]
+    return ds.assign({n: apply_cf_attrs(ds[n], n, overwrite=True) for n in present})
 
 
 # ---- format <-> filesystem / xarray glue ------------------------------------

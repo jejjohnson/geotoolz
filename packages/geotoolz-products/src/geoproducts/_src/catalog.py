@@ -120,6 +120,10 @@ CATALOG: dict[str, CatalogEntry] = {
         source="cds",
         dataset_id="reanalysis-era5-single-levels",
     ),
+    "era5.single_levels.monthly": CatalogEntry(
+        source="cds",
+        dataset_id="reanalysis-era5-single-levels-monthly-means",
+    ),
     "era5.pressure_levels": CatalogEntry(
         source="cds",
         dataset_id="reanalysis-era5-pressure-levels",

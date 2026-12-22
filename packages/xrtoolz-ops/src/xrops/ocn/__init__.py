@@ -13,6 +13,7 @@ Content:
   barotropic potential vorticity, Brunt–Väisälä frequency, mixed
   layer depth.
 - SSH composition from altimetry products (``calculate_ssh_alongtrack``).
+- The net heat flux at the surface (``net_heat_flux``).
 - Variable attribute harmonization (``ValidateSSH``, ``ValidateVelocity``).
 - Layer-1 ``Operator`` wrappers (:mod:`xrops.ocn.operators`), all
   re-exported here.
@@ -22,6 +23,7 @@ All finite-differencing of lon/lat fields goes through
 ``∂/∂x`` and ``∂/∂y`` and applies the spherical curvature corrections.
 """
 
+from xrops.ocn._src.fluxes import net_heat_flux
 from xrops.ocn._src.kinematics import (
     absolute_vorticity,
     advection,
@@ -72,6 +74,7 @@ from xrops.ocn.operators import (
     KineticEnergy,
     LapseRate,
     MixedLayerDepth,
+    NetHeatFlux,
     OkuboWeiss,
     PotentialVorticityBarotropic,
     RelativeVorticity,
@@ -103,6 +106,7 @@ __all__ = [
     "KineticEnergy",
     "LapseRate",
     "MixedLayerDepth",
+    "NetHeatFlux",
     "OkuboWeiss",
     "PotentialVorticityBarotropic",
     "RelativeVorticity",
@@ -134,6 +138,7 @@ __all__ = [
     "kinetic_energy",
     "lapse_rate",
     "mixed_layer_depth",
+    "net_heat_flux",
     "okubo_weiss",
     "potential_vorticity_barotropic",
     "relative_vorticity",
