@@ -11,7 +11,7 @@ description: Review a change or pull request in the geotoolz workspace against t
 2. **Reuse** — run the `reuse-reviewer` subagent on the diff. Its findings
    are the most important part of the review: code that re-implements a
    primitive is the main way this stack decays.
-3. **Contracts** — first "The two contracts" in the root `AGENTS.md`, for
+3. **Contracts** — first "The two contracts" in `.claude/rules/code.md`, for
    every new or changed operator in any package (the geotoolz families,
    `geoops.patch_ops`, `geopatcher.integrations.pipekit`, the
    geoproducts presets). Check:

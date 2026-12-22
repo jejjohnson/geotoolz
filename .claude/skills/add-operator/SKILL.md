@@ -5,7 +5,7 @@ description: Add a pipekit Operator (and its numpy primitive) to a geotoolz oper
 
 # Add a geotoolz operator
 
-Read "The two contracts" in the root `AGENTS.md` (the pipekit `Operator`
+Read "The two contracts" in `.claude/rules/code.md` (the pipekit `Operator`
 and the `GeoArray` carrier), then `packages/geotoolz-ops/AGENTS.md` (family
 layout, shared plumbing, parameter vocabulary). This skill is the
 step-by-step.

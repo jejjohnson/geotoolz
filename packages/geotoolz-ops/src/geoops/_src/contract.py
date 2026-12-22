@@ -4,7 +4,7 @@ One implementation of each check, shared by the public
 `geoops.testing.check_operator` (an operator someone writes on top of the
 stack) and the package's own contract suite
 (``tests/test_operator_contract.py``, every built-in operator). The rules
-are in the repository's ``AGENTS.md`` ("The two contracts").
+are in the repository's ``.claude/rules/code.md`` ("The two contracts").
 """
 
 from __future__ import annotations

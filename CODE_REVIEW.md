@@ -10,13 +10,13 @@ Use the following command to get the diff for review:
 
 ```bash
 BASE_BRANCH="$(git rev-parse --verify main >/dev/null 2>&1 && echo main || echo master)"
-git --no-pager diff --no-prefix --unified=100000 --minimal $(git merge-base --fork-point "$BASE_BRANCH")...HEAD
+git --no-pager diff --no-prefix --minimal $(git merge-base --fork-point "$BASE_BRANCH")...HEAD
 ```
 
 If that fails (e.g. detached HEAD, shallow clone), fall back to:
 
 ```bash
-git --no-pager diff --no-prefix --unified=100000 --minimal "$BASE_BRANCH"...HEAD
+git --no-pager diff --no-prefix --minimal "$BASE_BRANCH"...HEAD
 ```
 
 ### Reading the diff
@@ -73,7 +73,7 @@ git --no-pager diff --no-prefix --unified=100000 --minimal "$BASE_BRANCH"...HEAD
   helpers rather than re-implementing them (see "Reuse before you write" in
   `AGENTS.md`); a genuinely new helper lands in the shared toolkit, not
   inline in one caller
-- **Contracts** (see "The two contracts" in `AGENTS.md`):
+- **Contracts** (see "The two contracts" in `.claude/rules/code.md`):
   - pipekit `Operator`: a keyword-only constructor that holds no carrier; an
     auto-derived JSON `get_config()`; `forbid_in_yaml` on live objects;
     `_terminal` on non-carrier outputs;
