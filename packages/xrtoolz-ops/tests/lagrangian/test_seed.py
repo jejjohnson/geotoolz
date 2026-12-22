@@ -56,6 +56,16 @@ def test_region_keeps_the_true_cells(ds: xr.Dataset, region: xr.DataArray) -> No
     assert float(fine.lat.min()) > 35.5
 
 
+def test_region_on_wrapped_longitudes(ds: xr.Dataset) -> None:
+    mask = xr.DataArray(
+        [[True, False, False, True]],
+        dims=("lat", "lon"),
+        coords={"lat": [36.0], "lon": [0.0, 90.0, 180.0, -90.0]},
+    )
+    seeds = seed_particles(ds, strategy="region", region=mask)
+    assert seeds.lon.values[:, 0].tolist() == [0.0, -90.0]
+
+
 def test_explicit_points_keep_their_order(ds: xr.Dataset) -> None:
     seeds = validate_trajectory(
         seed_particles(ds, strategy="explicit", lon=[-3.0, -4.5], lat=[36.0, 35.2])
