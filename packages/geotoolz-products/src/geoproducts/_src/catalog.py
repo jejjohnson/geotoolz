@@ -15,6 +15,7 @@ from geoproducts._src.archive import DatasetInfo
 from geoproducts.aemet._src.catalog import AEMET_DATASETS
 from geoproducts.cds._src.catalog import CDS_DATASETS
 from geoproducts.cmems._src.catalog import CMEMS_DATASETS
+from geoproducts.gebco._src.catalog import GEBCO_DATASETS
 from geoproducts.local._src.catalog import LOCAL_DATASETS
 
 
@@ -140,6 +141,10 @@ CATALOG: dict[str, CatalogEntry] = {
     "aemet.normals": CatalogEntry(source="aemet", dataset_id="aemet_normals"),
     "aemet.extremes": CatalogEntry(source="aemet", dataset_id="aemet_extremes"),
     "aemet.pollution": CatalogEntry(source="aemet", dataset_id="aemet_pollution"),
+    # ---- GEBCO / ETOPO — bathymetry -----------------------------------
+    "gebco.2026": CatalogEntry(source="gebco", dataset_id="gebco_2026"),
+    "gebco.2026.sub_ice": CatalogEntry(source="gebco", dataset_id="gebco_2026_sub_ice"),
+    "etopo.2022": CatalogEntry(source="gebco", dataset_id="etopo_2022_15s"),
     # ---- Local files — methane L2 products ----------------------------
     "tropomi.ch4": CatalogEntry(source="local", dataset_id="tropomi.ch4"),
     "emit.ch4": CatalogEntry(source="local", dataset_id="emit.ch4"),
@@ -162,6 +167,8 @@ def describe(name: str) -> DatasetInfo:
         return CDS_DATASETS[entry.dataset_id]
     if entry.source == "aemet":
         return AEMET_DATASETS[entry.dataset_id]
+    if entry.source == "gebco":
+        return GEBCO_DATASETS[entry.dataset_id]
     if entry.source == "local":
         return LOCAL_DATASETS[entry.dataset_id]
     raise KeyError(f"Unknown source {entry.source!r}")

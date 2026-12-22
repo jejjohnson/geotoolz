@@ -29,8 +29,9 @@ Public surface:
   GLT (``[emit]`` extra).
 - Archive services, each a `DataSource` that turns a request into the
   service's own query and opens an `xarray.Dataset`: ``cmems`` (Copernicus
-  Marine), ``cds`` (Climate Data Store), ``aemet`` (AEMET OpenData) and
-  ``local`` (methane L2 files on disk), behind the extras of the same names.
+  Marine), ``cds`` (Climate Data Store), ``aemet`` (AEMET OpenData),
+  ``gebco`` (GEBCO and ETOPO bathymetry) and ``local`` (methane L2 files on
+  disk), behind the extras of the same names.
   The types of a request (`BBox`, `TimeRange`, `Variable`, …) are in
   `geocontracts`.
 - `DataSource`, `DatasetInfo`, `DatasetKind`, `Request`, `Station`,
@@ -46,6 +47,7 @@ from geoproducts import (
     cds,
     cmems,
     emit,
+    gebco,
     goes,
     himawari,
     local,
@@ -79,6 +81,7 @@ __all__ = [
     "cmems",
     "describe",
     "emit",
+    "gebco",
     "goes",
     "himawari",
     "local",

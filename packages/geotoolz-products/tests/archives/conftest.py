@@ -17,6 +17,7 @@ collect_ignore_glob = (
         "test_cds_insitu_archive.py",
         "test_cds_surface_forcing.py",
         "test_end_to_end.py",
+        "test_gebco.py",
         "test_inventory.py",
         "test_local_l2.py",
         "test_plume_products.py",

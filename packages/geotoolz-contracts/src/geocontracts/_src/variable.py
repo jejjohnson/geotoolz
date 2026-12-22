@@ -316,6 +316,38 @@ QNET = Variable(
     cmap="RdBu_r",
 )
 
+# ---- Topography and bathymetry (GEBCO, ETOPO) ------------------------------
+ELEVATION = Variable(
+    name="elevation",
+    standard_name="height_above_mean_sea_level",
+    long_name="Elevation relative to sea level",
+    units="m",
+    valid_range=(-11500.0, 9000.0),
+    cmap="cmo.topo",
+)
+
+BATHYMETRY = Variable(
+    name="bathymetry",
+    standard_name="sea_floor_depth_below_geoid",
+    long_name="Sea floor depth",
+    units="m",
+    aliases={"gebco": "elevation"},
+    valid_range=(0.0, 11500.0),
+    dtype="float32",
+    cmap="cmo.deep",
+)
+
+LAND_MASK = Variable(
+    name="land_mask",
+    standard_name="land_binary_mask",
+    long_name="Land mask (1 on land)",
+    units="1",
+    aliases={"gebco": "elevation"},
+    valid_range=(0.0, 1.0),
+    dtype="int8",
+    cmap="gray",
+)
+
 # ---- ERA5 boundary layer + pressure levels --------------------------------
 # Single-level boundary-layer height plus the pressure-level fields CDS
 # returns as ``u, v, w, t, z, q`` on ``(valid_time, pressure_level,
@@ -1383,6 +1415,9 @@ REGISTRY: dict[str, Variable] = {
         MSSHF,
         QNET,
         # ERA5 boundary layer + pressure levels
+        ELEVATION,
+        BATHYMETRY,
+        LAND_MASK,
         BLH,
         U,
         V,

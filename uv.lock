@@ -2501,6 +2501,10 @@ emit = [
     { name = "geotoolz-cloud", extra = ["hdf5"] },
     { name = "xarray" },
 ]
+gebco = [
+    { name = "geotoolz-contracts", extra = ["xarray"] },
+    { name = "netcdf4" },
+]
 goes = [
     { name = "geotoolz-cloud", extra = ["hdf5"] },
 ]
@@ -2548,6 +2552,7 @@ requires-dist = [
     { name = "geotoolz-contracts", extras = ["xarray"], marker = "extra == 'aemet'", editable = "packages/geotoolz-contracts" },
     { name = "geotoolz-contracts", extras = ["xarray"], marker = "extra == 'cds'", editable = "packages/geotoolz-contracts" },
     { name = "geotoolz-contracts", extras = ["xarray"], marker = "extra == 'cmems'", editable = "packages/geotoolz-contracts" },
+    { name = "geotoolz-contracts", extras = ["xarray"], marker = "extra == 'gebco'", editable = "packages/geotoolz-contracts" },
     { name = "geotoolz-contracts", extras = ["xarray"], marker = "extra == 'local'", editable = "packages/geotoolz-contracts" },
     { name = "geotoolz-products", extras = ["cds"], marker = "extra == 'cds-insitu'", editable = "packages/geotoolz-products" },
     { name = "httpx", marker = "extra == 'aemet'", specifier = ">=0.28.1" },
@@ -2555,6 +2560,7 @@ requires-dist = [
     { name = "loguru", marker = "extra == 'cds-insitu'", specifier = ">=0.7.3" },
     { name = "netcdf4", marker = "extra == 'aemet'", specifier = ">=1.6" },
     { name = "netcdf4", marker = "extra == 'cds'", specifier = ">=1.6" },
+    { name = "netcdf4", marker = "extra == 'gebco'", specifier = ">=1.6" },
     { name = "netcdf4", marker = "extra == 'local'", specifier = ">=1.6" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "pandas", specifier = ">=2.1" },
@@ -2570,7 +2576,7 @@ requires-dist = [
     { name = "typing-extensions", specifier = ">=4.0" },
     { name = "xarray", marker = "extra == 'emit'", specifier = ">=2024.10" },
 ]
-provides-extras = ["goes", "himawari", "emit", "carbonmapper", "cmems", "cds", "cds-insitu", "grib", "aemet", "local"]
+provides-extras = ["goes", "himawari", "emit", "carbonmapper", "cmems", "cds", "cds-insitu", "grib", "aemet", "local", "gebco"]
 
 [package.metadata.requires-dev]
 dev = [

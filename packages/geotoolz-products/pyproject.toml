@@ -106,6 +106,9 @@ aemet = [
 # L2 files on disk (``geoproducts.local``): xarray with a NetCDF backend, and
 # pyproj to geolocate the projected AVIRIS-3 rasters.
 local = ["geotoolz-contracts[xarray]>=0.0.0", "netcdf4>=1.6", "pyproj>=3.6"]
+# GEBCO and ETOPO bathymetry (``geoproducts.gebco``), read over OPeNDAP with the
+# netCDF library.
+gebco = ["geotoolz-contracts[xarray]>=0.0.0", "netcdf4>=1.6"]
 
 [project.urls]
 Repository = "https://github.com/jejjohnson/geotoolz"
@@ -141,7 +144,7 @@ ignore = ["E402", "E721", "E731", "E741"]
 [tool.ruff.lint.per-file-ignores]
 # The archive readers' docstrings and comments use en-dashes, multiplication
 # signs and Spanish names ("2 stations × 2 months").
-"src/geoproducts/{_src,aemet,cds,cmems,local}/**/*.py" = ["RUF002", "RUF003"]
+"src/geoproducts/{_src,aemet,cds,cmems,gebco,local}/**/*.py" = ["RUF002", "RUF003"]
 "tests/archives/*.py" = ["RUF002", "RUF003"]
 # The Carbon Mapper modules document units and shapes with math glyphs
 # (σ, ×, en-dashes); RUF001/002/003 flag them as ambiguous, which is noise
