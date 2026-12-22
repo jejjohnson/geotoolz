@@ -110,11 +110,11 @@ def advect_particles(
         path = np.asarray(result.trajectory)
     lon, lat = path[..., 0].T, path[..., 1].T
     west = 0.0 if float(ds["lon"].max()) > 180.0 else -180.0
-    offsets = np.arange(n_steps + 1) * np.timedelta64(pd.Timedelta(dt))
+    nanoseconds = np.rint(np.arange(n_steps + 1) * seconds * 1e9)
     out = make_trajectory(
         (lon - west) % 360.0 + west,
         lat,
-        time=release + offsets,
+        time=release + nanoseconds.astype("timedelta64[ns]"),
         particle_id=last["particle_id"].values,
     )
     lifetime = np.isfinite(lon)[:, 1:].sum(axis=1)
