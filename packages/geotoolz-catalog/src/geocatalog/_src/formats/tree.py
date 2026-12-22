@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Literal
 
+import numpy as np
 import pyproj
 import rasterio
 from geoarray import GeoArray, Grid, PixelWindow
@@ -35,6 +36,7 @@ def load_tree(
     group_by: Literal["id"] = "id",
     retries: int = 3,
     storage_options: dict[str, Any] | None = None,
+    virtual_prefixes: tuple[str, ...] = (),
 ) -> xr.DataTree:
     """Load each row of a query as its own node, on its own pixels.
 
@@ -59,6 +61,8 @@ def load_tree(
             file, as in `load_raster`.
         storage_options: obstore options for remote files, as in
             `load_raster`. Icechunk rows use `geocloud.credentials`.
+        virtual_prefixes: Where the files of virtual scenes may be read from
+            (`geocatalog.build.ingest_virtual`), e.g. ``("s3://bucket/",)``.
 
     Returns:
         A `DataTree`; `geoarray.from_datatree` gives ``{path: {variable:
@@ -105,7 +109,7 @@ def load_tree(
     nodes: dict[str, Mapping[str, GeoArray]] = {}
     for path, row in rows.items():
         if row.filepath.startswith(_ICECHUNK):
-            carriers = _read_group(row.filepath, slice_, sessions)
+            carriers = _read_group(row.filepath, slice_, sessions, virtual_prefixes)
         else:
             carriers = _read_file(row.filepath, slice_, retries, storage_options)
         if carriers is not None:
@@ -215,7 +219,10 @@ def _read_file(
 
 
 def _read_group(
-    filepath: str, slice_: GeoSlice, sessions: dict[tuple[str, str], Any]
+    filepath: str,
+    slice_: GeoSlice,
+    sessions: dict[tuple[str, str], Any],
+    virtual_prefixes: tuple[str, ...],
 ) -> dict[str, GeoArray] | None:
     """The grid arrays of an Icechunk group, cropped before they are read."""
     import xarray as xr
@@ -224,17 +231,31 @@ def _read_group(
     cloud = require_extra("geocloud.icechunk", "icechunk", feature="An Icechunk row")
     ref, group = cloud.parse_uri(filepath)
     if (ref.uri, ref.ref) not in sessions:
-        repo = cloud.open_repo(ref.uri)
+        repo = cloud.open_repo(ref.uri, virtual_prefixes=virtual_prefixes)
         sessions[ref.uri, ref.ref] = repo.readonly_session(
             snapshot_id=cloud.resolve(repo, ref.ref)
         )
-    # Unscaled, unmasked: a uint16 scene stays uint16, with its fill value.
-    ds = xr.open_zarr(
-        sessions[ref.uri, ref.ref].store,
-        group=group,
-        consolidated=False,
-        mask_and_scale=False,
-    )
+
+    def read(mask_and_scale: Any) -> xr.Dataset:
+        return xr.open_zarr(
+            sessions[ref.uri, ref.ref].store,
+            group=group,
+            consolidated=False,
+            mask_and_scale=mask_and_scale,
+        )
+
+    # Unmasked: a uint16 scene stays uint16, with its fill value. Integers that
+    # pack physical values (NetCDF) are unpacked, with NaN for nodata.
+    ds = read(False)
+    packed = {
+        name: bool({"scale_factor", "add_offset"} & da.attrs.keys())
+        for name, da in ds.variables.items()
+    }
+    if any(packed.values()):
+        ds = read(packed)
+        for name in (name for name, is_packed in packed.items() if is_packed):
+            ds[name].encoding.pop("_FillValue", None)
+            ds[name].attrs["fill_value"] = np.nan
     plane = horizontal_plane(ds)
     if plane is None:
         raise ValueError(f"load_tree: {filepath} holds no array on a grid")

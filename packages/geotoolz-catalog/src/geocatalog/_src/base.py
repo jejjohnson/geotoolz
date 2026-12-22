@@ -13,6 +13,7 @@ implement it (`InMemoryGeoCatalog`, `DuckDBGeoCatalog` and
 from __future__ import annotations
 
 import dataclasses
+import datetime
 import inspect
 import warnings
 from collections.abc import Iterator, Mapping, Sequence
@@ -37,6 +38,7 @@ if TYPE_CHECKING:
     import geopandas as gpd
     import pyproj
     import shapely.geometry.base
+    import xarray as xr
 
     from geocatalog._src.geoslice import GeoSlice
 
@@ -449,6 +451,41 @@ class CatalogTransaction(Protocol):
             CollectionSchemaError: The row does not fit the schema.
             ValueError: The key is not under one of the three groups, or is
                 inside another row's group.
+        """
+        ...
+
+    def put_virtual(
+        self,
+        key: str,
+        dataset: xr.Dataset,
+        row: Mapping[str, Any],
+        *,
+        modified: datetime.datetime,
+        stamp: Mapping[str, str] | None = None,
+    ) -> str:
+        """Write one row on references to a file's tiles, as `put` does on pixels.
+
+        `geocatalog.build.ingest_virtual` makes the dataset from a file and
+        calls this; use it directly for a format VirtualiZarr reads and that
+        does not.
+
+        Args:
+            key: As in `put`.
+            dataset: From ``virtualizarr.open_virtual_dataset``, with a
+                georeference ``GeoArray.from_xarray`` reads. The repository's
+                config needs a container for its files.
+            row: As in `put`.
+            modified: When the file was last modified. A read fails if the
+                file is newer.
+            stamp: As in `put`.
+
+        Returns:
+            The key, for `uri`.
+
+        Raises:
+            CatalogConflictError: The key exists on the branch.
+            CollectionSchemaError: The row does not fit the schema, or the
+                dataset has no array on a grid.
         """
         ...
 

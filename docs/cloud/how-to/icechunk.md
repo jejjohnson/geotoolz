@@ -39,7 +39,7 @@ scenes: icechunk.Repository = open_repo(
 )
 ```
 
-The container itself is declared in the repository's config by whoever wrote the virtual references; `open_repo` only authorises the reads.
+The container itself is declared in the repository's config by whoever writes the virtual references; `open_repo` only authorises the reads. `virtual_container(prefix)` makes one with the region and endpoint registered for that prefix and none of its secrets. For a collection, [`geocatalog.build.ingest_virtual`](../../catalog/how-to/reference-files.md) does all of this.
 
 ## Name a group at a snapshot
 

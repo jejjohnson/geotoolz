@@ -70,6 +70,7 @@ An fsspec filesystem on the pool (``[fsspec]`` extra).
 Icechunk repositories by URI, with the registered credentials (``[icechunk]`` extra).
 
 ::: geocloud.icechunk.open_repo
+::: geocloud.icechunk.virtual_container
 ::: geocloud.icechunk.merge_resolver
 ::: geocloud.icechunk.parse_uri
 ::: geocloud.icechunk.RepoRef

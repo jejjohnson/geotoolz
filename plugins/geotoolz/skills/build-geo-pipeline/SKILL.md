@@ -51,6 +51,7 @@ an object-store client — look it up:
 | read each scene of a query on its own grid, not mosaicked | `geotoolz-catalog` | `geocatalog.load.load_tree`, then `geoarray.from_datatree` |
 | index and load model states (forecast runs × members × leads) | `geotoolz-catalog` | `geocatalog.build.build_state_catalog`, `geocatalog.states.load_states` and its typed queries |
 | keep outputs and their catalog rows together, versioned | `geotoolz-catalog` | an Icechunk collection: `geocatalog.build.create_collection`, `catalog.transaction()`, then `open_catalog("icechunk://<repository>@<ref>")` |
+| add existing COGs or NetCDF-4 files to such a collection without copying pixels | `geotoolz-catalog[virtual]` | `geocatalog.build.ingest_virtual`; read with `load_tree(…, virtual_prefixes=("s3://bucket/",))` |
 | fix a training set to one version of a collection | `geotoolz-catalog` | `catalog.pin(slice_, where=…)` → `.paths()`, and `.fingerprint()` for a dataset's `store_version` |
 | copy remote assets locally | `geotoolz-catalog` | `geocatalog.staging.stage` |
 | read a sensor product (GOES, Himawari, …) | `geotoolz-products` | `geoproducts.<sensor>.Reader`, `.aws` download helpers, `geoproducts.stack` |
@@ -62,7 +63,7 @@ an object-store client — look it up:
 | s3:// gs:// az:// https:// reads, COG windows | `geotoolz-cloud` | `geocloud.store.get_obstore`, `geocloud.cog.CogSource` |
 | list, download, upload, copy, sync, sign objects | `geotoolz-cloud` | `geocloud.files` (`ls`, `download`, `upload`, `copy`, `sync`, `sign`) |
 | credentials per bucket / container (SAS, keys, anonymous), GDAL options for them | `geotoolz-cloud` | `geocloud.credentials` (`set_credentials`, `load_credentials`, `gdal_access`) |
-| open an Icechunk repository by URI, read a Dataset at a snapshot | `geotoolz-cloud` | `geocloud.icechunk` (`open_repo`, `parse_uri`, `resolve`, `open_dataset`) |
+| open an Icechunk repository by URI, read a Dataset at a snapshot | `geotoolz-cloud` | `geocloud.icechunk` (`open_repo`, `parse_uri`, `resolve`, `open_dataset`, `virtual_container`) |
 
 Everything is `geoarray.GeoArray` in and out, and every operator is a
 `pipekit_ops.Operator`, so steps chain with `gz.Sequential([...])` or `|`.

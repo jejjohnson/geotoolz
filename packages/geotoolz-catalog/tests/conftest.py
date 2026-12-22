@@ -136,6 +136,10 @@ needs_xarray = pytest.mark.skipif(
     importlib.util.find_spec("xarray") is None, reason="needs the [xarray-raster] extra"
 )
 
+needs_virtual = pytest.mark.skipif(
+    importlib.util.find_spec("virtualizarr") is None, reason="needs the [virtual] extra"
+)
+
 #: Every way a catalog reaches a user: built in memory, wrapped in DuckDB,
 #: and written to GeoParquet then opened lazily by DuckDB.
 CATALOG_BACKENDS = [
