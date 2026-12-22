@@ -15,7 +15,8 @@ from __future__ import annotations
 import dataclasses
 import inspect
 import warnings
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
+from types import TracebackType
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 import pandas as pd
@@ -32,6 +33,7 @@ from geocatalog._src.utils.timeutil import to_naive_utc
 
 
 if TYPE_CHECKING:
+    import geoarray
     import geopandas as gpd
     import pyproj
     import shapely.geometry.base
@@ -81,6 +83,14 @@ class CatalogSchemaError(GeoCatalogError, ValueError):
     missing for an older artifact. The message identifies the artifact's
     version and the reader's version so the user can decide whether to
     upgrade the library or run ``geocatalog migrate``.
+    """
+
+
+class CatalogConflictError(GeoCatalogError, RuntimeError):
+    """A write lost to another one: the same key, or the same group, twice.
+
+    Raised by a `CatalogTransaction`. Nothing of the losing transaction is
+    written.
     """
 
 
@@ -379,3 +389,91 @@ class GeoCatalog(Protocol, metaclass=_GeoCatalogMeta):
         can be compared at a glance.
         """
         ...
+
+
+@runtime_checkable
+class GeoCatalogWriter(Protocol):
+    """A catalog that takes new rows for files that already exist.
+
+    `DuckDBGeoCatalog` implements it for a partitioned GeoParquet archive. It
+    promises nothing about the files themselves; a backend that stores the
+    data too offers a `CatalogTransaction` instead.
+    """
+
+    def append(self, rows: Sequence[CatalogRow]) -> None:
+        """Add rows. One whose ``filepath`` is already indexed is skipped."""
+        ...
+
+
+@runtime_checkable
+class CatalogTransaction(Protocol):
+    """Carriers and their rows, visible together after one commit.
+
+    From `IcechunkGeoCatalog.transaction`, the one backend that can make a
+    write atomic. Leaving the ``with`` block commits; an exception inside it
+    discards everything, and the branch stays where it was.
+    """
+
+    @property
+    def snapshot(self) -> str | None:
+        """The snapshot the commit made; ``None`` before it."""
+        ...
+
+    def put(
+        self,
+        key: str,
+        carrier: geoarray.GeoArray,
+        row: Mapping[str, Any],
+        *,
+        stamp: Mapping[str, str] | None = None,
+    ) -> str:
+        """Write one carrier and its row.
+
+        The footprint, the native CRS and the lookup cells are computed from
+        the carrier. If the write fails, the group is removed again.
+
+        Args:
+            key: The new group's path, under ``scenes/``, ``products/`` or
+                ``cubes/``: ``"products/mf/S2A_20260603"``.
+            carrier: The array, on its own grid.
+            row: ``kind``, ``start_time`` and ``end_time`` (required),
+                ``parent`` (the source row's ``filepath``) and any extras.
+            stamp: What produced the carrier, as flat attributes such as
+                ``pipekit:pipeline_hash``; stored with the extras.
+
+        Returns:
+            The key, for `uri`.
+
+        Raises:
+            CatalogConflictError: The key exists on the branch.
+            CollectionSchemaError: The row does not fit the schema.
+            ValueError: The key is not under one of the three groups, or is
+                inside another row's group.
+        """
+        ...
+
+    def uri(self, key: str) -> str:
+        """The ``filepath`` of the row at ``key``, once committed."""
+        ...
+
+    def commit(self) -> str:
+        """Commit now, and return the snapshot id.
+
+        With nothing to write there is no new snapshot, and the branch's is
+        returned.
+
+        Raises:
+            CatalogConflictError: Another writer committed one of these keys,
+                or created one of their parent groups, since the transaction
+                began.
+        """
+        ...
+
+    def __enter__(self) -> CatalogTransaction: ...
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None: ...

@@ -49,6 +49,7 @@ an object-store client — look it up:
 | count scenes per day, H3 cell and sensor, from metadata | `geotoolz-catalog` | `geocatalog.coverage.counts`, `aggregate` |
 | read pixels on a target grid | `geotoolz-catalog` | `geocatalog.load.load_raster` / `load_raster_timeseries` / `load_xarray` |
 | index and load model states (forecast runs × members × leads) | `geotoolz-catalog` | `geocatalog.build.build_state_catalog`, `geocatalog.states.load_states` and its typed queries |
+| keep outputs and their catalog rows together, versioned | `geotoolz-catalog` | an Icechunk collection: `geocatalog.build.create_collection`, `catalog.transaction()`, then `open_catalog("icechunk://<repository>@<ref>")` |
 | copy remote assets locally | `geotoolz-catalog` | `geocatalog.staging.stage` |
 | read a sensor product (GOES, Himawari, …) | `geotoolz-products` | `geoproducts.<sensor>.Reader`, `.aws` download helpers, `geoproducts.stack` |
 | fetch a reanalysis, an ocean product or station data (ERA5, CMEMS, AEMET) as an xarray Dataset | `geotoolz-products` | `geoproducts.cds.CDSSource`, `cmems.CMEMSSource`, `aemet.AemetSource`; names in `geoproducts.CATALOG` |
@@ -134,6 +135,32 @@ gz.WriteCOG(path="ndvi.tif")(
 When the per-patch operator keeps the band count, merging into
 `field.domain` is fine; when it changes it, merge into a grid with the
 output's band count, as above.
+
+### Outputs you will search again
+
+`gz.WriteCOG` and `gz.WriteIcechunk` write one array and stop there. When
+later steps have to find the outputs by place, time or parameter, put them in
+an Icechunk collection instead: a transaction commits each array together with
+its catalog row, or commits nothing, so the two cannot drift apart.
+
+<!-- docs-check: skip -->
+```python
+from geocatalog import open_catalog
+from geocatalog.build import CollectionSchema, create_collection
+
+create_collection("s3://bucket/ndvi", CollectionSchema(cell_degrees=0.5, fields={"algo": "string"}))  # once
+products = open_catalog("icechunk://s3://bucket/ndvi@main")
+with products.transaction(message="NDVI, June 2024") as txn:
+    txn.put(
+        "products/ndvi/T30SYJ_20240611",               # refused if it exists
+        ndvi_scene_on_grid,                            # GeoArray (1, H, W); gives the footprint and CRS
+        {"kind": "product", "algo": "ndvi", "start_time": start, "end_time": end},
+    )
+june = products.at(txn.snapshot).query(aoi, where={"algo": "ndvi"})
+```
+
+Workers that write different keys can commit at the same time. Use
+`gz.WriteIcechunk` for a group in a repository that needs no catalog.
 
 ## Your own operators: the two contracts
 

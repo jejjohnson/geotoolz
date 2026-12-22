@@ -1763,6 +1763,7 @@ full = [
     { name = "georeader-spaceml" },
     { name = "geotoolz-array", extra = ["georeader"] },
     { name = "geotoolz-cloud", extra = ["fsspec", "icechunk"] },
+    { name = "geotoolz-ops", extra = ["zarr"] },
     { name = "geotoolz-patcher" },
     { name = "h3" },
     { name = "h5netcdf" },
@@ -1778,6 +1779,7 @@ gee = [
 ]
 icechunk = [
     { name = "geotoolz-cloud", extra = ["icechunk"] },
+    { name = "geotoolz-ops", extra = ["zarr"] },
 ]
 patch = [
     { name = "georeader-spaceml" },
@@ -1845,6 +1847,7 @@ requires-dist = [
     { name = "geotoolz-catalog", extras = ["xarray-raster", "duckdb", "cloud", "icechunk", "streaming", "sources-all", "patch", "coverage"], marker = "extra == 'full'", editable = "packages/geotoolz-catalog" },
     { name = "geotoolz-cloud", extras = ["fsspec"], marker = "extra == 'cloud'", editable = "packages/geotoolz-cloud" },
     { name = "geotoolz-cloud", extras = ["icechunk"], marker = "extra == 'icechunk'", editable = "packages/geotoolz-cloud" },
+    { name = "geotoolz-ops", extras = ["zarr"], marker = "extra == 'icechunk'", editable = "packages/geotoolz-ops" },
     { name = "geotoolz-patcher", marker = "extra == 'patch'", editable = "packages/geotoolz-patcher" },
     { name = "h3", marker = "extra == 'coverage'", specifier = ">=4.1" },
     { name = "h5netcdf", marker = "extra == 'xarray-raster'", specifier = ">=1.3" },

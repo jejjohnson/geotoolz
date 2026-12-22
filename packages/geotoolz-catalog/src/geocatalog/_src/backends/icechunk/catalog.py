@@ -20,8 +20,9 @@ from geocatalog._src.backends.icechunk.schema import (
     CollectionSchemaError,
 )
 from geocatalog._src.backends.icechunk.selection import Selection, rows_frame
+from geocatalog._src.backends.icechunk.transaction import IcechunkTransaction
 from geocatalog._src.backends.memory import InMemoryGeoCatalog
-from geocatalog._src.base import CatalogRow, GeoCatalog
+from geocatalog._src.base import CatalogRow, CatalogTransaction, GeoCatalog
 from geocatalog._src.geoslice import GeoSlice
 
 
@@ -142,6 +143,54 @@ class IcechunkGeoCatalog:
             KeyError: ``ref`` names nothing in the repository.
         """
         return self._at(self.repo, self.uri, ref, self.selections)
+
+    def transaction(self, *, branch: str = "main", message: str) -> CatalogTransaction:
+        """Write carriers and their rows, visible together after one commit.
+
+        Args:
+            branch: The branch to commit to. A new name makes the branch, at
+                this catalog's snapshot; a transaction always writes on top of
+                the branch's head. The new branch stays if the transaction
+                is discarded.
+            message: The commit message.
+
+        Returns:
+            A `CatalogTransaction`, to use in a ``with`` block. This catalog
+            stays at its snapshot; read the result with ``at``.
+
+        Examples:
+            >>> import numpy as np
+            >>> from geoarray import GeoArray
+            >>> from geocatalog.build import CollectionSchema, create_collection
+            >>> uri = "memory://icechunk-transaction-doc"
+            >>> repo = create_collection(uri, CollectionSchema(cell_degrees=1.0))
+            >>> catalog = IcechunkGeoCatalog.open(uri)
+            >>> grid = (20.0, 0.0, 600000.0, 0.0, -20.0, 3550000.0)
+            >>> scene = GeoArray(np.zeros((1, 8, 8)), grid, 32613, dims="band y x")
+            >>> june_3 = "2026-06-03T17:45:21"
+            >>> with catalog.transaction(message="One scene") as txn:
+            ...     key = txn.put(
+            ...         "scenes/S2A_20260603",
+            ...         scene,
+            ...         {"kind": "scene", "start_time": june_3, "end_time": june_3},
+            ...     )
+            >>> len(catalog), len(catalog.at(txn.snapshot))
+            (0, 1)
+        """
+        if branch not in self.repo.list_branches():
+            self.repo.create_branch(branch, self.snapshot)
+        return IcechunkTransaction(
+            self.repo, self.uri, self.schema, branch=branch, message=message
+        )
+
+    def tag(self, name: str, snapshot_id: str) -> None:
+        """Give a snapshot a permanent name, to open or cite it by.
+
+        Raises:
+            icechunk.AlreadyExistsError: The name was used before; a tag never
+                moves.
+        """
+        self.repo.create_tag(name, snapshot_id)
 
     def query(
         self,

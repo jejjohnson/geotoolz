@@ -11,7 +11,13 @@ written against one runs on the others:
 
 `CatalogRow` is the row ``iter_rows`` yields, and `GeoCatalogError`
 (with `CatalogMetadataError`, `CatalogSchemaError`,
-`CatalogClosedError`, `CollectionSchemaError`) is what they raise.
+`CatalogClosedError`, `CatalogConflictError`, `CollectionSchemaError`) is
+what they raise.
+
+Two protocols cover writing: `GeoCatalogWriter` appends rows for files that
+exist (`DuckDBGeoCatalog`), and `CatalogTransaction` writes arrays and their
+rows in one commit (`IcechunkGeoCatalog.transaction`).
+
 `geocatalog.open_catalog` picks a backend from the file for you.
 
 ```python
@@ -34,10 +40,13 @@ from geocatalog._src.backends.icechunk.schema import CollectionSchemaError
 from geocatalog._src.backends.memory import InMemoryGeoCatalog
 from geocatalog._src.base import (
     CatalogClosedError,
+    CatalogConflictError,
     CatalogMetadataError,
     CatalogRow,
     CatalogSchemaError,
+    CatalogTransaction,
     GeoCatalogError,
+    GeoCatalogWriter,
 )
 
 
@@ -47,12 +56,15 @@ if TYPE_CHECKING:
 
 __all__ = [
     "CatalogClosedError",
+    "CatalogConflictError",
     "CatalogMetadataError",
     "CatalogRow",
     "CatalogSchemaError",
+    "CatalogTransaction",
     "CollectionSchemaError",
     "DuckDBGeoCatalog",
     "GeoCatalogError",
+    "GeoCatalogWriter",
     "IcechunkGeoCatalog",
     "InMemoryGeoCatalog",
 ]

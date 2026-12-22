@@ -31,6 +31,11 @@ from geocatalog._src.utils.timeutil import to_naive_utc
 KINDS = ("scene", "product", "cube")
 
 
+def row_uri(repo: str, snapshot: str, group: str) -> str:
+    """The ``filepath`` of a row: its group, at one snapshot of a repository."""
+    return f"icechunk://{repo}@{snapshot}/{group}"
+
+
 def encode_row(
     row: Mapping[str, Any],
     *,
@@ -186,4 +191,4 @@ def encode_field(name: str, value: Any, value_type: ValueType | None) -> Any:
     return float(value) if value_type == "float64" else value
 
 
-__all__ = ["KINDS", "decode_row", "encode_field", "encode_row"]
+__all__ = ["KINDS", "decode_row", "encode_field", "encode_row", "row_uri"]

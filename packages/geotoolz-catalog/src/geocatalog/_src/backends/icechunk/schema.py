@@ -29,6 +29,9 @@ SCHEMA_ATTR = "geocatalog:schema"
 
 SCHEMA_VERSION = 1
 
+ROOTS = ("scenes", "products", "cubes")
+"""The top-level groups whose descendants may carry a row."""
+
 ROW_KEYS = ("kind", "start_time", "end_time", "parent")
 """What a row says about itself, beside its extras."""
 

@@ -28,6 +28,7 @@ IMPORT_TO_DIST = {
     "ee": "earthengine-api",
     "geoarray": "geotoolz-array",
     "geocloud": "geotoolz-cloud",
+    "geoops": "geotoolz-ops",
     "geopatcher": "geotoolz-patcher",
     "georeader": "georeader-spaceml",
     "planetary_computer": "planetary-computer",
