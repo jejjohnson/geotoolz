@@ -32,11 +32,12 @@ spread across local disk, S3, or a STAC API. You want to ask:
 - *"Which label tiles overlap which Sentinel-2 chips?"*
 - *"Stream me 10⁶+ files lazily, from a remote GeoParquet, without loading them all into RAM."*
 
-`geocatalog` indexes them once and answers all three — fast. Two backends
+`geocatalog` indexes them once and answers all three — fast. Three backends
 share one `GeoCatalog` Protocol: `InMemoryGeoCatalog` (a GeoDataFrame +
-R-tree, sub-millisecond queries up to ~10⁵ rows) and `DuckDBGeoCatalog`
+R-tree, sub-millisecond queries up to ~10⁵ rows), `DuckDBGeoCatalog`
 (GeoParquet 1.1 with bbox-column predicate pushdown, scales to 10⁶+ rows
-and queryable straight from `s3://` URIs).
+and queryable straight from `s3://` URIs) and `IcechunkGeoCatalog` (rows
+stored with their data in a versioned Zarr store, read at one snapshot).
 
 ## Quickstart
 
@@ -82,7 +83,7 @@ named for the step it serves:
 |---|---|---|
 | discover | `geocatalog.sources` | `STACSource`, `CMRSource`, `EarthAccessSource`, `GEESource`, `from_stac_search` |
 | index | `geocatalog.build` | `build_raster_catalog`, `build_xarray_catalog`, `build_vector_catalog`, `build_state_catalog`, `append_files`, `create_collection`, `CollectionSchema` |
-| hold | `geocatalog.backends` | `InMemoryGeoCatalog`, `DuckDBGeoCatalog`, `CatalogRow`, the errors |
+| hold | `geocatalog.backends` | `InMemoryGeoCatalog`, `DuckDBGeoCatalog`, `IcechunkGeoCatalog`, `CatalogRow`, the errors |
 | join | `geocatalog.matchup` | `matchup`, `MatchupRow`, the spatial / temporal strategies |
 | coverage | `geocatalog.coverage` | `counts` per day, H3 cell and sensor, `aggregate` |
 | read | `geocatalog.load` | `load_raster`, `aload_raster`, `load_raster_timeseries`, `load_xarray`, `load_vector` |
@@ -135,7 +136,7 @@ uv add geotoolz-catalog
 | `[earthaccess]` / `[gee]` | `EarthAccessSource` / `GEESource` | NASA Earthdata / Earth Engine ingestion |
 | `[sources-all]` | `[earthaccess]` + `[stac]` + `[gee]` | Every source adapter |
 | `[cloud]` | `s3://`, `gs://`, `az://`, `https://`, `hf://` reads in the builders and loaders (`geocloud.fs`) and `stage()` of remote URIs (`geocloud.files`): one client pool and the credentials in `geocloud.credentials` (geotoolz-cloud) | Cloud object storage, local caches of cloud assets |
-| `[icechunk]` | `geocatalog.build.create_collection` (geotoolz-cloud with its `[icechunk]` extra) | Icechunk collections |
+| `[icechunk]` | `geocatalog.build.create_collection`, `IcechunkGeoCatalog` (geotoolz-cloud with its `[icechunk]` extra) | Icechunk collections |
 | `[patch]` | `geocatalog.patch.field_for` — bridge to `geopatcher` (plus georeader, the engine of its lazy `materialize=False` fields) | Patcher / tiling workflows |
 | `[coverage]` | `geocatalog.coverage` (H3 cells) | Counting scenes per day and cell |
 | `[full]` | All of the above | One-shot install |

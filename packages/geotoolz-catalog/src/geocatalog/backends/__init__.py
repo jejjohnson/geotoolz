@@ -1,11 +1,13 @@
 """`geocatalog.backends` — the catalog implementations and their errors.
 
 Every backend satisfies the `geocatalog.GeoCatalog` protocol, so code
-written against one runs on the other:
+written against one runs on the others:
 
 - `InMemoryGeoCatalog` — a GeoDataFrame in memory; the default.
 - `DuckDBGeoCatalog` — DuckDB-spatial over GeoParquet, for catalogs
   larger than memory (``[duckdb]`` extra; loads lazily).
+- `IcechunkGeoCatalog` — an Icechunk collection at one snapshot, its rows
+  stored on the groups they describe (``[icechunk]`` extra).
 
 `CatalogRow` is the row ``iter_rows`` yields, and `GeoCatalogError`
 (with `CatalogMetadataError`, `CatalogSchemaError`,
@@ -27,6 +29,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from geocatalog._src._lazy import lazy_getattr
+from geocatalog._src.backends.icechunk.catalog import IcechunkGeoCatalog
 from geocatalog._src.backends.icechunk.schema import CollectionSchemaError
 from geocatalog._src.backends.memory import InMemoryGeoCatalog
 from geocatalog._src.base import (
@@ -50,6 +53,7 @@ __all__ = [
     "CollectionSchemaError",
     "DuckDBGeoCatalog",
     "GeoCatalogError",
+    "IcechunkGeoCatalog",
     "InMemoryGeoCatalog",
 ]
 

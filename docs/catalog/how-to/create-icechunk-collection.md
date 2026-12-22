@@ -94,7 +94,49 @@ These are geometric estimates, from 12 000 tiles placed at random. The
 Permian box is 104.5° W to 101° W, 30.5° N to 33.5° N, and a facility is a
 box 0.05° wide.
 
+## Search the collection
+
+Open a collection with an `icechunk://<repository>@<ref>` URI, where the ref
+is a branch, a tag or a snapshot id. The ref is resolved to a snapshot once,
+so every query of that catalog, and every row it returns, names one state of
+the data:
+
+```python
+import pandas as pd
+
+from geocatalog import open_catalog
+from geocatalog.backends import IcechunkGeoCatalog
+from geocatalog.build import CollectionSchema, create_collection
+
+create_collection(
+    "memory://permian-search",
+    CollectionSchema(cell_degrees=0.5, fields={"algo": "string", "eo:cloud_cover": "float64"}),
+)
+
+catalog: IcechunkGeoCatalog = open_catalog("icechunk://memory://permian-search@main")
+june: IcechunkGeoCatalog = catalog.query(
+    bounds=(-104.5, 30.5, -101.0, 33.5),                 # degrees; pass crs= for another CRS
+    time=(pd.Timestamp("2026-06-01"), pd.Timestamp("2026-06-30")),
+    where={"algo": "mf", "eo:cloud_cover": (None, 20.0)},   # under 20 %
+)
+snapshot: str = june.snapshot                            # record this to read the same rows later
+paths: list[str] = [row.filepath for row in june.iter_rows()]   # icechunk://<repository>@<snapshot>/<group>
+earlier: IcechunkGeoCatalog = june.at(snapshot)          # the same query at another ref
+```
+
+`where` takes `kind` (`scene`, `product` or `cube`) and the fields the schema
+declares. A pair is a range that includes its low end and not its high end.
+A row that lacks the field does not match.
+
+`june.to_geoparquet(path)` exports the rows for tools that do not read
+Icechunk. `union` and `intersect` give an in-memory catalog.
+
 ## Pitfalls
+
+- **The first query reads every row.** On Icechunk 2 that takes about 1.5 s
+  per 1 000 groups of three arrays; later queries of the same catalog reuse
+  the rows. Collections of a site or a campaign fit; for much larger ones,
+  export to GeoParquet and query with DuckDB.
 
 - **ρ must divide 180.** 0.1, 0.25, 0.5, 1 and 5 do; 0.7 does not.
 - **Fine cells on global footprints.** A global grid touches 259 200 cells

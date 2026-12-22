@@ -18,18 +18,17 @@ from geocatalog._src._antimeridian import wrap_to_lonlat
 from geocatalog._src.backends.icechunk.cells import cover_cells
 from geocatalog._src.backends.icechunk.schema import (
     ROW_ATTR,
+    ROW_KEYS,
     CollectionSchema,
     CollectionSchemaError,
     ValueType,
+    is_reserved,
 )
 from geocatalog._src.base import CatalogRow
 from geocatalog._src.utils.timeutil import to_naive_utc
 
 
 KINDS = ("scene", "product", "cube")
-
-# What `encode_row` and `decode_row` set themselves, so no extra may use it.
-_DERIVED = ("bbox", "cells", "crs", "extras", "footprint", "native_crs")
 
 
 def encode_row(
@@ -60,9 +59,9 @@ def encode_row(
             declared field has the wrong type, or an extra is not JSON.
     """
     values = dict(row)
-    clash = [name for name in _DERIVED if name in values]
+    clash = [name for name in values if name not in ROW_KEYS and is_reserved(name)]
     if clash:
-        raise CollectionSchemaError(f"{clash[0]}: set by the catalog, not by the row")
+        raise CollectionSchemaError(f"{clash[0]}: reserved by the catalog; rename it")
     kind = values.pop("kind", None)
     if kind not in KINDS:
         raise CollectionSchemaError(f"kind: {kind!r} is not one of {', '.join(KINDS)}")
@@ -102,7 +101,7 @@ def encode_row(
     if parent is not None:
         encoded["parent"] = parent
     encoded["extras"] = {
-        name: _extra(name, value, schema.fields.get(name))
+        name: encode_field(name, value, schema.fields.get(name))
         for name, value in values.items()
     }
     # Tuples become lists, as they are when the attribute is read back.
@@ -160,8 +159,8 @@ def _time(name: str, value: Any) -> pd.Timestamp:
     return time.floor("ms")
 
 
-def _extra(name: str, value: Any, value_type: ValueType | None) -> Any:
-    """An extra as JSON, checked against its declared type if it has one."""
+def encode_field(name: str, value: Any, value_type: ValueType | None) -> Any:
+    """A field as the row stores it, checked against its declared type if any."""
     if isinstance(value, np.generic) and not isinstance(value, np.datetime64):
         value = value.item()
     if value_type is None:
@@ -187,4 +186,4 @@ def _extra(name: str, value: Any, value_type: ValueType | None) -> Any:
     return float(value) if value_type == "float64" else value
 
 
-__all__ = ["KINDS", "decode_row", "encode_row"]
+__all__ = ["KINDS", "decode_row", "encode_field", "encode_row"]
