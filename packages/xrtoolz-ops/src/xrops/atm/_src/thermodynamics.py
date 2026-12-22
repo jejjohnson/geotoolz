@@ -1,5 +1,6 @@
-"""Thermodynamics of air on pressure levels: potential and virtual temperature,
-vertical velocity from ω, and the column water vapour and its transport.
+"""Thermodynamics of air on pressure levels: potential, equivalent potential and
+virtual temperature, humidity, vertical velocity from ω, and the column water
+vapour and its transport.
 
 The formulas are geophysix's and the vertical integral diagnostix's; this module
 reads the variables by name, turns pressure into Pa and writes the CF attributes.
@@ -21,6 +22,23 @@ _POTENTIAL_TEMPERATURE = Variable(
     standard_name="air_potential_temperature",
     long_name="Potential temperature",
     units="K",
+)
+_EQUIVALENT_POTENTIAL_TEMPERATURE = Variable(
+    name="equivalent_potential_temperature",
+    standard_name="air_equivalent_potential_temperature",
+    long_name="Equivalent potential temperature",
+    units="K",
+)
+_SATURATION_VAPOUR_PRESSURE = Variable(
+    name="saturation_vapour_pressure",
+    long_name="Saturation vapour pressure over liquid water",
+    units="Pa",
+)
+_RELATIVE_HUMIDITY = Variable(
+    name="relative_humidity",
+    standard_name="relative_humidity",
+    long_name="Relative humidity over liquid water",
+    units="1",
 )
 _VIRTUAL_TEMPERATURE = Variable(
     name="virtual_temperature",
@@ -115,6 +133,98 @@ def potential_temperature(
     t = ds[temperature]
     theta = thermo.potential_temperature(t, _pascals(ds[pressure]))
     return _add(ds, t, theta, name, _POTENTIAL_TEMPERATURE)
+
+
+def equivalent_potential_temperature(
+    ds: xr.Dataset,
+    *,
+    temperature: str = "temperature",
+    pressure: str = "pressure",
+    dew_point: str = "dew_point",
+    name: str = "equivalent_potential_temperature",
+) -> xr.Dataset:
+    """Equivalent potential temperature θ_e of moist air, by Bolton (1980).
+
+    The potential temperature that the air reaches once all its vapour has
+    condensed, which a saturated ascent conserves
+    (`geophysix.thermo.equivalent_potential_temperature`).
+
+    Args:
+        ds: Dataset with the temperatures and the pressure.
+        temperature: Air temperature [K].
+        pressure: Pressure, in Pa or in the unit its ``units`` names.
+        dew_point: Dew-point temperature [K], at most the air temperature.
+        name: Name of the output variable.
+
+    Returns:
+        ``ds`` with ``name`` added (CF ``air_equivalent_potential_temperature``,
+        K).
+
+    Raises:
+        ValueError: If ``units`` of the pressure is not a known one.
+    """
+    t = ds[temperature]
+    theta_e = thermo.equivalent_potential_temperature(
+        t, _pascals(ds[pressure]), ds[dew_point]
+    )
+    return _add(ds, t, theta_e, name, _EQUIVALENT_POTENTIAL_TEMPERATURE)
+
+
+def saturation_vapour_pressure(
+    ds: xr.Dataset,
+    *,
+    temperature: str = "temperature",
+    name: str = "saturation_vapour_pressure",
+) -> xr.Dataset:
+    """Saturation vapour pressure over liquid water, by Bolton (1980).
+
+    ``e_s = 611.2 exp(17.67 T_c / (T_c + 243.5))`` with ``T_c = T − 273.15``
+    (`geophysix.thermo.saturation_vapour_pressure`). Over ice, below 0 °C, the
+    value is lower. Of the dew point it is the vapour pressure of the air.
+
+    Args:
+        ds: Dataset with the temperature.
+        temperature: Air temperature [K], or the dew point.
+        name: Name of the output variable.
+
+    Returns:
+        ``ds`` with ``name`` added (Pa).
+    """
+    t = ds[temperature]
+    e_s = thermo.saturation_vapour_pressure(t)
+    return _add(ds, t, e_s, name, _SATURATION_VAPOUR_PRESSURE)
+
+
+def relative_humidity(
+    ds: xr.Dataset,
+    *,
+    specific_humidity: str = "specific_humidity",
+    pressure: str = "pressure",
+    temperature: str = "temperature",
+    name: str = "relative_humidity",
+) -> xr.Dataset:
+    """Relative humidity over liquid water, ``RH = e(q, p) / e_s(T)``.
+
+    A fraction, 1 at saturation and above it where the air is supersaturated
+    (`geophysix.thermo.relative_humidity`). ERA5's own is in percent, and over
+    ice in cold air, where this one is lower.
+
+    Args:
+        ds: Dataset with the humidity, the pressure and the temperature.
+        specific_humidity: Specific humidity [kg kg⁻¹].
+        pressure: Pressure, in Pa or in the unit its ``units`` names.
+        temperature: Air temperature [K].
+        name: Name of the output variable.
+
+    Returns:
+        ``ds`` with ``name`` added (CF ``relative_humidity``, 1).
+
+    Raises:
+        ValueError: If ``units`` of the pressure is not a known one.
+    """
+    q = ds[specific_humidity]
+    rh = thermo.relative_humidity(q, _pascals(ds[pressure]), ds[temperature])
+    return _add(ds, q, rh, name, _RELATIVE_HUMIDITY)
 
 
 def virtual_temperature(

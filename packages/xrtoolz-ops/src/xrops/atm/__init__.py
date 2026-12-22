@@ -15,20 +15,24 @@ Content:
   rule), ``hypsometric_height`` (pressure levels → geopotential
   height) and ``pbl_height_bulk_richardson``.
 - Thermodynamics on pressure levels: ``potential_temperature``,
-  ``virtual_temperature``, ``vertical_velocity_hydrostatic``,
+  ``equivalent_potential_temperature``, ``virtual_temperature``,
+  ``saturation_vapour_pressure``, ``relative_humidity``,
+  ``vertical_velocity_hydrostatic``,
   ``total_column_water`` and ``integrated_water_transport``. The lapse
   rate is :func:`xrops.ocn.lapse_rate`, with ``positive="up"`` on
   heights.
 - Layer-1 ``Operator`` wrappers (:mod:`xrops.atm.operators`), all
   re-exported here.
 
-Trace-gas physics lives under :mod:`xrops.atm.gas`. Relative humidity
-and equivalent potential temperature are still planned.
+Trace-gas physics lives under :mod:`xrops.atm.gas`.
 """
 
 from xrops.atm._src.thermodynamics import (
+    equivalent_potential_temperature,
     integrated_water_transport,
     potential_temperature,
+    relative_humidity,
+    saturation_vapour_pressure,
     total_column_water,
     vertical_velocity_hydrostatic,
     virtual_temperature,
@@ -49,10 +53,13 @@ from xrops.atm._src.wrf import (
 )
 from xrops.atm.operators import (
     ColumnIntegral,
+    EquivalentPotentialTemperature,
     HypsometricHeight,
     IntegratedWaterTransport,
     PBLHeightBulkRichardson,
     PotentialTemperature,
+    RelativeHumidity,
+    SaturationVapourPressure,
     TotalColumnWater,
     VerticalVelocityHydrostatic,
     VirtualTemperature,
@@ -64,10 +71,13 @@ from xrops.atm.operators import (
 
 __all__ = [
     "ColumnIntegral",
+    "EquivalentPotentialTemperature",
     "HypsometricHeight",
     "IntegratedWaterTransport",
     "PBLHeightBulkRichardson",
     "PotentialTemperature",
+    "RelativeHumidity",
+    "SaturationVapourPressure",
     "TotalColumnWater",
     "VerticalVelocityHydrostatic",
     "VirtualTemperature",
@@ -76,11 +86,14 @@ __all__ = [
     "WindSpeed",
     "column_integral",
     "destagger",
+    "equivalent_potential_temperature",
     "hypsometric_height",
     "integrated_water_transport",
     "open_wrfout",
     "pbl_height_bulk_richardson",
     "potential_temperature",
+    "relative_humidity",
+    "saturation_vapour_pressure",
     "total_column_water",
     "vertical_velocity_hydrostatic",
     "virtual_temperature",

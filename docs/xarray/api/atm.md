@@ -76,16 +76,27 @@ $\int (q u, q v)\,\mathrm{d}p/g$, by the trapezoid rule over the levels, in
 either order. A pressure whose `units` say hPa or mbar is converted to Pa; one
 without `units` is taken to be in Pa.
 
+The humidity is over liquid water, with Bolton's (1980) saturation vapour
+pressure $e_s(T)$: the relative humidity $e(q,p)/e_s(T)$ is a fraction, not a
+percentage, and in cold air it is lower than one taken over ice, such as
+ERA5's. The equivalent potential temperature $\theta_e$ takes the dew point.
+
 ::: xrops.atm
     options:
       members:
         - potential_temperature
+        - equivalent_potential_temperature
         - virtual_temperature
+        - saturation_vapour_pressure
+        - relative_humidity
         - vertical_velocity_hydrostatic
         - total_column_water
         - integrated_water_transport
         - PotentialTemperature
+        - EquivalentPotentialTemperature
         - VirtualTemperature
+        - SaturationVapourPressure
+        - RelativeHumidity
         - VerticalVelocityHydrostatic
         - TotalColumnWater
         - IntegratedWaterTransport
