@@ -7,9 +7,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 import xarray as xr
+from geocontracts import CH4_EMISSION_FLUX
 
 from xrproducts import open_ch4_inventory
-from xrproducts.types import CH4_EMISSION_FLUX
 
 
 def _write(

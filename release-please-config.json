@@ -100,6 +100,18 @@
         {"type": "toml", "path": "/uv.lock", "jsonpath": "$.package[?(@.name.value==='geotoolz-array')].version"}
       ]
     },
+    "packages/geotoolz-contracts": {
+      "release-type": "python",
+      "package-name": "geotoolz-contracts",
+      "component": "geotoolz-contracts",
+      "changelog-path": "CHANGELOG.md",
+      "bump-minor-pre-major": true,
+      "bump-patch-for-minor-pre-major": true,
+      "extra-files": [
+        "src/geocontracts/__init__.py",
+        {"type": "toml", "path": "/uv.lock", "jsonpath": "$.package[?(@.name.value==='geotoolz-contracts')].version"}
+      ]
+    },
     "packages/xrtoolz": {
       "release-type": "python",
       "package-name": "xrtoolz",

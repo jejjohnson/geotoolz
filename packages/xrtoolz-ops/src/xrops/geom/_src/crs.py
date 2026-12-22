@@ -14,12 +14,12 @@ from typing import Any, Literal
 import numpy as np
 import rioxarray  # noqa: F401  — needed so ds.rio is populated
 import xarray as xr
+from geocontracts import BBox
 from geophysix.earth import SPHERE
 from jaxtyping import Float
 from pyproj import CRS, Proj, Transformer
 from pyproj.aoi import AreaOfInterest
 from pyproj.database import query_utm_crs_info
-from xrproducts.types import BBox
 
 
 GridResolution = Literal["one_degree", "quarter_degree", "twelfth_degree", "other"]
@@ -503,7 +503,7 @@ def mercator_local_grid(bbox: BBox, *, ref_lat: float, nx: int, ny: int) -> xr.D
             not positive.
 
     Example:
-        >>> from xrproducts.types import BBox
+        >>> from geocontracts import BBox
         >>> grid = mercator_local_grid(
         ...     BBox(-6.0, 36.5, 30.0, 46.0), ref_lat=38.0, nx=128, ny=64
         ... )

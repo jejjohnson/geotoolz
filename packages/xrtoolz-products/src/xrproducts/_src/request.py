@@ -5,9 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from xrproducts.types._src.geometry import BBox
-from xrproducts.types._src.levels import DepthRange, PressureLevels
-from xrproducts.types._src.time import TimeRange
+from geocontracts import BBox, DepthRange, PressureLevels, TimeRange
 
 
 @dataclass(frozen=True)

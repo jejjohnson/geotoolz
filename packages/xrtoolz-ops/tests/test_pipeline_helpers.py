@@ -11,11 +11,11 @@ import json
 import numpy as np
 import pytest
 import xarray as xr
+from geocontracts.cf import rename_variables
 from pipekit_ops import Sequential
 
 from xrops.anomaly import remove_mean
 from xrops.anomaly.operators import RemoveMean
-from xrops.cf import rename_variables
 from xrops.cf.operators import RenameVariables, ValidateCoords
 from xrops.geom.operators import SelectVariables
 from xrops.interpolate import regrid_like

@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 import xarray as xr
+from geocontracts import BBox, TimeRange
 
 from xrproducts import (
     CATALOG,
@@ -17,7 +18,6 @@ from xrproducts import (
     DataSource,
     describe,
 )
-from xrproducts.types import BBox, TimeRange
 
 
 # ---- Fakes shared across the end-to-end suite ---------------------------

@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 import xarray as xr
+from geocontracts import CH4_ENHANCEMENT
 
 from xrproducts._src.local.openers._common import (
     RASTER_DIMS,
@@ -22,7 +23,6 @@ from xrproducts._src.local.openers._common import (
     finish_rasters,
     promote_lonlat,
 )
-from xrproducts.types import CH4_ENHANCEMENT
 
 
 # Name of the enhancement raster in the distributed EMIT_L2B_CH4ENH files;

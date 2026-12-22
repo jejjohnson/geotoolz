@@ -5,9 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import xarray as xr
+from geocontracts import CH4_ENHANCEMENT, XCH4, apply_cf_attrs
 
 from xrproducts._src.local.openers._common import attach_scene_time, promote_lonlat
-from xrproducts.types import CH4_ENHANCEMENT, XCH4, apply_cf_attrs
 
 
 def open_ghgsat_ch4_l2(path: str | Path) -> xr.Dataset:

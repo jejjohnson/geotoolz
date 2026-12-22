@@ -1,11 +1,11 @@
 """Render the xarray lane's API pages with the mkdocstrings options xrtoolz used.
 
-The xrops and xrproducts docstrings document constructor arguments on the
-class and leave many return types to the prose, so the geotoolz defaults
-would misrender them and fail ``zensical build --strict``. This Markdown
-extension gives every ``::: xrops.…`` and ``::: xrproducts.…`` directive
-xrtoolz's options, keeping any option the page sets itself; the geotoolz
-pages are unchanged.
+The xrops, xrproducts and geocontracts docstrings document constructor
+arguments on the class and leave many return types to the prose, so the
+geotoolz defaults would misrender them and fail ``zensical build --strict``.
+This Markdown extension gives every ``::: xrops.…``, ``::: xrproducts.…`` and
+``::: geocontracts.…`` directive xrtoolz's options, keeping any option the page
+sets itself; the other geotoolz pages are unchanged.
 
 Zensical, which builds the API reference, does not run MkDocs hooks, but it
 renders with Python-Markdown, so this is a preprocessor rather than an
@@ -38,7 +38,9 @@ OPTIONS: dict[str, Any] = {
     "filters": ["!^_"],
     "heading_level": 3,
 }
-DIRECTIVE = re.compile(r"^(?P<indent>\s*):::\s+(?:xrops|xrproducts)(?:\.\S+)?\s*$")
+DIRECTIVE = re.compile(
+    r"^(?P<indent>\s*):::\s+(?:xrops|xrproducts|geocontracts)(?:\.\S+)?\s*$"
+)
 KEY = re.compile(r"^\s*(?P<key>\w+)\s*:")
 
 
@@ -47,7 +49,7 @@ def _indent(line: str) -> int:
 
 
 def add_options(lines: list[str]) -> list[str]:
-    """Add xrtoolz's options to every xrops / xrproducts directive in ``lines``."""
+    """Add xrtoolz's options to the directives `DIRECTIVE` matches."""
     out: list[str] = []
     i = 0
     while i < len(lines):

@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import numpy as np
 import xarray as xr
+from geocontracts import Variable, apply_cf_attrs
 from geophysix import thermo
 from geophysix.constants import STANDARD
-from xrproducts.types import Variable, apply_cf_attrs
 
 from xrops.atm._src.vertical import column_integral
 

@@ -8,19 +8,16 @@ import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
+from geocontracts import BBox, TimeRange, apply_cf_attrs, resolve
 
 from xrproducts import (
     CATALOG,
-    BBox,
     DatasetKind,
     LocalL2Source,
-    TimeRange,
-    apply_cf_attrs,
     describe,
     open_emit_ch4_l2b,
     open_ghgsat_ch4_l2,
     open_tropomi_ch4_l2,
-    resolve,
 )
 
 

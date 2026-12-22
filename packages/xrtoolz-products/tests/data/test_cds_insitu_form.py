@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from geocontracts import BBox, TimeRange
 
 from xrproducts import (
     INSITU,
@@ -25,7 +26,6 @@ from xrproducts import (
     CDSSource,
 )
 from xrproducts._src.cds.profiles import resolve_profile
-from xrproducts.types import BBox, TimeRange
 
 
 class FakeCdsClient:

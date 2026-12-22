@@ -10,9 +10,14 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from xrproducts import AemetArchive, AEMETCredentials, AemetSource
+from xrproducts import (
+    AemetArchive,
+    AEMETCredentials,
+    AemetSource,
+    Station,
+    StationCollection,
+)
 from xrproducts._src.aemet.archive import _merge_long
-from xrproducts.types import Station, StationCollection
 
 
 def _make_monthly_ds(

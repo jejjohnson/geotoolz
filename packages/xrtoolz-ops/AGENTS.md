@@ -12,7 +12,7 @@ The packages (distribution name → import name):
 |---|---|---|
 | `xrtoolz-ops` | `xrops` | Main operator families (geom, mask, anomaly, wavelets, cf, ocn, budgets, interpolate, transforms, metrics, viz, …) |
 | `xrtoolz` | `xrtoolz` | The umbrella: no code; installs the other two |
-| `xrtoolz-products` | `xrproducts` | Authenticated archive readers (CMEMS, CDS, AEMET) + the typed request vocabulary / CF `Variable` registry |
+| `xrtoolz-products` | `xrproducts` | Authenticated archive readers (CMEMS, CDS, AEMET); the request types and the CF `Variable` registry they share with `xrops` are in `geocontracts` |
 
 `xrtoolz` holds no code and depends on the other two, so `pip install xrtoolz` installs the whole family. There are no compatibility shims: renames and removals are outright, and every caller in the stack moves in the same release.
 
@@ -39,7 +39,7 @@ Each package lives in `packages/<distribution>/src/<import name>/` with its own 
 | `xrops.mask` | Land/ocean/country masks, mask application, canonical regimes |
 | `xrops.anomaly` | Climatologies, anomalies, mean removal |
 | `xrops.wavelets` | Along-track band-pass, 1-D/2-D wavelet spectra, scalograms, significance |
-| `xrops.cf` | CF conventions — coordinate validation, time decoding, coordinate/variable renaming |
+| `xrops.cf` | CF conventions — the operators over `geocontracts.cf` (coordinate validation, time decoding, coordinate/variable renaming) |
 | `xrops.ocn` | Oceanography physics — kinematics (vorticity, divergence, strain, Okubo–Weiss, streamfunction, geostrophic velocities, KE), SSH diagnostics, CF metadata validation |
 | `xrops.budgets` | Conservation budgets — heat/salt/volume/KE residuals, control-volume integrals, boundary fluxes |
 | `xrops.interpolate` | Gap-filling (`FillNaN`, `FillNaN*`), regridding, KNN, binning, smoothing, coarsen/refine, downscaling, resampling, points↔grid, vertical coordinate remapping |
@@ -64,7 +64,7 @@ Design rules:
 | Path | Purpose |
 |------|---------|
 | `packages/xrtoolz/src/xrtoolz/` | Main package source code (domain submodules, combinators, shims) |
-| `packages/xrtoolz-products/src/xrproducts/` | Authenticated archive readers + request types |
+| `packages/xrtoolz-products/src/xrproducts/` | Authenticated archive readers |
 | `packages/*/tests/` | Per-package test suites |
 | `docs/xarray/` | Documentation, including `docs/xarray/design/` with the full design doc |
 | `notebooks/xarray/` | Jupyter notebooks |

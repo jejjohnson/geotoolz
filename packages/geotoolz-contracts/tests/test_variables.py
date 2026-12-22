@@ -6,7 +6,7 @@ import dataclasses
 
 import pytest
 
-from xrproducts.types import REGISTRY, SST, T2M, Variable, register, resolve
+from geocontracts import REGISTRY, SST, T2M, Variable, register, resolve
 
 
 def test_variable_is_frozen_and_hashable():

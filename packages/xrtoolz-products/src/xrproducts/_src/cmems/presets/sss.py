@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from geocontracts import DENS, SEA_SURFACE_SALINITY, SOS, BBox
+
 from xrproducts._src.base import DatasetInfo, DatasetKind
-from xrproducts.types import DENS, SEA_SURFACE_SALINITY, SOS, BBox
 
 
 SSS_DATASETS: dict[str, DatasetInfo] = {

@@ -1,6 +1,6 @@
 """Generate, or check, the capability index: every public name in the stack.
 
-``docs/capabilities.md`` lists each public object of the five packages once,
+``docs/capabilities.md`` lists each public object of the packages once,
 at its deepest public home, with the first line of its docstring, followed by
 the public API of the upstream composition framework (pipekit_ops) and the shared
 private toolkits contributors build on. Agents and people search
@@ -51,6 +51,7 @@ PACKAGES = {
     "geocloud": "geotoolz-cloud",
     "geoproducts": "geotoolz-products",
     "geoarray": "geotoolz-array",
+    "geocontracts": "geotoolz-contracts",
 }
 
 # Upstream frameworks whose public API is listed (and whose names our
@@ -81,6 +82,18 @@ ALLOWED_SHARED_NAMES: dict[str, str] = {
         "one verb at two levels: geoarray.stack joins carriers already on one "
         "grid along a new axis; geoproducts.stack reads several product readers "
         "onto one grid first"
+    ),
+    "BBox": (
+        "geocontracts.BBox is the validated lon/lat box; geoproducts.carbonmapper's "
+        "is the type alias of its API's (west, south, east, north) tuple"
+    ),
+    "resolve": (
+        "one verb on two things: geocontracts.resolve looks a variable name up in "
+        "the registry; geocloud.icechunk.resolve finds a ref's snapshot"
+    ),
+    "register": (
+        "one verb on two registries: geocontracts.register adds a Variable; "
+        "pipekit_ops.register adds an Operator class to those safe to load"
     ),
     "parse_uri": (
         "one verb at two levels: geocatalog.utils.parse_uri splits any path or "

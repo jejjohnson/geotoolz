@@ -24,9 +24,9 @@ from typing import Any
 
 import pandas as pd
 import pytest
+from geocontracts import BBox
 
 from xrproducts import CDSCredentials, CDSInsituArchive, CDSSource
-from xrproducts.types import BBox
 
 
 # ---- zip builder helpers ------------------------------------------------

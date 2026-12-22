@@ -10,8 +10,8 @@ from __future__ import annotations
 from typing import Literal
 
 import xarray as xr
+from geocontracts import Variable, apply_cf_attrs
 from geophysix import wind
-from xrproducts.types import Variable, apply_cf_attrs
 
 
 _WIND_SPEED = Variable(

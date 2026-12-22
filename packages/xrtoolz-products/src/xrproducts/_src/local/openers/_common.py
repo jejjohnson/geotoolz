@@ -8,9 +8,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import xarray as xr
+from geocontracts import CH4_ENHANCEMENT, CH4_SENSITIVITY, apply_cf_attrs
 
 from xrproducts._src.local.errors import ProductGridError
-from xrproducts.types import CH4_ENHANCEMENT, CH4_SENSITIVITY, apply_cf_attrs
 
 
 _COORD_RENAMES = {"latitude": "lat", "longitude": "lon"}

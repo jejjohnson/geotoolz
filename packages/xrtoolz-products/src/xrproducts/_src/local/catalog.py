@@ -8,8 +8,7 @@ turns one file into a flat CF Dataset.
 
 from __future__ import annotations
 
-from xrproducts._src.base import DatasetInfo, DatasetKind
-from xrproducts.types import (
+from geocontracts import (
     CH4_ENHANCEMENT,
     CH4_PRIOR_PROFILE,
     CH4_SENSITIVITY,
@@ -21,6 +20,8 @@ from xrproducts.types import (
     XCH4_BC,
     XCH4_PRECISION,
 )
+
+from xrproducts._src.base import DatasetInfo, DatasetKind
 
 
 LOCAL_DATASETS: dict[str, DatasetInfo] = {

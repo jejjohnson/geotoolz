@@ -14,8 +14,7 @@ via :class:`~xrproducts.AemetSource`'s lower-level methods.
 
 from __future__ import annotations
 
-from xrproducts._src.base import DatasetInfo, DatasetKind
-from xrproducts.types import (
+from geocontracts import (
     AIR_TEMPERATURE,
     AIR_TEMPERATURE_DAILY_MAX,
     AIR_TEMPERATURE_DAILY_MEAN,
@@ -44,6 +43,8 @@ from xrproducts.types import (
     WIND_SPEED_OF_GUST_DAILY,
     BBox,
 )
+
+from xrproducts._src.base import DatasetInfo, DatasetKind
 
 
 # AEMET covers mainland Spain, the Balearic and Canary Islands, Ceuta

@@ -1,0 +1,107 @@
+[project]
+name = "geotoolz-contracts"
+version = "0.0.0"
+description = "What data on an edge must be: the CF variable registry, bounding boxes and time ranges, and contracts of level × variable × shape."
+authors = [
+    {name="J. Emmanuel Johnson", email="jemanjohnson34@gmail.com"},
+]
+license = "MIT"
+license-files = ["LICENSE"]
+readme = "README.md"
+keywords = ["remote-sensing", "geospatial", "cf-conventions", "metadata", "validation", "xarray"]
+requires-python = ">=3.12"
+classifiers = [
+    "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: GIS",
+    "Topic :: Software Development :: Libraries",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Natural Language :: English",
+    "Intended Audience :: Science/Research",
+    "Development Status :: 2 - Pre-Alpha",
+]
+# xarray and geoarray objects are read by their attributes, never imported, so
+# every reader and operator can depend on this package.
+dependencies = [
+    "numpy>=1.26",
+    # The timestamps of `TimeRange`.
+    "pandas>=2.1",
+]
+
+[project.optional-dependencies]
+# `geocontracts.cf` and the validators and subsets of xarray objects. Whoever
+# holds a Dataset has xarray already; the extra states the version tested.
+xarray = ["xarray>=2024.10"]
+
+[project.urls]
+Repository = "https://github.com/jejjohnson/geotoolz"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.3",
+    "pytest-cov>=7.1.0",
+]
+lint = [
+    "ruff>=0.15.11",
+]
+typecheck = [
+    "ty>=0.0.35",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/geocontracts"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "TID251"]
+ignore = [
+    "E402", "E721", "E731", "E741",
+    # Docstrings write level × variable × shape and "L4 · reanalysis".
+    "RUF001", "RUF002", "RUF003",
+]
+
+# The bottom of the workspace: it imports no other workspace package.
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"geoarray".msg = "geocontracts reads carriers by their attributes: it never imports geoarray"
+"geocatalog".msg = "geocontracts is the bottom of the workspace"
+"geocloud".msg = "geocontracts is the bottom of the workspace"
+"geoops".msg = "geocontracts is the bottom of the workspace"
+"geopatcher".msg = "geocontracts is the bottom of the workspace"
+"geoproducts".msg = "geocontracts is the bottom of the workspace"
+"xrops".msg = "geocontracts is the bottom of the workspace"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["TID251"]
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+lines-after-imports = 2
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.pytest.ini_options]
+xfail_strict = true
+testpaths = ["tests"]
+addopts = "--cov=src/geocontracts --cov-report=term-missing --cov-report=xml:coverage.xml --strict-markers"
+markers = [
+    "docs: reads a README, a docs page, a notebook or a skill card",
+    "slow: correct but over the 5 s unit budget; runs after the merge",
+    "integration: an end-to-end workflow, or several stack libraries together; runs after the merge",
+    "validation: compares with a reference outside the repository, or needs the network; runs weekly",
+]
+
+[tool.coverage.run]
+source = ["src/geocontracts"]
+omit = ["tests/*"]
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 90

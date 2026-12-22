@@ -1,4 +1,4 @@
-"""Layer-1 ``Operator`` wrappers around the :mod:`xrops.cf._src` primitives.
+"""Layer-1 ``Operator`` wrappers around the :mod:`geocontracts.cf` functions.
 
 Each class is a thin adapter: store configuration, implement
 ``_apply``, return a JSON-serializable ``get_config``. They all inherit
@@ -11,13 +11,11 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
+from geocontracts import cf as _cf
 from pipekit_ops import Signature
 
 from xrops._src import signature as _sig
 from xrops._src.operator import Operator
-from xrops.cf._src import (
-    validation as _validation,
-)
 
 
 def _validate_signature(
@@ -43,12 +41,12 @@ class ValidateLongitude(Operator):
     """
 
     def _apply(self, ds):
-        return _validation.validate_longitude(ds)
+        return _cf.validate_longitude(ds)
 
     def compute_output_signature(self, input_signature: Signature) -> Signature:
         return _validate_signature(
             input_signature,
-            aliases=_validation._LONGITUDE_ALIASES,
+            aliases=_cf.LONGITUDE_ALIASES,
             canonical="lon",
         )
 
@@ -64,12 +62,12 @@ class ValidateLatitude(Operator):
     """
 
     def _apply(self, ds):
-        return _validation.validate_latitude(ds)
+        return _cf.validate_latitude(ds)
 
     def compute_output_signature(self, input_signature: Signature) -> Signature:
         return _validate_signature(
             input_signature,
-            aliases=_validation._LATITUDE_ALIASES,
+            aliases=_cf.LATITUDE_ALIASES,
             canonical="lat",
         )
 
@@ -84,18 +82,18 @@ class ValidateCoords(Operator):
     """
 
     def _apply(self, ds):
-        ds = _validation.validate_longitude(ds)
-        return _validation.validate_latitude(ds)
+        ds = _cf.validate_longitude(ds)
+        return _cf.validate_latitude(ds)
 
     def compute_output_signature(self, input_signature: Signature) -> Signature:
         signature = _validate_signature(
             input_signature,
-            aliases=_validation._LONGITUDE_ALIASES,
+            aliases=_cf.LONGITUDE_ALIASES,
             canonical="lon",
         )
         return _validate_signature(
             signature,
-            aliases=_validation._LATITUDE_ALIASES,
+            aliases=_cf.LATITUDE_ALIASES,
             canonical="lat",
         )
 
@@ -117,7 +115,7 @@ class DecodeCFTime(Operator):
         self.units = units
 
     def _apply(self, ds):
-        return _validation.decode_cf_time(ds, time=self.time, units=self.units)
+        return _cf.decode_cf_time(ds, time=self.time, units=self.units)
 
     def get_config(self) -> dict[str, Any]:
         return {"time": self.time, "units": self.units}
@@ -147,9 +145,7 @@ class ValidateTime(Operator):
         self.origin = origin
 
     def _apply(self, ds):
-        return _validation.validate_time(
-            ds, time=self.time, unit=self.unit, origin=self.origin
-        )
+        return _cf.validate_time(ds, time=self.time, unit=self.unit, origin=self.origin)
 
     def get_config(self) -> dict[str, Any]:
         return {"time": self.time, "unit": self.unit, "origin": self.origin}
@@ -169,7 +165,7 @@ class RenameCoords(Operator):
         self.mapping = dict(mapping)
 
     def _apply(self, ds):
-        return _validation.rename_coords(ds, self.mapping)
+        return _cf.rename_coords(ds, self.mapping)
 
     def get_config(self) -> dict[str, Any]:
         return {"mapping": self.mapping}
@@ -192,7 +188,7 @@ class RenameVariables(Operator):
         self.mapping = dict(mapping)
 
     def _apply(self, ds):
-        return _validation.rename_variables(ds, self.mapping)
+        return _cf.rename_variables(ds, self.mapping)
 
     def get_config(self) -> dict[str, Any]:
         return {"mapping": self.mapping}
@@ -216,9 +212,7 @@ class RenameToCFStandardNames(Operator):
         self.include_coords = include_coords
 
     def _apply(self, ds):
-        return _validation.rename_to_cf_standard_names(
-            ds, include_coords=self.include_coords
-        )
+        return _cf.rename_to_cf_standard_names(ds, include_coords=self.include_coords)
 
     def get_config(self) -> dict[str, Any]:
         return {"include_coords": self.include_coords}
@@ -231,7 +225,7 @@ class RenameFromCFStandardNames(Operator):
     """Wrap :func:`xrops.cf.rename_from_cf_standard_names`.
 
     Renames CF ``standard_name``-shaped variables to their xrops
-    canonical names using the :mod:`xrproducts.types.Variable` registry.
+    canonical names using the :data:`geocontracts.REGISTRY`.
 
     Args:
         fallback: ``"passthrough"`` (default) leaves unrecognized names
@@ -249,7 +243,7 @@ class RenameFromCFStandardNames(Operator):
         self.include_coords = include_coords
 
     def _apply(self, ds):
-        return _validation.rename_from_cf_standard_names(
+        return _cf.rename_from_cf_standard_names(
             ds,
             fallback=self.fallback,
             include_coords=self.include_coords,

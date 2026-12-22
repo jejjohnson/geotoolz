@@ -68,6 +68,7 @@ itself becomes an operator: *tile → predict → stitch* is one more
 | [`geotoolz-cloud`](packages/geotoolz-cloud) | `geocloud` | Cloud object storage for the stack: one process-wide obstore client pool, file verbs (ls / download / upload / copy / sync / sign), per-bucket credentials, and Cloud-Optimized GeoTIFF reads and validated writes | [Cloud →](https://jejjohnson.github.io/geotoolz/index-4/) |
 | [`geotoolz-products`](packages/geotoolz-products) | `geoproducts` | Readers for Earth-observation data products — the `ProductReader` ABC, mission readers such as GOES-R ABI and Himawari AHI, and provider clients such as Carbon Mapper — each a `geoarray.RasterSource` that reads `GeoArray`s | [Products →](https://jejjohnson.github.io/geotoolz/index-5/) |
 | [`geotoolz-array`](packages/geotoolz-array) | `geoarray` | The carrier every package takes and returns: `GeoArray`, NumPy or JAX data with its transform, CRS, fill and attrs (a JAX pytree, so `jit` / `grad` / `vmap` work on it), plus `Grid` / `PixelWindow` geometry, the `RasterSource` protocol for lazy readers, and a zero-copy bridge to georeader | [Array →](https://jejjohnson.github.io/geotoolz/index-6/) |
+| [`geotoolz-contracts`](packages/geotoolz-contracts) | `geocontracts` | What data on an edge must be: the CF variable registry, bounding boxes and time ranges, and contracts of level × variable × shape, checked on carriers and on xarray | [Contracts →](https://jejjohnson.github.io/geotoolz/geocontracts/) |
 
 Import names are unchanged from the pre-monorepo repos — only the
 distribution names carry the `geotoolz-` prefix. The dependency graph is
@@ -266,7 +267,7 @@ for the full tour):
 ## Install
 
 ```bash
-pip install geotoolz                              # the whole stack (all six packages)
+pip install geotoolz                              # the whole stack (all seven packages)
 pip install geotoolz-ops                          # operators only (geoops)
 pip install 'geotoolz-ops[patch]'                 # + patcher (geopatcher)
 pip install geotoolz-catalog                      # catalog only
@@ -276,6 +277,7 @@ pip install geotoolz-cloud                        # object storage: pool, file v
 pip install 'geotoolz-cloud[cog]'                 # + async COG reads
 pip install geotoolz-products                     # product readers (geoproducts)
 pip install geotoolz-array                        # the GeoArray carrier alone (geoarray; `[jax]` for JAX)
+pip install geotoolz-contracts                    # the CF variables and data contracts (geocontracts)
 pip install 'geotoolz-products[goes]'             # + the GOES-R ABI reader
 pip install 'geotoolz-products[himawari]'         # + Himawari L2 cloud products (HSD needs no extra)
 pip install 'geotoolz-products[carbonmapper]'     # + the Carbon Mapper client

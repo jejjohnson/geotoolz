@@ -4,22 +4,22 @@ Each operator is a thin, configurable adapter over a pure-function physics
 primitive: ``__init__`` captures the variable / coordinate names, and
 ``_apply`` forwards the dataset to the primitive. Operators take an
 :class:`xarray.Dataset` and return it augmented with the computed
-diagnostic. See :mod:`xrops.ocn._src.kinematics`,
-:mod:`xrops.ocn._src.ssh`, and :mod:`xrops.ocn._src.validation` for the
-underlying implementations.
+diagnostic. See :mod:`xrops.ocn._src.kinematics` and
+:mod:`xrops.ocn._src.ssh` for the underlying implementations.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+import xarray as xr
+from geocontracts import SSH, UO, VO, Variable, apply_cf_attrs
 from geophysix.seawater import LINEAR_EOS
 
 from xrops._src.operator import Operator
 from xrops.ocn._src import (
     kinematics as _kinematics,
     ssh as _ssh,
-    validation as _validation,
 )
 from xrops.ocn._src.kinematics import Coriolis, Geometry
 
@@ -27,11 +27,21 @@ from xrops.ocn._src.kinematics import Coriolis, Geometry
 # ---------- validation -----------------------------------------------------
 
 
+def _tag(ds: xr.Dataset, variables: dict[str, Variable]) -> xr.Dataset:
+    """Put each registry entry's CF attributes on the variable it names."""
+    return ds.assign(
+        {
+            name: apply_cf_attrs(ds[name], variable, overwrite=True)
+            for name, variable in variables.items()
+        }
+    )
+
+
 class ValidateSSH(Operator):
     """Attach canonical CF metadata to a sea-surface-height field.
 
-    Assigns the canonical SSH attributes (``units``, ``standard_name``,
-    ``long_name``) to ``variable`` via ``assign_attrs``. No value checks
+    Assigns the attributes of ``geocontracts.SSH`` (``units``,
+    ``standard_name``, ``long_name``) to ``variable``. No value checks
     (finiteness, range, shape) are performed.
 
     Args:
@@ -45,7 +55,7 @@ class ValidateSSH(Operator):
         self.variable = variable
 
     def _apply(self, ds):
-        return _validation.validate_ssh(ds, variable=self.variable)
+        return _tag(ds, {self.variable: SSH})
 
     def get_config(self) -> dict[str, Any]:
         return {"variable": self.variable}
@@ -54,10 +64,9 @@ class ValidateSSH(Operator):
 class ValidateVelocity(Operator):
     """Attach canonical CF metadata to a horizontal velocity pair ``(u, v)``.
 
-    Assigns the canonical zonal / meridional velocity attributes
-    (``units``, ``standard_name``, ``long_name``) to both components via
-    ``assign_attrs``. No value checks (finiteness, shape consistency) are
-    performed.
+    Assigns the attributes of ``geocontracts.UO`` and ``geocontracts.VO``
+    (``units``, ``standard_name``, ``long_name``) to the two components. No
+    value checks (finiteness, shape consistency) are performed.
 
     Args:
         u: Name of the eastward (zonal) velocity variable.
@@ -72,7 +81,7 @@ class ValidateVelocity(Operator):
         self.v = v
 
     def _apply(self, ds):
-        return _validation.validate_velocity(ds, u=self.u, v=self.v)
+        return _tag(ds, {self.u: UO, self.v: VO})
 
     def get_config(self) -> dict[str, Any]:
         return {"u": self.u, "v": self.v}

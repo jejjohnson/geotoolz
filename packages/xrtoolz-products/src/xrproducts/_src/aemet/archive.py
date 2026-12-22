@@ -35,9 +35,10 @@ from typing import cast
 import numpy as np
 import pandas as pd
 import xarray as xr
+from geocontracts import TimeRange
 
 from xrproducts._src.aemet.source import AemetSource
-from xrproducts.types import StationCollection, TimeRange
+from xrproducts._src.station import StationCollection
 
 
 @dataclass(frozen=True)
@@ -475,7 +476,7 @@ def _value_columns(gdf) -> list[str]:
 
 
 def _stations_from_geodataframe(gdf) -> StationCollection:
-    from xrproducts.types import Station
+    from xrproducts._src.station import Station
 
     def _opt(value):
         if value is None or (isinstance(value, float) and pd.isna(value)):

@@ -16,9 +16,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import xarray as xr
+from geocontracts import CH4_EMISSION_FLUX, apply_cf_attrs
 
 from xrproducts._src.local.openers._common import promote_lonlat
-from xrproducts.types import CH4_EMISSION_FLUX, apply_cf_attrs
 
 
 #: Seconds in a Julian year (365.25 d), the year in the ``a⁻¹`` conversions.

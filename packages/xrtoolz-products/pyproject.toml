@@ -23,10 +23,11 @@ classifiers = [
 # Core stays light: only the typed request vocabulary + base adapter
 # surface need these. Service clients (copernicusmarine, cdsapi, httpx,
 # geopandas, …) are lazily imported and gated behind the extras below.
-# This is what lets `xrtoolz` depend on the reader for its CF Variable
-# registry without dragging the archive clients into every install.
 dependencies = [
     "numpy>=1.26",
+    # BBox, TimeRange, the CF Variable registry and the validators, shared
+    # with the operators.
+    "geotoolz-contracts[xarray]>=0.0.0",
     # Great-circle distance for `Station.distance_to` (NumPy-only; JAX stays optional in geophysix).
     "geophysix>=0.0.3",
     "pandas>=2.1",

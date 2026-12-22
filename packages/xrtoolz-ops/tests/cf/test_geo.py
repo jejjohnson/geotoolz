@@ -1,4 +1,4 @@
-"""Tests for Layer-0 primitives in :mod:`xrops.cf`."""
+"""Tests for the coordinate encoders, variable selection and pixel metrics."""
 
 from __future__ import annotations
 
@@ -7,15 +7,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from xrops.cf import (
-    check_dataset_coords,
-    decode_cf_time,
-    rename_coords,
-    validate_latitude,
-    validate_longitude,
-    validate_time,
-)
-from xrops.geom import select_variables, subset_bbox, subset_time, subset_where
+from xrops.geom import select_variables
 from xrops.metrics import bias, correlation, mae, mse, nrmse, rmse
 from xrops.transforms.encoders import (
     lat_90_to_180,
@@ -76,178 +68,7 @@ def test_lat_round_trip_is_identity():
     np.testing.assert_allclose(lat_180_to_90(lat_90_to_180(lats)), lats)
 
 
-# ---------- validation -------------------------------------------------------
-
-
-def test_validate_longitude_renames_and_wraps():
-    ds = xr.Dataset(
-        {"x": (("longitude",), np.array([0.0]))},
-        coords={"longitude": np.array([200.0])},
-    )
-    out = validate_longitude(ds)
-    assert "lon" in out.coords
-    assert "longitude" not in out.coords
-    np.testing.assert_allclose(out["lon"].values, np.array([-160.0]))
-    assert out["lon"].attrs["units"] == "degrees_east"
-    assert out["lon"].attrs["standard_name"] == "longitude"
-
-
-def test_validate_longitude_preserves_existing_attrs():
-    ds = xr.Dataset(
-        coords={"lon": xr.DataArray([10.0], attrs={"provenance": "ERA5"})},
-    )
-    out = validate_longitude(ds)
-    assert out["lon"].attrs["provenance"] == "ERA5"
-    assert out["lon"].attrs["units"] == "degrees_east"
-
-
-def test_validate_latitude_renames_and_wraps():
-    ds = xr.Dataset(coords={"latitude": np.array([100.0])})
-    out = validate_latitude(ds)
-    assert "lat" in out.coords and "latitude" not in out.coords
-    np.testing.assert_allclose(out["lat"].values, np.array([-80.0]))
-    assert out["lat"].attrs["units"] == "degrees_north"
-
-
-def test_validate_longitude_raises_when_missing():
-    ds = xr.Dataset({"x": ("foo", [1.0])}, coords={"foo": [0.0]})
-    with pytest.raises(KeyError, match="longitude"):
-        validate_longitude(ds)
-
-
-def test_rename_coords_ignores_missing_keys():
-    ds = xr.Dataset(coords={"lon": [1.0]})
-    out = rename_coords(ds, {"longitude": "lon", "time": "t"})
-    assert list(out.coords) == ["lon"]
-
-
-# ---------- decode_cf_time / validate_time / check_dataset_coords ------------
-
-
-def test_decode_cf_time_with_units():
-    ds = xr.Dataset({"ssh": ("time", [1.0, 2.0])}, coords={"time": [0, 1]})
-    out = decode_cf_time(ds, units="days since 2000-01-01")
-    assert np.issubdtype(out["time"].dtype, np.datetime64)
-
-
-def test_decode_cf_time_noop_when_already_datetime():
-    time = pd.date_range("2000-01-01", periods=3)
-    ds = xr.Dataset({"ssh": ("time", [1.0, 2.0, 3.0])}, coords={"time": time})
-    out = decode_cf_time(ds)
-    xr.testing.assert_identical(ds, out)
-
-
-def test_decode_cf_time_no_units_no_op_for_integers():
-    ds = xr.Dataset({"ssh": ("time", [1.0])}, coords={"time": [42]})
-    out = decode_cf_time(ds)
-    assert out["time"].values[0] == 42
-
-
-def test_validate_time_coerces_string():
-    ds = xr.Dataset({"ssh": ("time", [1.0])}, coords={"time": ["2000-01-01"]})
-    out = validate_time(ds)
-    assert np.issubdtype(out["time"].dtype, np.datetime64)
-
-
-def test_validate_time_noop_already_datetime():
-    time = pd.date_range("2000-01-01", periods=3)
-    ds = xr.Dataset({"ssh": ("time", [1.0, 2.0, 3.0])}, coords={"time": time})
-    out = validate_time(ds)
-    assert np.issubdtype(out["time"].dtype, np.datetime64)
-
-
-def test_validate_time_does_not_mutate_input():
-    time = pd.date_range("2000-01-01", periods=2)
-    ds = xr.Dataset({"ssh": ("time", [1.0, 2.0])}, coords={"time": time})
-    _ = validate_time(ds)
-    xr.testing.assert_identical(
-        ds["time"], xr.DataArray(time, dims="time", name="time")
-    )
-
-
-def test_check_dataset_coords_passes_valid(ds_global):
-    from xrops.cf import validate_latitude, validate_longitude
-
-    ds = validate_longitude(validate_latitude(ds_global))
-    check_dataset_coords(ds, require=("time", "lat", "lon"))
-
-
-def test_check_dataset_coords_raises_on_missing():
-    ds = xr.Dataset(coords={"lat": [0.0], "lon": [0.0]})
-    with pytest.raises(AssertionError, match="time"):
-        check_dataset_coords(ds)
-
-
-def test_check_dataset_coords_custom_require(ds_global):
-    check_dataset_coords(ds_global, require=("time",))
-
-
-def test_check_dataset_coords_validate_false_skips_roundtrip(ds_global):
-    check_dataset_coords(ds_global, require=("time", "lat", "lon"), validate=False)
-
-
-def test_check_dataset_coords_sorted_missing_in_message():
-    ds = xr.Dataset()
-    with pytest.raises(AssertionError, match="lat") as exc_info:
-        check_dataset_coords(ds, require=("time", "lat", "lon"))
-    assert "lon" in str(exc_info.value)
-    assert "time" in str(exc_info.value)
-
-
-def test_check_dataset_coords_rejects_data_var_with_required_name():
-    """A data variable named ``time`` does not satisfy the schema —
-    ``.sel(time=...)`` and other coord-based ops still need the name to
-    be a coordinate."""
-    ds = xr.Dataset({"time": ("row", [0, 1, 2])})
-    with pytest.raises(AssertionError, match="time"):
-        check_dataset_coords(ds, require=("time",))
-
-
-def test_validate_time_unit_seconds_since_epoch():
-    """Numeric times need an explicit ``unit`` — without it,
-    pandas would interpret 1.0 as one nanosecond past the epoch."""
-    ds = xr.Dataset({"ssh": ("time", [1.0])}, coords={"time": [1.0]})
-    out = validate_time(ds, unit="s")
-    assert out["time"].values[0] == np.datetime64("1970-01-01T00:00:01")
-
-
-def test_validate_time_preserves_attrs():
-    time = pd.date_range("2000-01-01", periods=2)
-    ds = xr.Dataset({"ssh": ("time", [1.0, 2.0])}, coords={"time": time})
-    ds["time"].attrs["standard_name"] = "time"
-    ds["time"].attrs["axis"] = "T"
-    out = validate_time(ds)
-    assert out["time"].attrs == {"standard_name": "time", "axis": "T"}
-
-
 # ---------- subset -----------------------------------------------------------
-
-
-def test_subset_bbox_restricts_to_box(ds_global):
-    out = subset_bbox(ds_global, lon_bnds=(-30.0, 30.0), lat_bnds=(-20.0, 20.0))
-    assert float(out.lon.min()) >= -30.0
-    assert float(out.lon.max()) <= 30.0
-    assert float(out.lat.min()) >= -20.0
-    assert float(out.lat.max()) <= 20.0
-
-
-def test_subset_time_slices_range(ds_global):
-    out = subset_time(ds_global, "2001-06-01", "2001-08-31")
-    assert pd.Timestamp(out.time.min().values) >= pd.Timestamp("2001-06-01")
-    assert pd.Timestamp(out.time.max().values) <= pd.Timestamp("2001-08-31")
-
-
-def test_subset_where_drops_outside_range():
-    ds = xr.Dataset({"x": ("i", np.array([-5.0, 0.0, 5.0, 10.0]))})
-    out = subset_where(ds, "x", min_val=-1.0, max_val=6.0)
-    np.testing.assert_array_equal(out["x"].values, np.array([0.0, 5.0]))
-
-
-def test_subset_where_can_preserve_shape_with_nan():
-    ds = xr.Dataset({"x": ("i", np.array([-5.0, 0.0, 5.0, 10.0]))})
-    out = subset_where(ds, "x", min_val=-1.0, max_val=6.0, drop=False)
-    assert np.isnan(out["x"].values[0]) and np.isnan(out["x"].values[3])
-    np.testing.assert_array_equal(out["x"].values[1:3], np.array([0.0, 5.0]))
 
 
 def test_select_variables_accepts_single_string(ds_global):

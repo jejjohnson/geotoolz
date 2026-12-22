@@ -31,6 +31,13 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import xarray as xr
+from geocontracts import (
+    BBox,
+    DepthRange,
+    PressureLevels,
+    TimeRange,
+    Variable,
+)
 
 from xrproducts._src.aemet.geo import canonical_province, community_for
 from xrproducts._src.aemet.parsers import (
@@ -49,15 +56,7 @@ from xrproducts._src.aemet.schema import (
 )
 from xrproducts._src.base import DatasetInfo, DataSource
 from xrproducts._src.credentials import AEMETCredentials, load_aemet
-from xrproducts.types import (
-    BBox,
-    DepthRange,
-    PressureLevels,
-    Station,
-    StationCollection,
-    TimeRange,
-    Variable,
-)
+from xrproducts._src.station import Station, StationCollection
 
 
 AEMET_BASE_URL = "https://opendata.aemet.es/opendata/api"

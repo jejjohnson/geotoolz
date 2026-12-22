@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from geocontracts import BBox, PressureLevels, TimeRange
 
 from xrproducts import (
     CDSCredentials,
@@ -13,7 +14,6 @@ from xrproducts import (
     CMEMSCredentials,
     CMEMSSource,
 )
-from xrproducts.types import BBox, PressureLevels, TimeRange
 
 
 class FakeCmemsClient:

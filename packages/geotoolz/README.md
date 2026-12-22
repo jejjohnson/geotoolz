@@ -9,7 +9,7 @@
 
 > The [geotoolz monorepo](https://github.com/jejjohnson/geotoolz) in one install.
 
-`pip install geotoolz` installs the six packages of the stack. The umbrella
+`pip install geotoolz` installs the seven packages of the stack. The umbrella
 holds no code; import each package under its own name:
 
 | Distribution | Import | Use it for |
@@ -20,6 +20,7 @@ holds no code; import each package under its own name:
 | `geotoolz-cloud` | `geocloud` | Object storage and COG reads |
 | `geotoolz-products` | `geoproducts` | Readers for Earth-observation products |
 | `geotoolz-array` | `geoarray` | `GeoArray`, the carrier every package takes and returns |
+| `geotoolz-contracts` | `geocontracts` | What data must be: CF variables, boxes and time ranges, contracts |
 
 ```python
 import geoops as gz

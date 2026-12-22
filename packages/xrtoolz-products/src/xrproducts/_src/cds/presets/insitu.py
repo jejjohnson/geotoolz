@@ -20,9 +20,7 @@ baked into the product).
 
 from __future__ import annotations
 
-from xrproducts._src.base import DatasetInfo, DatasetKind
-from xrproducts._src.cds.profiles import INSITU_LAND, INSITU_MARINE
-from xrproducts.types import (
+from geocontracts import (
     AIR_TEMPERATURE,
     DEW_POINT_TEMPERATURE,
     FRESH_SNOW,
@@ -37,6 +35,9 @@ from xrproducts.types import (
     WIND_SPEED,
     BBox,
 )
+
+from xrproducts._src.base import DatasetInfo, DatasetKind
+from xrproducts._src.cds.profiles import INSITU_LAND, INSITU_MARINE
 
 
 # CDS surface-land ``variable`` enum (schema 2.0.0, fetched 2026-04-24):

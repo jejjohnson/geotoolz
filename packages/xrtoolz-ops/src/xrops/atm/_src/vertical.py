@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import xarray as xr
 from diagnostix import columns
+from geocontracts import Variable, apply_cf_attrs
 from geophysix.thermo import (
     hypsometric_height as geophysix_hypsometric_height,
     virtual_temperature,
 )
-from xrproducts.types import Variable, apply_cf_attrs
 
 from xrops._src.columns import on_columns
 

@@ -6,8 +6,8 @@ or from CF standard names, and measure grid resolution.
 
 !!! note "CF standard names"
     `RenameToCFStandardNames` / `RenameFromCFStandardNames` use the curated
-    `Variable` registry that now lives in
-    [`xrproducts.types`](../reader.md) — the same
+    `Variable` registry of
+    [`geocontracts`](../../../contracts/api.md) — the same
     registry that drives the colormap lookup in `xrops.viz`.
 
 ## Coordinate validation
@@ -35,24 +35,8 @@ or from CF standard names, and measure grid resolution.
 ## Functional primitives (Layer 0)
 
 These pure functions back the operators above; each takes `xr.DataArray`/`xr.Dataset` and a `dim:` argument.
-
-::: xrops.cf.check_dataset_coords
-
-::: xrops.cf.validate_longitude
-
-::: xrops.cf.validate_latitude
-
-::: xrops.cf.validate_time
-
-::: xrops.cf.decode_cf_time
-
-::: xrops.cf.rename_coords
-
-::: xrops.cf.rename_variables
-
-::: xrops.cf.rename_to_cf_standard_names
-
-::: xrops.cf.rename_from_cf_standard_names
+The coordinate validators and the renames are in
+[`geocontracts.cf`](../../../contracts/api.md).
 
 ::: xrops.geom.calc_latlon
 

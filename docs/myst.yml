@@ -25,7 +25,7 @@ project:
   title: geotoolz
   description: >-
     The geostack: find, read, cut and compute on Earth-observation data, one
-    composable stack of five packages.
+    composable stack of small packages.
   github: https://github.com/jejjohnson/geotoolz
   authors:
     - name: J. Emmanuel Johnson
@@ -44,6 +44,7 @@ project:
     - xarray/api/**
     - array/api/**
     - array/api.md
+    - contracts/api.md
     - cloud/api.md
     - products/api.md
   toc:
@@ -257,6 +258,10 @@ project:
           children:
             - file: array/notebooks/swath_averaging_kernels.ipynb
               title: "Swaths and averaging kernels"
+    - title: "Contracts — geocontracts"
+      children:
+        - file: contracts/geocontracts.md
+          title: "Overview"
     - title: "xarray lane — xrtoolz"
       children:
         - file: xarray/index.md

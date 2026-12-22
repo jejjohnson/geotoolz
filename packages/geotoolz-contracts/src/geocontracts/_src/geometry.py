@@ -3,6 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
+
+
+def wrap_180(lon: Any) -> Any:
+    """Longitudes (a number or an array) in ``[-180, 180)``."""
+    return (lon + 180.0) % 360.0 - 180.0
 
 
 @dataclass(frozen=True)
@@ -65,15 +71,13 @@ class BBox:
 
     def to_180(self) -> BBox:
         """Return a copy with longitudes normalized to ``[-180, 180]``."""
-
-        def _w(x: float) -> float:
-            return ((x + 180.0) % 360.0) - 180.0
-
         # A full-globe box has identical endpoints under modulo (both map
         # to -180); preserve the canonical span instead of collapsing it.
         if self.lon_max - self.lon_min == 360.0:
             return BBox(-180.0, 180.0, self.lat_min, self.lat_max)
-        return BBox(_w(self.lon_min), _w(self.lon_max), self.lat_min, self.lat_max)
+        return BBox(
+            wrap_180(self.lon_min), wrap_180(self.lon_max), self.lat_min, self.lat_max
+        )
 
     def to_360(self) -> BBox:
         """Return a copy with longitudes normalized to ``[0, 360]``."""

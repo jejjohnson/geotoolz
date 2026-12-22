@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from xrproducts.types import (
+from geocontracts import (
     AIR_TEMPERATURE,
     AIR_TEMPERATURE_DAILY_MAX,
     AIR_TEMPERATURE_DAILY_MEAN,

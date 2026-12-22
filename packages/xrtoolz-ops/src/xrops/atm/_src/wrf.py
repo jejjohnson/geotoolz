@@ -19,9 +19,9 @@ from pathlib import Path
 
 import numpy as np
 import xarray as xr
+from geocontracts import Variable, apply_cf_attrs
 from geophysix.constants import STANDARD
 from geophysix.thermo import temperature_from_potential_temperature
-from xrproducts.types import Variable, apply_cf_attrs
 
 
 #: Gravitational acceleration WRF itself uses for the geopotential [m s⁻²]; the

@@ -23,9 +23,9 @@ import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
+from geocontracts import BBox, TimeRange, resolve, validate_variable
 
-from xrproducts import BBox, CDSCredentials, CDSInsituArchive, CDSSource, TimeRange
-from xrproducts.types import resolve, validate_variable
+from xrproducts import CDSCredentials, CDSInsituArchive, CDSSource
 
 
 # ---- helpers -------------------------------------------------------------
@@ -196,6 +196,6 @@ def test_timerange_still_rejects_inverted_windows():
 
 
 def test_registry_is_importable_from_the_top_level():
-    from xrproducts import REGISTRY
+    from geocontracts import REGISTRY
 
     assert "ssh" in REGISTRY

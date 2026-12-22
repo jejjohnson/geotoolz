@@ -7,8 +7,7 @@ reflectance / primary production) — each theme is a separate
 
 from __future__ import annotations
 
-from xrproducts._src.base import DatasetInfo, DatasetKind
-from xrproducts.types import (
+from geocontracts import (
     BBP443,
     CHL,
     KD490,
@@ -23,6 +22,8 @@ from xrproducts.types import (
     ZSD,
     BBox,
 )
+
+from xrproducts._src.base import DatasetInfo, DatasetKind
 
 
 OC_DATASETS: dict[str, DatasetInfo] = {
