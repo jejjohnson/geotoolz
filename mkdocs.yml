@@ -196,6 +196,7 @@ nav:
       - Domain Physics:
           - Oceanography: xarray/api/ocn.md
           - Atmosphere: xarray/api/atm.md
+          - Lagrangian: xarray/api/lagrangian.md
       - Diagnostics:
           - Metrics: xarray/api/metrics.md
           - Budgets: xarray/api/budgets.md
