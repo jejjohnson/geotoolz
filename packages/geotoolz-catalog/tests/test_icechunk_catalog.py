@@ -20,12 +20,12 @@ from geocatalog.backends import (
     InMemoryGeoCatalog,
 )
 from geocatalog.build import CollectionSchema, create_collection
-from tests.conftest import needs_duckdb
+from tests.conftest import needs_duckdb, needs_icechunk
 from tests.icechunk_collections import commit_rows
 from tests.test_protocol_surface import _protocol_members
 
 
-pytest.importorskip("icechunk")
+pytestmark = needs_icechunk
 
 SCHEMA = CollectionSchema(
     cell_degrees=1.0,

@@ -128,6 +128,10 @@ needs_duckdb = pytest.mark.skipif(
     importlib.util.find_spec("duckdb") is None, reason="needs the [duckdb] extra"
 )
 
+needs_icechunk = pytest.mark.skipif(
+    importlib.util.find_spec("icechunk") is None, reason="needs the [icechunk] extra"
+)
+
 #: Every way a catalog reaches a user: built in memory, wrapped in DuckDB,
 #: and written to GeoParquet then opened lazily by DuckDB.
 CATALOG_BACKENDS = [

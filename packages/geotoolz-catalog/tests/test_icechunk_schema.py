@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import math
 import subprocess
@@ -21,11 +20,8 @@ from geocatalog._src.backends.icechunk.row import decode_row, encode_row
 from geocatalog._src.backends.icechunk.schema import SCHEMA_ATTR
 from geocatalog.backends import CollectionSchemaError
 from geocatalog.build import CollectionSchema, create_collection
+from tests.conftest import needs_icechunk
 
-
-needs_icechunk = pytest.mark.skipif(
-    importlib.util.find_spec("icechunk") is None, reason="needs the [icechunk] extra"
-)
 
 PERMIAN_TILE = shapely.box(-103.62, 31.52, -102.45, 32.51)
 SCHEMA = CollectionSchema(
