@@ -7,6 +7,7 @@ import pytest
 import rasterio
 from affine import Affine
 from geoarray import GeoArray
+from geocontracts import BBox
 from shapely.geometry import Point, box
 
 from geoproducts import toy_sensor
@@ -319,7 +320,7 @@ def test_cmsourceraster_read_window_rejects_antimeridian_bbox():
         crs=rasterio.crs.CRS.from_user_input(g["crs"]),
     )
     with pytest.raises(ValueError, match="antimeridian"):
-        raster.read_window((179.0, -1.0, -179.0, 1.0))
+        raster.read_window(BBox(179.0, -179.0, -1.0, 1.0))
 
 
 def test_rasterize_sources_like_takes_any_raster_source():
@@ -363,12 +364,12 @@ def test_cmsourceraster_reads_return_geoarrays():
     )
     assert raster.grid == raster.load().grid
     lon, lat = _grid_lonlat_at(g, row=50, col=50)
-    bbox = (lon - 0.005, lat - 0.005, lon + 0.005, lat + 0.005)
+    bbox = BBox(lon - 0.005, lon + 0.005, lat - 0.005, lat + 0.005)
     crop = raster.read_window(bbox)
     assert isinstance(crop, GeoArray)
     assert crop.grid.res == (30.0, 30.0)
     assert np.asarray(crop).sum() == 1
-    assert isinstance(raster.read_polygon(box(*bbox)), GeoArray)
+    assert isinstance(raster.read_polygon(box(*bbox.bounds)), GeoArray)
     warped = raster.read_window_to_crs(bbox, "EPSG:4326")
     assert isinstance(warped, GeoArray)
     assert warped.crs.to_epsg() == 4326

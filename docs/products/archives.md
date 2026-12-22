@@ -61,8 +61,9 @@ axis, and the whole lot composes into a single `Request`.
 ## Credentials
 
 Each `load_*` helper resolves in a fixed order — explicit arguments, then
-environment variables, then a `.env` walked up from the working directory, then
-the service's own dotfile (`~/.cmems`, `~/.cdsapirc`). Adapters constructed with
+`path=` (a config file; the lookup stops there), then environment variables,
+then a `.env` walked up from the working directory, then the service's own
+dotfile (`~/.cmems`, `~/.cdsapirc`, `~/.aemet`). Adapters constructed with
 `credentials=None` run that resolution automatically, so a notebook started
 under `docs/` still picks up the project-root `.env`.
 

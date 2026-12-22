@@ -18,7 +18,8 @@ paths:
 | HTTP API calls with retries, `Retry-After`, atomic writes of response chunks (in a reader) | `geoproducts._src.net` (`retrying`, `retry_after_seconds`, `stream_to_file`); a plain URL or object download is `geocloud.files.download` |
 | Listing / downloading public S3 buckets without credentials (in a reader) | `geoproducts._src.s3` (unsigned `geocloud.files` calls) |
 | Atomic file writes, owner-only credential files | `geoproducts._src.files`, `geoproducts._src.credentials` |
-| Lon/lat bbox validation, UTC times for an API query | `geoproducts._src.query` |
+| A box or a time window in a request | `geocontracts.BBox`, `geocontracts.TimeRange`; for an API that cannot cross the antimeridian, `geoproducts._src.query` (`boxes_of`, `single_box`) |
+| Credentials of a service with its own config file | `geoproducts._src.credentials.find_credentials` |
 | HDF5 / NetCDF / HDF4 reads from any location, CF scale/offset/fill decoding | `geocloud.hdf` (`read_netcdf`, `read_hdf`, `open_hdf5`, `PackedVariable`); a product reader on one grid, `geoproducts._src.hdf.PackedGridReader` |
 | A local file for a remote URI (HDF4, memory-mapped binaries) | `geocloud.cache.localize` |
 | fsspec for xarray / zarr / pyarrow / geopandas | `geocloud.fs.filesystem` — never s3fs / gcsfs / adlfs |

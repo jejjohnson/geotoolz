@@ -45,6 +45,16 @@ class BBox:
         return cls(lon_min, lon_max, lat_min, lat_max)
 
     @classmethod
+    def from_bounds(cls, west: float, south: float, east: float, north: float) -> BBox:
+        """Build from the order of GeoJSON, STAC and shapely.
+
+        Example:
+            >>> BBox.from_bounds(-104.5, 31.0, -101.5, 33.5)
+            BBox(lon_min=-104.5, lon_max=-101.5, lat_min=31.0, lat_max=33.5)
+        """
+        return cls(west, east, south, north)
+
+    @classmethod
     def global_(cls) -> BBox:
         """Whole-globe bounding box in ``[-180, 180]`` convention."""
         return cls(-180.0, 180.0, -90.0, 90.0)
@@ -67,10 +77,17 @@ class BBox:
         """Latitude extent in degrees."""
         return self.lat_max - self.lat_min
 
+    @property
+    def bounds(self) -> tuple[float, float, float, float]:
+        """``(west, south, east, north)``, the inverse of :meth:`from_bounds`."""
+        return self.lon_min, self.lat_min, self.lon_max, self.lat_max
+
     # ---- normalization ----------------------------------------------------
 
     def to_180(self) -> BBox:
         """Return a copy with longitudes normalized to ``[-180, 180]``."""
+        if -180.0 <= self.lon_min <= 180.0 and -180.0 <= self.lon_max <= 180.0:
+            return self  # exact, and an edge at 180 stays there
         # A full-globe box has identical endpoints under modulo (both map
         # to -180); preserve the canonical span instead of collapsing it.
         if self.lon_max - self.lon_min == 360.0:
@@ -88,6 +105,26 @@ class BBox:
         return BBox(
             self.lon_min % 360.0, self.lon_max % 360.0, self.lat_min, self.lat_max
         )
+
+    def split_antimeridian(self) -> tuple[BBox, ...]:
+        """The box in ``[-180, 180]``, in two parts if it crosses ±180°.
+
+        For a service whose boxes cannot wrap: ask for each part. The western
+        part, which ends at 180, comes first.
+
+        Example:
+            >>> [box.bounds for box in BBox(170.0, 190.0, -5.0, 5.0).split_antimeridian()]
+            [(170.0, -5.0, 180.0, 5.0), (-180.0, -5.0, -170.0, 5.0)]
+        """  # noqa: E501
+        box = self.to_180()
+        if not box.crosses_antimeridian:
+            return (box,)
+        parts = (
+            BBox(box.lon_min, 180.0, box.lat_min, box.lat_max),
+            BBox(-180.0, box.lon_max, box.lat_min, box.lat_max),
+        )
+        # a box that only touches the antimeridian has one part without width
+        return tuple(part for part in parts if part.width > 0.0) or parts[:1]
 
     # ---- serializers ------------------------------------------------------
 

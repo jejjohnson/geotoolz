@@ -36,11 +36,12 @@ from typing import TYPE_CHECKING
 
 from affine import Affine
 from geoarray import Grid
+from geocontracts import BBox
 from rasterio.errors import RasterioIOError
 from shapely.geometry import box
 from shapely.geometry.base import BaseGeometry
 
-from geoproducts._src.query import validate_lonlat_bbox
+from geoproducts._src.query import single_box
 from geoproducts.carbonmapper.api_queries import (
     CMSceneNotPublished,
     CMTileItem,
@@ -61,7 +62,6 @@ if TYPE_CHECKING:
     from geoarray import GeoArray, RasterSource
 
 
-BBox = tuple[float, float, float, float]  # (W, S, E, N) in WGS-84
 PathLike = str | Path
 
 _log = logging.getLogger(__name__)
@@ -748,7 +748,7 @@ class CMImageRaster:
         return self.grid.affine
 
     @property
-    def bounds(self) -> BBox:
+    def bounds(self) -> tuple[float, float, float, float]:
         """``(minx, miny, maxx, maxy)`` of the ``cmf`` grid, in :attr:`crs`."""
         return self.grid.bounds
 
@@ -822,22 +822,21 @@ class CMImageRaster:
 
     def read_window(
         self,
-        bounds_4326: BBox,
+        bbox: BBox,
         *,
         bands: Iterable[str] = CM_L2B_BANDS,
     ) -> dict[str, RasterSource | None]:
-        """Read a WGS-84 bbox window from the requested bands (lazy).
+        """Read a lon/lat box from the requested bands (lazy).
 
         Raises:
-            ValueError: If ``bounds_4326`` is malformed or crosses the
-                antimeridian (``W > E``) — split such windows in two.
+            ValueError: If ``bbox`` crosses the antimeridian — read each box
+                of ``bbox.split_antimeridian()``.
         """
-        validate_lonlat_bbox(bounds_4326)
-        return self.read_polygon(box(*bounds_4326), bands=bands)
+        return self.read_polygon(box(*single_box(bbox).bounds), bands=bands)
 
     def read_window_to_crs(
         self,
-        bounds_4326: BBox,
+        bbox: BBox,
         crs_dst: str,
         *,
         bands: Iterable[str] = CM_L2B_BANDS,
@@ -850,7 +849,7 @@ class CMImageRaster:
         from geoarray.interop.georeader import from_georeader, source_to_georeader
         from georeader import read
 
-        crops = self.read_window(bounds_4326, bands=bands)
+        crops = self.read_window(bbox, bands=bands)
         return {
             band: (
                 from_georeader(read.read_to_crs(source_to_georeader(geo), crs_dst))
@@ -918,8 +917,6 @@ __all__ = [
     "DEFAULT_L2B_CH4_COLLECTION_CANDIDATES",
     "DEFAULT_L2B_RGB_COLLECTION",
     "DEFAULT_L2B_RGB_COLLECTION_CANDIDATES",
-    "BBox",
-    "BBox",
     "CMImageRaster",
     "CMImageRaster",
     "l2b_collection_candidates_for_spec",

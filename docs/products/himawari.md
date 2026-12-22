@@ -62,13 +62,14 @@ bucket: str = aws.bucket("H09")                      # 'noaa-himawari9'
 ```
 
 ```python
-from datetime import datetime
 from pathlib import Path
+
+from geocontracts import TimeRange
 
 from geoproducts.himawari import aws
 
 segments: list[aws.Segment] = aws.list_segments(
-    start=datetime(2026, 10, 7, 3, 0),     # one 10-minute slot (naive → UTC)
+    time=TimeRange.parse("2026-10-07T03:00", "2026-10-07T03:09"),  # one 10-minute slot (UTC)
     band=13,                               # clean longwave window, 10.4 µm
     segments=[5, 6],                       # the strips over 10°N – 10°S
 )                                          # 2 segments, ~3 MB each
@@ -83,17 +84,17 @@ read many small windows of the full disk.
 ## Read and calibrate
 
 ```python
-from datetime import datetime
 from pathlib import Path
 
 from geoarray import GeoArray
+from geocontracts import TimeRange
 
 from geoproducts import himawari
 from geoproducts.himawari import aws
 
 paths: list[Path] = [
     aws.download(s, "data/ahi")
-    for s in aws.list_segments(start=datetime(2026, 10, 7, 3, 0), band=13, segments=[5, 6])
+    for s in aws.list_segments(time=TimeRange.parse("2026-10-07T03:00", "2026-10-07T03:09"), band=13, segments=[5, 6])
 ]
 reader: himawari.Reader = himawari.Reader(paths, calibration="brightness_temperature")
 segs: tuple[int, ...] = reader.segments              # (5, 6) · grid (1, 5500, 5500), 2000 m
@@ -102,7 +103,7 @@ aoi: tuple[float, float, float, float] = (110.0, -5.0, 120.0, 5.0)    # lon/lat 
 bt: GeoArray = reader.read_from_bounds(aoi, crs_bounds="EPSG:4326")    # (1, 546, 477) float32 · K
 
 jp: aws.Segment = aws.list_segments(
-    start=datetime(2026, 10, 7, 3, 0), sector="Japan", band=3, area="JP01"
+    time=TimeRange.parse("2026-10-07T03:00", "2026-10-07T03:09"), sector="Japan", band=3, area="JP01"
 )[0]
 red: himawari.Reader = himawari.Reader(aws.download(jp, "data/ahi"), calibration="reflectance")  # (1, 4800, 6000) · 0.5 km
 gain: float = red.header.updated_gain                # 0.30901666 — the file's own coefficient
@@ -131,13 +132,14 @@ NetCDF-4 files under `AHI-L2-FLDK-Clouds/`: `CMSK` (cloud mask),
 Reading them needs `[himawari]` (h5py).
 
 ```python
-from datetime import datetime
 from pathlib import Path
+
+from geocontracts import TimeRange
 
 from geoproducts import himawari
 from geoproducts.himawari import aws
 
-cmsk: aws.L2File = aws.list_l2(start=datetime(2026, 10, 7, 3, 0))[0]  # one CMSK file, ~370 MB
+cmsk: aws.L2File = aws.list_l2(time=TimeRange.parse("2026-10-07T03:00", "2026-10-07T03:09"))[0]  # one CMSK file, ~370 MB
 path: Path = aws.download(cmsk, "data/ahi")
 mask: himawari.L2Reader = himawari.L2Reader(path)            # (2, 5500, 5500) int8 · fill -128
 bands: tuple[str, ...] = mask.variables                      # ('CloudMaskBinary', 'CloudMask')
@@ -155,24 +157,23 @@ and 2 km bands of the Japan area — and a full-disk L2 mask — on one grid.
 This is the figure above:
 
 ```python
-from datetime import datetime
-
 from geoarray import GeoArray
+from geocontracts import TimeRange
 
 import geoproducts
 from geoproducts import himawari
 from geoproducts.himawari import aws
 
-SLOT: datetime = datetime(2026, 10, 7, 3, 0)         # 12:00 in Japan
+SLOT: TimeRange = TimeRange.parse("2026-10-07T03:00", "2026-10-07T03:09")  # 12:00 in Japan
 
 
 def jp01(band: int, calibration: str) -> himawari.Reader:
     """One band of the JP01 Japan area at ``SLOT``."""
-    seg: aws.Segment = aws.list_segments(start=SLOT, sector="Japan", band=band, area="JP01")[0]
+    seg: aws.Segment = aws.list_segments(time=SLOT, sector="Japan", band=band, area="JP01")[0]
     return himawari.Reader(aws.download(seg, "data/ahi"), calibration=calibration)
 
 
-cmsk: aws.L2File = aws.list_l2(start=SLOT)[0]       # ~370 MB
+cmsk: aws.L2File = aws.list_l2(time=SLOT)[0]       # ~370 MB
 scene: GeoArray = geoproducts.stack([
     jp01(13, "brightness_temperature"),                         # reference: the 2 km grid
     *(jp01(b, "reflectance") for b in (1, 2, 3, 4, 5)),         # 1 km / 0.5 km → averaged
@@ -188,21 +189,20 @@ stretches on the matching AHI bands. Each is ready for
 [Recipes and presets](concepts.md#recipes-and-presets)).
 
 ```python
-from datetime import datetime
-
 from geoarray import GeoArray
+from geocontracts import TimeRange
 
 import geoproducts
 import geoops as gz
 from geoproducts import himawari
 from geoproducts.himawari import aws
 
-SLOT: datetime = datetime(2026, 10, 7, 3, 0)
+SLOT: TimeRange = TimeRange.parse("2026-10-07T03:00", "2026-10-07T03:09")
 
 
 def jp01(band: int, calibration: str) -> himawari.Reader:
     """One band of the JP01 Japan area at ``SLOT``."""
-    seg: aws.Segment = aws.list_segments(start=SLOT, sector="Japan", band=band, area="JP01")[0]
+    seg: aws.Segment = aws.list_segments(time=SLOT, sector="Japan", band=band, area="JP01")[0]
     return himawari.Reader(aws.download(seg, "data/ahi"), calibration=calibration)
 
 

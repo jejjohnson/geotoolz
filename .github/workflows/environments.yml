@@ -429,10 +429,11 @@ jobs:
               assert "geotoolz-products[local]" in str(exc), exc
           else:
               raise AssertionError("open_ghgsat_ch4_l2 ran without xarray")
-          from datetime import datetime
+          from geocontracts import TimeRange
 
+          day = TimeRange.parse("2026-01-01", "2026-01-02")
           try:
-              geoproducts.goes.aws.list_files(satellite="G19", start=datetime(2026, 1, 1))
+              geoproducts.goes.aws.list_files(satellite="G19", time=day)
           except ImportError as exc:
               assert "geotoolz-products[goes]" in str(exc), exc
           else:

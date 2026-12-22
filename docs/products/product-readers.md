@@ -123,8 +123,8 @@ add it here first.
 | `_src.net` | `retrying` (one retry loop for raising *and* response-returning clients), `retry_after_seconds` (`Retry-After` or backoff, clamped), `stream_to_file` (atomic `.part` writes), `bearer_headers_for` (a token only ever sent to its own host) | `carbonmapper`, `_src.s3` |
 | `_src.s3` | anonymous public buckets, unsigned through `geocloud.files`: `list_objects`, `download_object`, `object_url` (retries come from geotoolz-cloud) | `goes.aws`, `himawari.aws` |
 | `_src.files` | `atomic_path` / `atomic_write_text` / `write_private_json` — complete-or-absent writes; `private=True` is owner-only (`0600`) from the first byte | `himawari.aws`, `_src.credentials`, `_src.net` |
-| `_src.credentials` | `auth_path(provider)` (`~/.geoproducts/auth_<provider>.json`), `read_json_config`, `write_private_json`, `jwt_expiry` | `carbonmapper` |
-| `_src.query` | `validate_lonlat_bbox`, `as_utc`, `rfc3339_utc`, `time_interval` (STAC / OGC ranges) | `carbonmapper`, `goes.aws`, `himawari.aws` |
+| `_src.credentials` | `auth_path(provider)` (`~/.geoproducts/auth_<provider>.json`), `read_json_config`, `write_private_json`, `jwt_expiry`; `find_credentials`, the one lookup for a service with its own config file | `carbonmapper`; `cmems`, `cds`, `aemet` |
+| `_src.query` | `boxes_of` (one box, or two across the antimeridian), `single_box`, `as_utc`; a request takes `geocontracts.BBox` and `TimeRange` | `carbonmapper` |
 | `_src.constants` | `load_csv` / `load_json` for packaged tables; `band_values` for one number per band (centre wavelength, FWHM) from a `BANDS` table | `toy_sensor`, `goes`, `himawari` |
 | `_src.extras` | `require`, `missing_extra`, `install_hint` for optional dependencies | every extra-gated feature |
 
