@@ -10,7 +10,7 @@
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     column-gap: 96px;
-    margin-top: 160px;
+    margin-top: 36px;
   }
   .pkg-card { border-radius: 16px; border: 1.5px solid var(--accent); background: var(--tint); padding: 16px; }
   .pkg-card .verb { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
@@ -76,8 +76,6 @@
 <script src="_connect.js"></script>
 <script>
   const X = "#64748b";
-  wire("p-products", "p-geoops", { from: "top", to: "top", bend: 140, dashed: true, color: X, fromShift: -40, toShift: 30,
-        label: "<span class='t'>[operators]</span><span class='s'>sensor presets</span>" });
   wire("p-catalog", "p-patcher", { from: "right", to: "left", dashed: true, color: X,
         label: "<span class='t'>[patch]</span>", dy: -18 });
   wire("p-products", "geocloud", { from: "bottom", to: "top", dashed: true, color: X, toShift: -561,

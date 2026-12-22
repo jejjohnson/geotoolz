@@ -255,7 +255,7 @@ def test_shared_csv_loader_caches_package_data() -> None:
 
 def test_toy_sensor_ndvi_preset_matches_generic_operator() -> None:
     gz = pytest.importorskip("geoops")
-    op = toy_sensor.NDVI()
+    op = gz.indices.NDVI(**toy_sensor.presets.NDVI)
     expected = gz.indices.NDVI(red="red", nir="nir")
 
     assert op.get_config() == expected.get_config()
@@ -278,19 +278,6 @@ def test_toy_sensor_ndvi_preset_matches_generic_operator() -> None:
     # The preset runs on a reader's read as it is.
     reader = toy_sensor.Reader("toy", data=np.asarray(scene))
     np.testing.assert_allclose(np.asarray(op(reader.load())), 0.5)
-
-
-def test_ndvi_preset_without_geotoolz_names_the_extra(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import sys
-
-    # ``None`` in sys.modules makes any import of the name raise.
-    for name in [m for m in sys.modules if m.split(".")[0] == "geoops"]:
-        monkeypatch.setitem(sys.modules, name, None)
-    monkeypatch.setitem(sys.modules, "geoops", None)
-    with pytest.raises(ImportError, match=r"geotoolz-products\[operators\]"):
-        toy_sensor.NDVI()
 
 
 @pytest.mark.slow

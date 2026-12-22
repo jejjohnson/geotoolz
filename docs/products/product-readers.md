@@ -17,8 +17,8 @@ geoproducts/<sensor>/
 ├── aws.py               # list / download from public buckets (via _src/s3.py) — or an API client
 ├── constants.py         # BANDS table, flag codes, platform constants
 ├── data/                # packaged calibration tables (loaded via _src/constants.py)
-├── recipes.py           # RGB recipes as data (_src/presets.Recipe)
-├── presets.py           # geotoolz operators bound to band names ([operators])
+├── recipes.py           # RGB recipes as data (_src/recipes.Recipe)
+├── presets.py           # keyword arguments for geoops operators, as data
 └── _src/                # format parsing private to this sensor
 ```
 
@@ -100,9 +100,9 @@ equation in the docstring. Register the subpackage in
   `_src.extras.require(module, feature, extra)`. The `ImportError` then
   names the extra. Anything that runs on the standard library (bucket
   helpers, HSD decoding) needs no extra.
-- **Presets** bind generic geotoolz operators to band names, behind
-  `[operators]`, importing geotoolz inside the function
-  (`_src.presets.geotoolz_module`). An operator that is genuinely new
+- **Presets** are read-only mappings of keyword arguments for one geotoolz
+  operator, with the band names filled in. `geoproducts` never imports
+  geoops; the user builds the operator. An operator that is genuinely new
   belongs in a geotoolz family.
 
 ## The shared toolkit (`geoproducts._src`)
@@ -119,7 +119,7 @@ add it here first.
 | `_src.hdf` | `PackedGridReader` — bands that are CF-packed 2-D variables of one HDF5 / NetCDF-4 file (integer masks, CF flag tables, chunked window reads), from a local path or any URI with ranged reads. The decoding (`PackedVariable`, `attr`, `scalar`, `time_attr`, `unpacked`, `grid_variables`, `open_hdf5`) is geotoolz-cloud's [`geocloud.hdf`](../cloud/how-to/hdf.md); call it as `hdf.attr(...)` so a reader still imports on a base install | `goes`, `himawari.l2` |
 | `_src.geostationary` | `FixedGrid` — the affine `+proj=geos` grid from a CF grid mapping and scan angles; `geos_crs`, `scan_angle_transform`, `on_earth` | `goes`, `himawari` (MTG, SEVIRI next) |
 | `_src.stack` | `geoproducts.stack` — any readers onto one reference grid | public |
-| `_src.presets` | `Recipe`, `rgb_recipe`, `geotoolz_module` (the lazy geotoolz import), `parallax_correct` | `goes`, `himawari` recipes and presets |
+| `_src.recipes` | `Recipe`, an RGB composite as data, and `Recipe.kwargs` for `gz.viz.RGBRecipe` | `goes`, `himawari` recipes |
 | `_src.net` | `retrying` (one retry loop for raising *and* response-returning clients), `retry_after_seconds` (`Retry-After` or backoff, clamped), `stream_to_file` (atomic `.part` writes), `bearer_headers_for` (a token only ever sent to its own host) | `carbonmapper`, `_src.s3` |
 | `_src.s3` | anonymous public buckets, unsigned through `geocloud.files`: `list_objects`, `download_object`, `object_url` (retries come from geotoolz-cloud) | `goes.aws`, `himawari.aws` |
 | `_src.files` | `atomic_path` / `atomic_write_text` / `write_private_json` — complete-or-absent writes; `private=True` is owner-only (`0600`) from the first byte | `himawari.aws`, `_src.credentials`, `_src.net` |

@@ -37,8 +37,8 @@ drops straight into `SpatialPatcher.split` / `merge`
 **3. `ProductReader` — every reader is a `geoarray.RasterSource`.**
 A `geoproducts` reader drops into `geopatcher.RasterField` or
 `geoproducts.stack` without adapters. A geotoolz operator needs pixels, so
-call `reader.load()` first. A sensor's presets bind
-geotoolz operators to its band names (`geotoolz-products[operators]`).
+call `reader.load()` first. A sensor's presets are
+settings for geotoolz operators, as data: `gz.indices.NDVI(**goes.presets.NDVI)`.
 
 **4. `geoops.patch_ops` — the patcher joins the operator graph.**
 `GridSampler → ApplyToChips → MergePatches` (the same classes as

@@ -44,7 +44,6 @@ hdf5 = ["geotoolz-ops[hdf5]"]
 hdf4 = ["geotoolz-ops[hdf4]"]
 netcdf = ["geotoolz-ops[netcdf]"]
 patch = ["geotoolz-ops[patch]"]
-operators = ["geotoolz-products[operators]"]
 
 [project.urls]
 Repository = "https://github.com/jejjohnson/geotoolz"

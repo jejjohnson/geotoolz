@@ -3,8 +3,8 @@
 Readers for Earth-observation products, each turning a mission's or
 provider's files into a lazy `geoarray.RasterSource` whose reads return a
 `geoarray.GeoArray`. The root [`AGENTS.md`](../../AGENTS.md) applies too;
-this file adds what is specific to the readers. geotoolz is an optional
-extra (`[operators]`, for presets) and never a hard dependency. georeader
+this file adds what is specific to the readers. geoops is never a
+dependency, not even an extra: presets are plain data. georeader
 is a base dependency used only internally, as an engine (map-coordinate
 windows, reprojection, rasterize, `RasterioReader`): every public API takes
 and returns `GeoArray` / `RasterSource`, never `GeoTensor` / `GeoData`.
@@ -49,8 +49,8 @@ geoproducts/<sensor>/
 ├── aws.py          # list / download from public buckets (via _src/s3.py)
 ├── constants.py    # BANDS table, flag codes, platform constants
 ├── data/           # packaged calibration tables (loaded via _src/constants.py)
-├── recipes.py      # RGB recipes as data (via _src/presets.rgb_recipe)
-├── presets.py      # geotoolz operators bound to band names ([operators])
+├── recipes.py      # RGB recipes as data (_src/recipes.Recipe)
+├── presets.py      # keyword arguments for geoops operators, as data
 └── _src/           # format parsing private to this sensor
 ```
 
@@ -72,7 +72,7 @@ if something is missing, add it there so the next reader gets it:
 | `hdf.py` | `PackedGridReader` (NetCDF-4 / HDF5 bands on one grid, local or remote); the CF decoders are `geocloud.hdf`'s, reached lazily as `hdf.attr(...)` so readers import on a base install |
 | `geostationary.py` | the geostationary fixed grid (`FixedGrid`, `geos_crs`, `scan_angle_transform`, `on_earth`) |
 | `stack.py` | several readers on one reference grid (`geoproducts.stack`) |
-| `presets.py` | `Recipe`, `rgb_recipe`, `geotoolz_module` (the lazy geotoolz import), `parallax_correct` |
+| `recipes.py` | `Recipe`, an RGB composite as data; `Recipe.kwargs` feeds `geoops.viz.RGBRecipe` |
 | `constants.py` | lazy loaders for packaged CSV / JSON tables; `band_values` (one number per band from a `BANDS` table) |
 | `extras.py` | `require` / `missing_extra` / `install_hint` for optional dependencies |
 | `base.py` | `ProductReader`, `resolve_fill_value` |

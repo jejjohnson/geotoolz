@@ -15,7 +15,7 @@ The in-memory reference readers: `Reader` on an affine grid, and
 
 ::: geoproducts.toy_sensor.Reader
 ::: geoproducts.toy_sensor.SwathReader
-::: geoproducts.toy_sensor.NDVI
+::: geoproducts.toy_sensor.presets
 
 ## `geoproducts.goes`
 

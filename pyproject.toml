@@ -160,7 +160,7 @@ dev = [
     "geotoolz-cloud[cog]",
     "geotoolz-patcher",
     "geotoolz-catalog",
-    "geotoolz-products[operators]",
+    "geotoolz-products",
     # The carrier package with every extra, so its JAX tests run in the
     # fast tier instead of skipping.
     "geotoolz-array[jax,vector,georeader,xarray]",
@@ -392,6 +392,14 @@ source_modules = ["geocatalog", "geocloud", "geoproducts"]
 forbidden_modules = ["jax", "jaxlib", "coordax"]
 allow_indirect_imports = true
 
+# Readers sit below operators: a sensor's presets are data, and the user
+# builds the operator (#641).
+[[tool.importlinter.contracts]]
+name = "products never import the operators"
+type = "forbidden"
+source_modules = ["geoproducts"]
+forbidden_modules = ["geoops"]
+
 # ---------------------------------------------------------------------------
 # Task runner (Poe the Poet) — replaces the old Makefile.
 #   uv run poe            # list every task with its help text
@@ -605,4 +613,3 @@ args = [
 help = "Show parent / sub-issues / blocking / blocked-by for ISSUE"
 cmd = "bash .github/scripts/link-issues.sh show ${issue}"
 args = [{ name = "issue", positional = true, required = true, help = "Issue number" }]
-

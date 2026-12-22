@@ -46,10 +46,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Sensor presets (``<sensor>.presets``): geotoolz operators bound to a
-# product's band names. geotoolz never depends on this package, so the
-# extra adds no cycle.
-operators = ["geotoolz-ops>=0.12"]
 # Carbon Mapper reader (``geoproducts.carbonmapper``): the STAC + plume
 # catalogue API client (requests), the typed plume record (pydantic), and
 # the plume / source vector geometry (shapely, geopandas, pandas — also
@@ -141,7 +137,7 @@ lines-after-imports = 2
 python-version = "3.12"
 
 [tool.ty.rules]
-# Optional extras (geotoolz-cloud, geotoolz, the carbonmapper clients) are guarded;
+# Optional extras (geotoolz-cloud, the carbonmapper clients) are guarded;
 # without them in the typecheck env ty cannot resolve them.
 unresolved-import = "ignore"
 # rasterio.windows.Window doesn't carry parameter names in its stub.

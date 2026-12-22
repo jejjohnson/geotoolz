@@ -97,11 +97,13 @@ A **recipe** is data: three band expressions, each stretched between
 fixed bounds and gamma-corrected. Recipes live in `<sensor>.recipes`,
 follow the published quick guides, and need no extra.
 
-A **preset** is a geotoolz operator bound to a sensor's band names:
-`goes.TrueColor()` is a `gz.viz.RGBRecipe` built from
-`goes.recipes.TRUE_COLOR`, and `goes.NDVI()` is `gz.NDVI(red="C02",
-nir="C03")`. Presets need the `[operators]` extra; geotoolz is imported
-only when you call one.
+A **preset** is data too: a read-only mapping of keyword arguments for one
+named geotoolz operator, with the sensor's band names filled in.
+`goes.presets.NDVI` is `{"red": "C02", "nir": "C03"}`, for
+`gz.indices.NDVI`. `geoproducts` never imports the operators, so you build
+them: `gz.indices.NDVI(**goes.presets.NDVI)`, or
+`gz.viz.RGBRecipe(**recipe.kwargs)` for a recipe. Merge to change one
+setting.
 
 ```python
 import numpy as np
@@ -109,6 +111,7 @@ from affine import Affine
 from geoarray import GeoArray
 from pipekit_ops import Operator
 
+import geoops as gz
 from geoproducts import goes
 
 spec: goes.recipes.Recipe = goes.recipes.TRUE_COLOR      # red C02 · synthetic green · blue C01
@@ -119,10 +122,12 @@ scene: GeoArray = GeoArray(
     Affine(0.02, 0.0, -100.0, 0.0, -0.02, 40.0), "EPSG:4326",
     fill_value=np.nan, attrs={"band_names": ("C01", "C02", "C03")},
 )                                                        # (3, 64, 64) float32 reflectance
-true_color: Operator = goes.TrueColor()                  # gz.viz.RGBRecipe
+true_color: Operator = gz.viz.RGBRecipe(**spec.kwargs)
 rgb: GeoArray = true_color(scene)                        # (3, 64, 64) float32 → (3, 64, 64) float32 in [0, 1]
+ndvi: GeoArray = gz.indices.NDVI(**goes.presets.NDVI)(scene)          # (3, 64, 64) → (64, 64) float32
+linear: Operator = gz.viz.RGBRecipe(**{**spec.kwargs, "gamma": (1.0, 1.0, 1.0)})   # one setting changed
 ```
 
 Presets resolve bands by name. They work on any stack with the right
 `band_names`: L1b reads, L2 imagery, or a `stack` of both. An operator that is genuinely new belongs in a geotoolz
-family; a preset only binds names.
+family; a preset only holds settings.

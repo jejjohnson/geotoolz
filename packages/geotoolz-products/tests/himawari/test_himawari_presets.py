@@ -1,8 +1,9 @@
-"""``geoproducts.himawari.presets`` — geotoolz operators bound to AHI bands."""
+"""``geoproducts.himawari.presets`` — geoops operator settings for AHI, as data."""
 
 from __future__ import annotations
 
-import sys
+import json
+from types import MappingProxyType
 
 import numpy as np
 import pytest
@@ -26,27 +27,31 @@ def _stack(values: dict[str, float]) -> GeoArray:
 
 
 def test_ndvi_reads_red_b03_and_nir_b04() -> None:
-    pytest.importorskip("geoops")
-    out = himawari.NDVI()(_stack({"B03": 0.1, "B04": 0.5}))
+    gz = pytest.importorskip("geoops")
+    out = gz.indices.NDVI(**himawari.presets.NDVI)(_stack({"B03": 0.1, "B04": 0.5}))
     np.testing.assert_allclose(np.asarray(out), (0.5 - 0.1) / (0.5 + 0.1), rtol=1e-6)
 
 
 def test_hybrid_green_mixes_in_the_near_infrared() -> None:
-    pytest.importorskip("geoops")
+    gz = pytest.importorskip("geoops")
     scene = _stack({"B02": 0.2, "B04": 0.6})
-    out = np.asarray(himawari.HybridGreen()(scene))
+    out = np.asarray(gz.spectral.BandMath(**himawari.presets.HYBRID_GREEN)(scene))
     f = constants.HYBRID_GREEN_NIR_FRACTION
     np.testing.assert_allclose(out, (1 - f) * 0.2 + f * 0.6, rtol=1e-6)
-    pure = np.asarray(himawari.HybridGreen(nir_fraction=0.0)(scene))
+    pure = np.asarray(
+        gz.spectral.BandMath(**himawari.presets.hybrid_green(nir_fraction=0.0))(scene)
+    )
     np.testing.assert_allclose(pure, 0.2, rtol=1e-6)
     with pytest.raises(ValueError, match="nir_fraction"):
-        himawari.HybridGreen(nir_fraction=1.5)
+        himawari.presets.hybrid_green(nir_fraction=1.5)
+    assert himawari.presets.hybrid_green() == himawari.presets.HYBRID_GREEN
+    quarter = himawari.presets.hybrid_green(nir_fraction=0.25)
+    assert quarter["expression"] == "0.75 * B02 + 0.25 * B04"
 
 
 def test_parallax_correct_binds_the_himawari_geometry() -> None:
     gz = pytest.importorskip("geoops")
-    op = himawari.ParallaxCorrect()
-    assert isinstance(op, gz.geom.GeostationaryParallaxCorrect)
+    op = gz.geom.GeostationaryParallaxCorrect(**himawari.presets.PARALLAX)
     config = op.get_config()
     assert config["satellite_lon_deg"] == constants.HIMAWARI_LON_DEG
     assert config["satellite_height_m"] == constants.SATELLITE_HEIGHT_M
@@ -55,7 +60,7 @@ def test_parallax_correct_binds_the_himawari_geometry() -> None:
 
 
 def test_mask_clouds_reads_the_cloud_mask() -> None:
-    pytest.importorskip("geoops")
+    gz = pytest.importorskip("geoops")
     data = np.stack(
         [
             np.full((4, 4), constants.CLOUD_MASK_BINARY_CLOUDY, np.float32),
@@ -71,38 +76,18 @@ def test_mask_clouds_reads_the_cloud_mask() -> None:
         attrs={"band_names": ("CloudMaskBinary", "CloudMask")},
         dims="band y x",
     )
-    default = np.asarray(himawari.MaskClouds()(scene))
+    default = np.asarray(gz.qa.MaskClouds(**himawari.presets.MASK_CLOUDS)(scene))
     assert default.dtype == bool and not default[0, 0] and default.sum() == 15
-    assert np.asarray(himawari.MaskClouds(conservative=True)(scene)).all()
-
-
-@pytest.mark.parametrize(
-    "preset",
-    [
-        "NDVI",
-        "HybridGreen",
-        "ParallaxCorrect",
-        "MaskClouds",
-        "TrueColor",
-        "NaturalColor",
-        "DayCloudPhase",
-        "FireTemperature",
-    ],
-)
-def test_presets_name_the_operators_extra(monkeypatch, preset) -> None:
-    for name in [m for m in sys.modules if m.split(".")[0] == "geoops"]:
-        monkeypatch.setitem(sys.modules, name, None)
-    monkeypatch.setitem(sys.modules, "geoops", None)
-    with pytest.raises(ImportError, match=rf"{preset}.*geotoolz-products\[operators\]"):
-        getattr(himawari.presets, preset)()
+    assert np.asarray(
+        gz.qa.MaskClouds(**himawari.presets.MASK_CLOUDS_CONSERVATIVE)(scene)
+    ).all()
 
 
 @pytest.mark.parametrize("name", sorted(recipes.RECIPES))
 def test_recipe_presets_follow_the_recipe_table(name: str) -> None:
     gz = pytest.importorskip("geoops")
     spec = recipes.RECIPES[name]
-    op = himawari.presets.Recipe(name)
-    assert isinstance(op, gz.viz.RGBRecipe)
+    op = gz.viz.RGBRecipe(**spec.kwargs)
     config = op.get_config()
     assert (config["red"], config["green"], config["blue"]) == (
         spec.red,
@@ -114,24 +99,12 @@ def test_recipe_presets_follow_the_recipe_table(name: str) -> None:
     assert op(_stack({ch: 0.5 for ch in spec.channels})).shape == (3, 4, 4)
 
 
-def test_named_presets_match_recipe() -> None:
-    pytest.importorskip("geoops")
-    pairs = {
-        "true_color": himawari.TrueColor,
-        "natural_color": himawari.NaturalColor,
-        "day_cloud_phase": himawari.DayCloudPhase,
-        "fire_temperature": himawari.FireTemperature,
-    }
-    for name, preset in pairs.items():
-        assert preset().get_config() == himawari.presets.Recipe(name).get_config()
-    with pytest.raises(KeyError):
-        himawari.presets.Recipe("air_mass")
-
-
 def test_true_color_uses_the_hybrid_green() -> None:
-    pytest.importorskip("geoops")
+    gz = pytest.importorskip("geoops")
     rgb = np.asarray(
-        himawari.TrueColor()(_stack({"B01": 0.2, "B02": 0.3, "B03": 0.4, "B04": 0.6}))
+        gz.viz.RGBRecipe(**recipes.TRUE_COLOR.kwargs)(
+            _stack({"B01": 0.2, "B02": 0.3, "B03": 0.4, "B04": 0.6})
+        )
     )
     f = constants.HYBRID_GREEN_NIR_FRACTION
     np.testing.assert_allclose(
@@ -148,3 +121,45 @@ def test_band_table() -> None:
     assert resolutions["B13"] == 2.0
     with pytest.raises(AttributeError):
         himawari.NOPE  # noqa: B018
+
+
+def test_presets_are_read_only_json_data() -> None:
+    for name in himawari.presets.__all__:
+        preset = getattr(himawari.presets, name)
+        if callable(preset):
+            continue
+        assert isinstance(preset, MappingProxyType), name
+        json.dumps(dict(preset))
+        with pytest.raises(TypeError):
+            preset["extra"] = 1  # ty: ignore[invalid-assignment]
+
+
+@pytest.mark.parametrize("name", sorted(recipes.RECIPES))
+def test_recipe_kwargs_are_the_rgb_fields(name: str) -> None:
+    spec = recipes.RECIPES[name]
+    assert dict(spec.kwargs) == {
+        field: getattr(spec, field)
+        for field in ("red", "green", "blue", "vmin", "vmax", "gamma")
+    }
+    with pytest.raises(TypeError):
+        spec.kwargs["red"] = "other"  # ty: ignore[invalid-assignment]
+
+
+def test_every_preset_configures_its_operator() -> None:
+    gz = pytest.importorskip("geoops")
+    presets = himawari.presets
+    operators = {
+        "NDVI": gz.indices.NDVI,
+        "HYBRID_GREEN": gz.spectral.BandMath,
+        "MASK_CLOUDS": gz.qa.MaskClouds,
+        "MASK_CLOUDS_CONSERVATIVE": gz.qa.MaskClouds,
+        "PARALLAX": gz.geom.GeostationaryParallaxCorrect,
+    }
+    assert set(operators) == {n for n in presets.__all__ if n.isupper()}
+    for name, operator in operators.items():
+        kwargs = getattr(presets, name)
+        config = operator(**kwargs).get_config()
+        # Through JSON, as a saved pipeline stores them: tuples become lists.
+        expected = json.loads(json.dumps(dict(kwargs)))
+        got = json.loads(json.dumps({key: config[key] for key in kwargs}))
+        assert got == expected, name

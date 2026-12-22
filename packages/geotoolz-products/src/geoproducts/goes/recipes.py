@@ -8,13 +8,12 @@ outputs): reflectance factor (0-1) for C01-C06, brightness temperature
 (K) for C07-C16, i.e. ``calibration="reflectance"`` /
 ``"brightness_temperature"`` L1b reads or MCMIP / CMIP imagery.
 
-``goes.presets`` turns a recipe into a ``geoops.viz.RGBRecipe``
-operator; the recipes themselves need no extra.
+``gz.viz.RGBRecipe(**TRUE_COLOR.kwargs)`` builds the operator.
 """
 
 from __future__ import annotations
 
-from geoproducts._src.presets import Recipe
+from geoproducts._src.recipes import Recipe
 
 
 __all__ = [

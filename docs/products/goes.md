@@ -8,11 +8,11 @@ puts them on one grid and builds the standard RGB composites.
 
 ```bash
 pip install 'geotoolz-products[goes]'            # readers + goes.aws
-pip install 'geotoolz-products[goes,operators]'  # + presets and RGB operators
+pip install geotoolz                             # the operators the recipes and presets are for
 ```
 
 Without `[goes]`, the readers and `goes.aws` raise an `ImportError` naming
-the extra; `goes.recipes` always works.
+the extra; `goes.recipes` and `goes.presets` always work.
 
 ## What a file is
 
@@ -181,8 +181,8 @@ rgb_in: GeoArray = geoproducts.stack(
 (rgb-recipes)=
 ## RGB recipes and presets
 
-`goes.recipes` holds the operational RGBs as data; with `[operators]`
-each preset is a [`gz.viz.RGBRecipe`](https://jejjohnson.github.io/geotoolz/reference/operators/api/viz/) (see
+`goes.recipes` holds the operational RGBs as data, each ready for
+[`gz.viz.RGBRecipe`](https://jejjohnson.github.io/geotoolz/reference/operators/api/viz/); `goes.presets` holds the settings of other operators (see
 [Recipes and presets](concepts.md#recipes-and-presets)).
 
 ```python
@@ -209,32 +209,39 @@ def m1(product: str) -> goes.L2Reader:
 cmi: goes.L2Reader = m1("ABI-L2-MCMIPM")
 scene: GeoArray = geoproducts.stack([cmi, m1("ABI-L2-ACMM"), m1("ABI-L2-ACHAM")])   # (19, 500, 500) float32
 
-true_color: GeoArray = goes.TrueColor()(scene)        # (19, 500, 500) → (3, 500, 500) float32 in [0, 1]
-cloudy: GeoArray = goes.MaskClouds()(scene)           # (19, 500, 500) → (500, 500) bool · BCM cloudy
+true_color: GeoArray = gz.viz.RGBRecipe(**goes.recipes.TRUE_COLOR.kwargs)(scene)   # (19, 500, 500) → (3, 500, 500) float32 in [0, 1]
+mask_clouds: gz.qa.MaskClouds = gz.qa.MaskClouds(**goes.presets.MASK_CLOUDS)
+cloudy: GeoArray = mask_clouds(scene)                 # (19, 500, 500) → (500, 500) bool · BCM cloudy
 # HT is NaN under clear sky: mask only the imagery, or every clear pixel becomes nodata.
 imagery: GeoArray = gz.spectral.SelectBands(bands=[*goes.constants.CHANNELS, "BCM"])(scene)   # → (17, 500, 500)
-clear_sky: GeoArray = gz.mask.ApplyMask(mask=goes.MaskClouds())(imagery)   # (17, 500, 500) · clouds → NaN
+clear_sky: GeoArray = gz.mask.ApplyMask(mask=mask_clouds)(imagery)   # (17, 500, 500) · clouds → NaN
 
 # Parallax: move cloud tops back over the ground they sit above.
 lonlat: GeoArray = gz.geom.Reproject(dst_crs="EPSG:4326", resolution=(0.02, 0.02))(scene)   # → (19, 535, 624)
 bt: GeoArray = gz.spectral.SelectBands(bands=["C13"])(lonlat)       # (19, 535, 624) → (1, 535, 624)
 height: GeoArray = gz.spectral.SelectBands(bands=["HT"])(lonlat)    # (19, 535, 624) → (1, 535, 624) m · NaN = clear
-moved: GeoArray = goes.ParallaxCorrect(
-    satellite_lon_deg=cmi.satellite_lon_deg,                        # -75.2 for GOES-East
+moved: GeoArray = gz.geom.GeostationaryParallaxCorrect(
+    **{**goes.presets.PARALLAX, "satellite_lon_deg": cmi.satellite_lon_deg},   # -75.2 for GOES-East
     target_height_m=np.nan_to_num(np.asarray(height)[0]),           # clear sky → height 0
 )(bt)                                                               # (1, 535, 624) float32
 ```
 
-| Preset | Channels | Recipe |
+| Recipe | Channels | Composite |
 |---|---|---|
-| `goes.TrueColor()` | C01, C02, C03 | red C02 · CIMSS synthetic green · blue C01, γ 2.2 |
-| `goes.NaturalColor()` | C02, C03, C05 | CIRA day land cloud |
-| `goes.DayCloudPhase()` | C02, C05, C13 | CIRA day cloud phase distinction |
-| `goes.FireTemperature()` | C05, C06, C07 | CIRA fire temperature |
+| `goes.recipes.TRUE_COLOR` | C01, C02, C03 | red C02 · CIMSS synthetic green · blue C01, γ 2.2 |
+| `goes.recipes.NATURAL_COLOR` | C02, C03, C05 | CIRA day land cloud |
+| `goes.recipes.DAY_CLOUD_PHASE` | C02, C05, C13 | CIRA day cloud phase distinction |
+| `goes.recipes.FIRE_TEMPERATURE` | C05, C06, C07 | CIRA fire temperature |
 
-`goes.presets.Recipe("…")` builds any entry of `goes.recipes.RECIPES`.
-The other presets are `NDVI`, `SyntheticGreen`, `MaskClouds`
-(`conservative=True` adds "probably clear") and `ParallaxCorrect`.
+`goes.recipes.RECIPES` holds them by name (`"true_color"`, …).
+
+| Preset | Operator | Settings |
+|---|---|---|
+| `goes.presets.NDVI` | `gz.indices.NDVI` | red C02, near-infrared C03 |
+| `goes.presets.SYNTHETIC_GREEN` | `gz.spectral.BandMath` | `0.45 C02 + 0.1 C03 + 0.45 C01` |
+| `goes.presets.MASK_CLOUDS` | `gz.qa.MaskClouds` | `BCM` cloudy |
+| `goes.presets.MASK_CLOUDS_CONSERVATIVE` | `gz.qa.MaskClouds` | `ACM` cloudy, probably cloudy or probably clear |
+| `goes.presets.PARALLAX` | `gz.geom.GeostationaryParallaxCorrect` | GOES-East longitude and height, bilinear; add `target_height_m` |
 
 ## Module layout
 
@@ -244,5 +251,5 @@ The other presets are `NDVI`, `SyntheticGreen`, `MaskClouds`
 | `goes.l2` | `L2Reader`, `product_code` |
 | `goes.aws` | `list_files`, `download`, `parse_key`, `ABIFile`, `bucket`, `url` |
 | `goes.recipes` | `Recipe`, `RECIPES`, `TRUE_COLOR`, `NATURAL_COLOR`, `DAY_CLOUD_PHASE`, `FIRE_TEMPERATURE` |
-| `goes.presets` | `NDVI`, `SyntheticGreen`, `MaskClouds`, `ParallaxCorrect`, `Recipe` and the four named recipes (`[operators]`) |
+| `goes.presets` | `NDVI`, `SYNTHETIC_GREEN`, `MASK_CLOUDS`, `MASK_CLOUDS_CONSERVATIVE`, `PARALLAX` |
 | `goes.constants` | `BANDS`, `CHANNELS`, `DQF_FLAGS`, ACM / BCM codes, `GOES_EAST_LON_DEG`, `GOES_WEST_LON_DEG` |

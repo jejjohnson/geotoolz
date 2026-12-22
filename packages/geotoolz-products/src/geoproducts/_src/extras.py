@@ -10,8 +10,8 @@ def install_hint(extra: str) -> str:
     """The ``pip install`` command for a ``geotoolz-products`` extra.
 
     Examples:
-        >>> install_hint("operators")
-        "pip install 'geotoolz-products[operators]'"
+        >>> install_hint("goes")
+        "pip install 'geotoolz-products[goes]'"
     """
     return f"pip install 'geotoolz-products[{extra}]'"
 
@@ -29,8 +29,8 @@ def require(module: str, feature: str, extra: str) -> ModuleType:
     which extra to install.
 
     Args:
-        module: Module to import (``"h5py"``, ``"geoops.viz"``).
-        feature: What needs it, for the message (``"goes.TrueColor"``).
+        module: Module to import (``"h5py"``, ``"geocloud.hdf"``).
+        feature: What needs it, for the message (``"goes.Reader"``).
         extra: The ``geotoolz-products`` extra that provides it.
 
     Raises:
