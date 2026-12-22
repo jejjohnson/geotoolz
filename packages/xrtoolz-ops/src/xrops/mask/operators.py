@@ -117,9 +117,51 @@ class ApplyMask(Operator):
         )
 
 
+class BathymetryToMask(Operator):
+    """Derive a clean ocean mask from a depth field, and a depth to match it.
+
+    Wraps :func:`xrops.mask.bathymetry_to_mask`, which describes the steps.
+
+    Args:
+        variable: Name of the depth, in metres and positive down.
+        min_depth: Smallest depth of an ocean cell.
+        min_area_cells: Islands and water bodies with fewer cells are removed.
+        fill_lakes: Whether small water bodies become land.
+        remove_spurs: Whether water one cell wide becomes land.
+        mask_name: Name of the mask variable to add.
+        lon: Longitude (or x) dimension name.
+        lat: Latitude (or y) dimension name.
+    """
+
+    def __init__(
+        self,
+        *,
+        variable: str = "bathymetry",
+        min_depth: float = 20.0,
+        min_area_cells: int = 4,
+        fill_lakes: bool = True,
+        remove_spurs: bool = True,
+        mask_name: str = "mask",
+        lon: str = "lon",
+        lat: str = "lat",
+    ):
+        self.variable = variable
+        self.min_depth = min_depth
+        self.min_area_cells = min_area_cells
+        self.fill_lakes = fill_lakes
+        self.remove_spurs = remove_spurs
+        self.mask_name = mask_name
+        self.lon = lon
+        self.lat = lat
+
+    def _apply(self, ds):
+        return _masks.bathymetry_to_mask(ds, **self.get_config())
+
+
 __all__ = [
     "AddCountryMask",
     "AddLandMask",
     "AddOceanMask",
     "ApplyMask",
+    "BathymetryToMask",
 ]

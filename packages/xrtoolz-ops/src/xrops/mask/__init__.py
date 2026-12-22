@@ -10,12 +10,14 @@ from xrops.mask._src.masks import (
     add_land_mask,
     add_ocean_mask,
     apply_mask,
+    bathymetry_to_mask,
 )
 from xrops.mask.operators import (
     AddCountryMask,
     AddLandMask,
     AddOceanMask,
     ApplyMask,
+    BathymetryToMask,
 )
 
 
@@ -24,8 +26,10 @@ __all__ = [
     "AddLandMask",
     "AddOceanMask",
     "ApplyMask",
+    "BathymetryToMask",
     "add_country_mask",
     "add_land_mask",
     "add_ocean_mask",
     "apply_mask",
+    "bathymetry_to_mask",
 ]
