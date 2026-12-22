@@ -32,7 +32,8 @@ def make_trajectory(
         lon: Longitudes in degrees, shape (particle, time).
         lat: Latitudes in degrees, shape (particle, time).
         time: The times, ``datetime64``, shape (time,).
-        particle_id: Integer ids, shape (particle,), or ``None`` for 0, 1, ….
+        particle_id: Integer ids, shape (particle,), kept in their dtype, or
+            ``None`` for 0, 1, ….
 
     Returns:
         The Dataset, with the attributes of the schema. It is not validated.
@@ -49,7 +50,7 @@ def make_trajectory(
             "time": ("time", np.asarray(time), {"standard_name": "time"}),
             "particle_id": (
                 "particle",
-                ids.astype(np.int64),
+                ids,
                 {"cf_role": "trajectory_id"},
             ),
         },

@@ -119,8 +119,12 @@ def test_the_validator_names_every_problem() -> None:
     assert validate_trajectory(good) is good
     # another sampled variable, and another dim order, are fine
     validate_trajectory(good.assign(sst=good.lon * 0).transpose("time", "particle"))
-    # and so are unsigned ids, as drifter files may have
-    validate_trajectory(good.assign_coords(particle_id=good.particle_id.astype("u4")))
+    # and so are unsigned ids, as drifter files may have, which keep their values
+    ids = np.array([1, 2**64 - 1], dtype="uint64")
+    drifters = validate_trajectory(
+        make_trajectory(good.lon, good.lat, time=good.time, particle_id=ids)
+    )
+    assert drifters.particle_id.values.tolist() == ids.tolist()
     bad = good.drop_vars(["lat", "particle_id"])
     bad["lon"].attrs["units"] = "m"
     bad.attrs.clear()
