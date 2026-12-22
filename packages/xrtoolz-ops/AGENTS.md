@@ -43,7 +43,7 @@ Each package lives in `packages/<distribution>/src/<import name>/` with its own 
 | `xrops.ocn` | Oceanography physics — kinematics (vorticity, divergence, strain, Okubo–Weiss, streamfunction, geostrophic velocities, KE), SSH diagnostics, CF metadata validation |
 | `xrops.budgets` | Conservation budgets — heat/salt/volume/KE residuals, control-volume integrals, boundary fluxes |
 | `xrops.interpolate` | Gap-filling (`FillNaN`, `FillNaN*`), regridding, KNN, binning, smoothing, coarsen/refine, downscaling, resampling, points↔grid, vertical coordinate remapping |
-| `xrops.lagrangian` | Particles — the trajectory Dataset schema and its validator, seeding on a grid, in a region or at points |
+| `xrops.lagrangian` | Particles — the trajectory Dataset schema and its validator, seeding on a grid, in a region or at points, advection, and the transport diagnostics (pair dispersion, residence time, connectivity, FTLE) over tracerax (`[lagrangian]` extra) and diagnostix |
 | `xrops.metrics` | Verification metrics — pixel, spectral (PSD, resolved scale), distributional, probabilistic, structural, object-based, physical, forecast, masked, multiscale, Diebold–Mariano, region/leadtime composites |
 | `xrops.transforms` | Fourier/DCT/wavelet transforms, signal decompositions, morphology, coordinate remapping, space/time/basis encoders |
 | `xrops.grad` | Finite-difference calculus on labeled grids (`partial`, `gradient`, `divergence`, `curl`, `laplacian`; `Gradient` and `Difference` operators) over geoops's difference kernels; cartesian, rectilinear and spherical (sphere by default, `ellipsoid=` for an ellipsoidal metric) |
@@ -80,7 +80,7 @@ Design rules:
 | `regionmask` | Land/ocean/country masks |
 | `gridax` / `diagnostix` | Collocated grids and their calculus, and the diagnostics, spectra and scores built on them (`xrops._src.collocated.on_grid` runs a kernel of theirs on a DataArray) |
 
-xrops's calculus is `xrops.grad`, on geoops's difference kernels (`geotoolz-ops`, which also brings einx); no xrtoolz base install depends on JAX. JAX arrives only with the `xrtoolz-ops[functax]` extra, behind the gap fills and IDW; AGENTS.md ("JAX and `jax.jit`") says where a jit is allowed. PyTorch and sklearn *models* remain non-dependencies — `ModelOp` uses duck typing so the user installs only what they need.
+xrops's calculus is `xrops.grad`, on geoops's difference kernels (`geotoolz-ops`, which also brings einx); no xrtoolz base install depends on JAX. JAX arrives only with the `xrtoolz-ops[functax]` extra, behind the gap fills and IDW, and the `[lagrangian]` one, behind the particles of `xrops.lagrangian`; AGENTS.md ("JAX and `jax.jit`") says where a jit is allowed. PyTorch and sklearn *models* remain non-dependencies — `ModelOp` uses duck typing so the user installs only what they need.
 
 ## Common Commands
 
