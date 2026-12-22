@@ -48,6 +48,7 @@ an object-store client — look it up:
 | index files, query by area + time | `geotoolz-catalog` | `geocatalog.build.build_raster_catalog`, `catalog.query(GeoSlice(...))` |
 | count scenes per day, H3 cell and sensor, from metadata | `geotoolz-catalog` | `geocatalog.coverage.counts`, `aggregate` |
 | read pixels on a target grid | `geotoolz-catalog` | `geocatalog.load.load_raster` / `load_raster_timeseries` / `load_xarray` |
+| read each scene of a query on its own grid, not mosaicked | `geotoolz-catalog` | `geocatalog.load.load_tree`, then `geoarray.from_datatree` |
 | index and load model states (forecast runs × members × leads) | `geotoolz-catalog` | `geocatalog.build.build_state_catalog`, `geocatalog.states.load_states` and its typed queries |
 | keep outputs and their catalog rows together, versioned | `geotoolz-catalog` | an Icechunk collection: `geocatalog.build.create_collection`, `catalog.transaction()`, then `open_catalog("icechunk://<repository>@<ref>")` |
 | fix a training set to one version of a collection | `geotoolz-catalog` | `catalog.pin(slice_, where=…)` → `.paths()`, and `.fingerprint()` for a dataset's `store_version` |

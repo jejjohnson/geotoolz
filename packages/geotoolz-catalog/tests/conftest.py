@@ -132,6 +132,10 @@ needs_icechunk = pytest.mark.skipif(
     importlib.util.find_spec("icechunk") is None, reason="needs the [icechunk] extra"
 )
 
+needs_xarray = pytest.mark.skipif(
+    importlib.util.find_spec("xarray") is None, reason="needs the [xarray-raster] extra"
+)
+
 #: Every way a catalog reaches a user: built in memory, wrapped in DuckDB,
 #: and written to GeoParquet then opened lazily by DuckDB.
 CATALOG_BACKENDS = [

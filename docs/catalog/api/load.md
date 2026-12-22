@@ -9,6 +9,10 @@ Materialise the pixels a catalog covers on a `GeoSlice`: raster mosaics
 ::: geocatalog.load.aload_raster
 ::: geocatalog.load.load_raster_timeseries
 
+## One node per scene *(extras: `[xarray-raster]`)*
+
+::: geocatalog.load.load_tree
+
 ## Xarray *(extras: `[xarray-raster]`)*
 
 ::: geocatalog.load.load_xarray

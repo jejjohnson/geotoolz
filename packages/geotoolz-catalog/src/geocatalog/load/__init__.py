@@ -1,8 +1,8 @@
 """`geocatalog.load` — read the pixels a catalog covers on a `GeoSlice`.
 
-Each loader takes a catalog and a `geocatalog.GeoSlice`, and returns
-the data resampled onto that slice's grid (its bounds, resolution and
-CRS):
+Each loader takes a catalog and a `geocatalog.GeoSlice`. All but
+`load_tree` return the data resampled onto that slice's grid (its bounds,
+resolution and CRS):
 
 - `load_raster` / `aload_raster` — one mosaicked ``(C, H, W)``
   `geoarray.GeoArray` (``aload_raster`` is the async twin).
@@ -11,8 +11,11 @@ CRS):
 - `load_xarray` — an xarray Dataset (``[xarray-raster]`` extra; lazy).
 - `load_vector` — the features rasterised into an ``(H, W)`` int64 label
   map (a `GeoMap`, dims ``y x``) (lazy).
+- `load_tree` — an `xarray.DataTree` with one node per row, each scene
+  cropped on its own grid; GeoTIFFs and Icechunk groups
+  (``[xarray-raster]`` extra; lazy).
 
-Every `GeoArray` a loader returns is on ``slice_.grid`` and declares its
+Every `GeoArray` the others return is on ``slice_.grid`` and declares its
 nodata in ``fill_value``.
 
 ```python
@@ -46,6 +49,7 @@ from geocatalog._src.formats.raster import (
 
 
 if TYPE_CHECKING:
+    from geocatalog._src.formats.tree import load_tree
     from geocatalog._src.formats.vector import load_vector
     from geocatalog._src.formats.xarray_backend import load_xarray
 
@@ -54,6 +58,7 @@ __all__ = [
     "aload_raster",
     "load_raster",
     "load_raster_timeseries",
+    "load_tree",
     "load_vector",
     "load_xarray",
 ]
@@ -63,6 +68,7 @@ __all__ = [
 __getattr__ = lazy_getattr(
     globals(),
     [
+        "load_tree",
         "load_vector",
         "load_xarray",
     ],

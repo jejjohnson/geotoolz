@@ -102,7 +102,7 @@ the step it serves:
 | hold | `geocatalog.backends` | `InMemoryGeoCatalog`, `DuckDBGeoCatalog`, `IcechunkGeoCatalog`, `CatalogRow`, the errors | [Backends](concepts.md#backends) |
 | join | `geocatalog.matchup` | `matchup`, `MatchupRow`, the spatial and temporal strategies | [Match sources](how-to/matchup.md) |
 | coverage | `geocatalog.coverage` | `counts` per day, H3 cell and sensor, `aggregate` | [Coverage API](https://jejjohnson.github.io/geotoolz/reference/catalog/api/coverage/) |
-| read | `geocatalog.load` | `load_raster`, `aload_raster`, `load_raster_timeseries`, `load_xarray`, `load_vector` | [Load API](https://jejjohnson.github.io/geotoolz/reference/catalog/api/load/) |
+| read | `geocatalog.load` | `load_raster`, `aload_raster`, `load_raster_timeseries`, `load_xarray`, `load_vector`, `load_tree` | [Load API](https://jejjohnson.github.io/geotoolz/reference/catalog/api/load/) |
 | model states | `geocatalog.states` | `load_states`, `forecasts`, `ensemble_at`, `forecast_chain`, `lead_window`, `at_time`, `latest_analysis`, `CF_NAMES` | [Model states](how-to/model-states.md) |
 | save / share | `geocatalog.storage` | `to_geoparquet`, `from_geoparquet`, `StreamingParquetWriter`, `to_stac_collection`, `CatalogBundle` | [Provenance bundles](how-to/stac-ingestion.md#record-provenance-with-a-bundle) |
 | stage | `geocatalog.staging` | `stage` (into a `geocloud.cache.LocalCache`) | [Staging](how-to/staging.md) |
