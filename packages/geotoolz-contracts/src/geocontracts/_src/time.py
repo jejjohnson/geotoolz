@@ -63,6 +63,17 @@ class TimeRange:
             "end_datetime": self.end.isoformat(),
         }
 
+    def as_rfc3339(self) -> str:
+        """The ``start/end`` interval of STAC and OGC APIs, in UTC.
+
+        Example:
+            >>> TimeRange.parse("2024-01-01", "2024-06-01").as_rfc3339()
+            '2024-01-01T00:00:00Z/2024-06-01T00:00:00Z'
+        """
+        return "/".join(
+            t.isoformat().replace("+00:00", "Z") for t in (self.start, self.end)
+        )
+
     def as_cds_form(self) -> dict[str, list[str]]:
         """Explode the range into the ``year/month/day`` form CDS expects."""
         idx = self.to_index()

@@ -57,16 +57,16 @@ bucket: str = aws.bucket("G19")                      # 'noaa-goes19'
 ```
 
 ```python
-from datetime import datetime
 from pathlib import Path
+
+from geocontracts import TimeRange
 
 from geoproducts.goes import aws
 
 files: list[aws.ABIFile] = aws.list_files(
     satellite="G19",                                 # GOES-East
     product="ABI-L1b-RadC",                          # CONUS sector
-    start=datetime(2026, 10, 7, 18, 0),              # naive → UTC
-    end=datetime(2026, 10, 7, 18, 10),
+    time=TimeRange.parse("2026-10-07T18:00", "2026-10-07T18:10"),  # UTC
     channel=13,                                      # clean longwave window
 )                                                    # 2 scans, 5 min apart, ~4.3 MB each
 path: Path = aws.download(files[0], "data/goes")     # ranged reads to .part, then renamed
@@ -75,17 +75,17 @@ path: Path = aws.download(files[0], "data/goes")     # ranged reads to .part, th
 ## Read and calibrate
 
 ```python
-from datetime import datetime
 from pathlib import Path
 
 from geoarray import GeoArray
+from geocontracts import TimeRange
 
 from geoproducts import goes
 from geoproducts.goes import aws
 
 item: aws.ABIFile = aws.list_files(
     satellite="G19", product="ABI-L1b-RadC", channel=13,
-    start=datetime(2026, 10, 7, 18, 0), end=datetime(2026, 10, 7, 18, 5),
+    time=TimeRange.parse("2026-10-07T18:00", "2026-10-07T18:05"),
 )[0]
 path: Path = aws.download(item, "data/goes")
 reader: goes.Reader = goes.Reader(path, calibration="brightness_temperature")  # (1, 1500, 2500) · 2004 m
@@ -116,8 +116,9 @@ class codes stay integer; other variables decode to `float32` with `NaN`
 fill. Pass `variables=` to choose bands.
 
 ```python
-from datetime import datetime
 from pathlib import Path
+
+from geocontracts import TimeRange
 
 from geoproducts import goes
 from geoproducts.goes import aws
@@ -127,7 +128,7 @@ def first(product: str) -> Path:
     """Download the first mesoscale-1 file of ``product`` at 18:00 UTC."""
     item: aws.ABIFile = aws.list_files(
         satellite="G19", product=product, sector="M1",
-        start=datetime(2026, 10, 7, 18, 0), end=datetime(2026, 10, 7, 18, 2),
+        time=TimeRange.parse("2026-10-07T18:00", "2026-10-07T18:02"),
     )[0]
     return aws.download(item, "data/goes")
 
@@ -154,9 +155,8 @@ codes: dict[int, str] = acm.flags("ACM")   # {0: 'clear', 1: 'probably_clear', 2
 different resolutions — or L1b and L2 — on one grid:
 
 ```python
-from datetime import datetime
-
 from geoarray import GeoArray
+from geocontracts import TimeRange
 
 import geoproducts
 from geoproducts import goes
@@ -166,7 +166,7 @@ channels: list[goes.Reader] = [
     goes.Reader(
         aws.download(
             aws.list_files(satellite="G19", product="ABI-L1b-RadC", channel=c,
-                           start=datetime(2026, 10, 7, 18, 0), end=datetime(2026, 10, 7, 18, 5))[0],
+                           time=TimeRange.parse("2026-10-07T18:00", "2026-10-07T18:05"))[0],
             "data/goes",
         ),
         calibration="reflectance",
@@ -186,10 +186,9 @@ rgb_in: GeoArray = geoproducts.stack(
 [Recipes and presets](concepts.md#recipes-and-presets)).
 
 ```python
-from datetime import datetime
-
 import numpy as np
 from geoarray import GeoArray
+from geocontracts import TimeRange
 
 import geoproducts
 import geoops as gz
@@ -201,7 +200,7 @@ def m1(product: str) -> goes.L2Reader:
     """The first mesoscale-1 file of ``product`` at 18:00 UTC."""
     item: aws.ABIFile = aws.list_files(
         satellite="G19", product=product, sector="M1",
-        start=datetime(2026, 10, 7, 18, 0), end=datetime(2026, 10, 7, 18, 2),
+        time=TimeRange.parse("2026-10-07T18:00", "2026-10-07T18:02"),
     )[0]
     return goes.L2Reader(aws.download(item, "data/goes"))
 

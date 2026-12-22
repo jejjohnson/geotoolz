@@ -16,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from geocontracts import TimeRange
 from rasterio.warp import transform as warp_transform
 
 from geoproducts import himawari
@@ -26,13 +27,14 @@ pytestmark = pytest.mark.validation
 
 # A fixed, archived slot: the bucket keeps the full record.
 SLOT = datetime(2026, 10, 7, 3, 0)
+WINDOW = TimeRange.parse(SLOT, SLOT + timedelta(minutes=9))
 
 
 @pytest.fixture(scope="module")
 def downloads(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     dest = tmp_path_factory.mktemp("himawari")
-    (segment,) = aws.list_segments(start=SLOT, band=13, segments=5)
-    (japan,) = aws.list_segments(start=SLOT, sector="Japan", band=13, area="JP01")
+    (segment,) = aws.list_segments(time=WINDOW, band=13, segments=5)
+    (japan,) = aws.list_segments(time=WINDOW, sector="Japan", band=13, area="JP01")
     return {
         "fldk": aws.download(segment, dest),
         "japan": aws.download(japan, dest),
@@ -41,14 +43,14 @@ def downloads(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
 
 
 def test_full_disk_slot_has_ten_segments_per_band() -> None:
-    files = aws.list_segments(start=SLOT, band="B13")
+    files = aws.list_segments(time=WINDOW, band="B13")
     assert [f.segment for f in files] == list(range(1, 11))
     assert all(f.total_segments == 10 and f.resolution_km == 2.0 for f in files)
     assert all(f.slot == SLOT.replace(tzinfo=UTC) and f.size for f in files)
 
 
 def test_cloud_products_are_listed() -> None:
-    (mask,) = aws.list_l2(start=SLOT)
+    (mask,) = aws.list_l2(time=WINDOW)
     assert mask.product == "CMSK" and mask.satellite == "H09"
     assert mask.size and mask.size > 100e6
 

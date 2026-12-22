@@ -98,18 +98,18 @@ public, anonymous AWS buckets. Every file sits on the `+proj=geos` fixed
 grid; windows decompress only the chunks they touch:
 
 ```python
-from datetime import datetime
 from pathlib import Path
 
 from geoarray import GeoArray
 
 import geoops as gz
+from geocontracts import TimeRange
 from geoproducts import goes, stack
 from geoproducts.goes import aws
 
 files: list[aws.ABIFile] = aws.list_files(
     satellite="G19", product="ABI-L1b-RadC",                  # GOES-East, CONUS sector
-    start=datetime(2026, 10, 7, 18), end=datetime(2026, 10, 7, 18, 10),
+    time=TimeRange.parse("2026-10-07T18:00", "2026-10-07T18:10"),
     channel=13,                                               # 10.3 µm clean IR window
 )                                                             # 2 scans · ~4 MB each
 reader: goes.Reader = goes.Reader(
@@ -143,11 +143,14 @@ segments of a band assemble onto the `+proj=geos` grid, and a window
 decodes only the segments it overlaps:
 
 ```python
+from geocontracts import TimeRange
+
 from geoproducts import himawari
 from geoproducts.himawari import aws
 
 segments: list[aws.Segment] = aws.list_segments(
-    start=datetime(2026, 10, 7, 3), band=13, segments=[5, 6],  # 10°N – 10°S strips
+    time=TimeRange.parse("2026-10-07T03:00", "2026-10-07T03:09"),
+    band=13, segments=[5, 6],                                 # 10°N – 10°S strips
 )                                                             # 2 files · ~3 MB each
 reader: himawari.Reader = himawari.Reader(
     [aws.download(s, "data/ahi") for s in segments], calibration="brightness_temperature"
@@ -168,17 +171,19 @@ The same recipes and presets as GOES, on AHI band names: `himawari.recipes`
 
 ```python
 from geoarray import GeoArray
+from geocontracts import BBox
 
 from geoproducts import carbonmapper as cm
 
 config: cm.CarbonMapperConfig = cm.CarbonMapperConfig.load()     # ~/.geoproducts/auth_carbonmapper.json or env
 token: str = config.get_token() or config.refresh_access_token()
 
-plumes: list[cm.CMRawPlume] = cm.list_plumes(token, bbox=(-104.5, 31.5, -103.5, 32.5), limit=50)
+permian: BBox = BBox(lon_min=-104.5, lon_max=-103.5, lat_min=31.5, lat_max=32.5)
+plumes: list[cm.CMRawPlume] = cm.list_plumes(token, bbox=permian, limit=50)
 image: cm.CMPlumeImage = cm.CMPlumeImage.from_plume_id(plumes[0].plume_id, token=token)
 cmf: GeoArray = image.tile_cmf(pad_px=64)                        # (1, h, w) — L2B retrieval around the plume
 
-sources: list[cm.CMSource] = cm.list_sources(token, bbox=(-104.5, 31.5, -103.5, 32.5), sectors=["1B2"])
+sources: list[cm.CMSource] = cm.list_sources(token, bbox=permian, sectors=["1B2"])
 labels: GeoArray = cm.rasterize_sources_like(sources, cmf, buffer_m=150.0)  # (h, w) uint8 on cmf's grid
 ```
 

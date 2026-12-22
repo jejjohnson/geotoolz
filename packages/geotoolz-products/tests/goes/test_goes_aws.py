@@ -5,12 +5,16 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
+from geocontracts import TimeRange
 
 from geoproducts.goes import aws
 
 
 RADC = "OR_ABI-L1b-RadC-M6C13_G19_s20262801201178_e20262801203551_c20262801203578.nc"
 RADM = "OR_ABI-L1b-RadM2-M6C01_G18_s20262801200556_e20262801201025_c20262801201053.nc"
+
+
+NOON = TimeRange.parse("2026-10-07T12:00", "2026-10-07T12:59")
 
 
 def _key(hour: int, minute: int, channel: int, *, product: str = "RadC") -> str:
@@ -79,8 +83,7 @@ class TestListFiles:
         fake = fake_s3([*h12, *h13, "ABI-L1b-RadC/2026/280/12/junk.txt"])
         files = aws.list_files(
             satellite="G19",
-            start=datetime(2026, 10, 7, 12, 30),
-            end=datetime(2026, 10, 7, 13, 30),
+            time=TimeRange.parse("2026-10-07T12:30", "2026-10-07T13:30"),
             channel=13,
         )
         assert [(f.start.hour, f.start.minute) for f in files] == [(12, 56), (13, 1)]
@@ -98,10 +101,9 @@ class TestListFiles:
             "_c20262801203578.nc"
         )
         fake_s3([key])
-        start = datetime(2026, 10, 7, 12)
-        assert aws.list_files(satellite="G19", product="ABI-L2-ACMC", start=start)
+        assert aws.list_files(satellite="G19", product="ABI-L2-ACMC", time=NOON)
         assert not aws.list_files(
-            satellite="G19", product="ABI-L2-ACMC", start=start, channel=13
+            satellite="G19", product="ABI-L2-ACMC", time=NOON, channel=13
         )
 
     def test_mesoscale_sector_filter(self, fake_s3) -> None:
@@ -109,7 +111,7 @@ class TestListFiles:
         files = aws.list_files(
             satellite="G19",
             product="ABI-L1b-RadM",
-            start=datetime(2026, 10, 7, 12),
+            time=NOON,
             sector="M2",
         )
         assert [f.sector for f in files] == ["M2"]
@@ -117,18 +119,20 @@ class TestListFiles:
     def test_aware_datetimes_are_converted_to_utc(self, fake_s3) -> None:
         fake = fake_s3()
         eastern = timezone(timedelta(hours=-4))
-        aws.list_files(satellite="G19", start=datetime(2026, 10, 7, 8, tzinfo=eastern))
+        start = datetime(2026, 10, 7, 8, tzinfo=eastern)
+        aws.list_files(satellite="G19", time=TimeRange.parse(start, start))
         assert fake.calls == ["s3://noaa-goes19/ABI-L1b-RadC/2026/280/12/"]
 
-    def test_empty_window_is_rejected(self) -> None:
-        t = datetime(2026, 10, 7, 12)
-        with pytest.raises(ValueError, match="must be after"):
-            aws.list_files(satellite="G19", start=t, end=t)
+    def test_both_ends_are_included(self, fake_s3) -> None:
+        fake_s3([_key(12, 1, 13), _key(12, 56, 13)])
+        (first, last) = aws.list_files(satellite="G19", time=NOON)
+        window = TimeRange.parse(first.start, last.start)
+        assert aws.list_files(satellite="G19", time=window) == [first, last]
 
     @pytest.mark.parametrize("channel", [0, 17, "C99", "red"])
     def test_bad_channel_is_rejected(self, channel) -> None:
         with pytest.raises(ValueError, match="channel must be 1-16"):
-            aws.list_files(satellite="G19", start=datetime(2026, 1, 1), channel=channel)
+            aws.list_files(satellite="G19", time=NOON, channel=channel)
 
 
 class TestDownload:
@@ -184,7 +188,7 @@ class TestRetries:
         monkeypatch.setattr(obstore, "list", flaky)
         mount("s3://noaa-goes19", store)
         try:
-            found = aws.list_files(satellite="G19", start=datetime(2026, 10, 7, 12))
+            found = aws.list_files(satellite="G19", time=NOON)
             assert [item.key for item in found] == [key]
             assert calls[0] == 2
             assert aws.download(found[0], tmp_path).read_bytes() == b"abi"

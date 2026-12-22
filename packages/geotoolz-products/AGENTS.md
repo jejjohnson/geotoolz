@@ -93,10 +93,10 @@ if something is missing, add it there so the next reader gets it:
 | `net.py` | HTTP API clients: retries, `Retry-After`, backoff, atomic writes of response chunks (`retrying`, `retry_after_seconds`, `stream_to_file`, `bearer_headers_for`); plain URL / object downloads go through `geocloud.files` |
 | `s3.py` | public buckets without credentials (`list_objects`, `download_object`, `object_url`), unsigned through `geocloud.files` |
 | `files.py` | atomic writes (`atomic_path`, `atomic_write_text`, `write_private_json`) |
-| `credentials.py` | `~/.geoproducts/auth_<provider>.json` + env vars (`auth_path`, `read_json_config`, `jwt_expiry`); `parse_key_values` reads a service's own `key: value` file |
+| `credentials.py` | `~/.geoproducts/auth_<provider>.json` + env vars (`auth_path`, `read_json_config`, `jwt_expiry`); `find_credentials` is the one lookup (arguments, a path, environment, `.env`, config file) for a service with its own `key: value` file |
 | `cache.py` | one file per archive request under `~/.cache/geoproducts` (`cache_path`) |
 | `archive.py`, `catalog.py`, `request.py`, `station.py` | `DataSource`, the short names, and what an archive takes and describes |
-| `query.py` | lon/lat bbox validation and UTC time windows for API queries |
+| `query.py` | `boxes_of` and `single_box`: a `geocontracts.BBox` for an API that cannot cross the antimeridian |
 | `hdf.py` | `PackedGridReader` (NetCDF-4 / HDF5 bands on one grid, local or remote); the CF decoders are `geocloud.hdf`'s, reached lazily as `hdf.attr(...)` so readers import on a base install |
 | `geostationary.py` | the geostationary fixed grid (`FixedGrid`, `geos_crs`, `scan_angle_transform`, `on_earth`) |
 | `stack.py` | several readers on one reference grid (`geoproducts.stack`) |

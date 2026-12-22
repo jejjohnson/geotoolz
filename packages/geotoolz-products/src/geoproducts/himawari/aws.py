@@ -27,9 +27,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal, get_args
 
+from geocontracts import TimeRange
+
 from geoproducts._src import s3
 from geoproducts._src.files import atomic_path
-from geoproducts._src.query import as_utc
 
 
 __all__ = [
@@ -168,21 +169,18 @@ def parse_key(key: str, *, size: int | None = None) -> Segment | L2File:
 
 def list_segments(
     *,
-    start: datetime,
-    end: datetime | None = None,
+    time: TimeRange,
     satellite: str | int = "H09",
     sector: Sector = "FLDK",
     band: int | str | None = None,
     area: str | None = None,
     segments: int | list[int] | None = None,
 ) -> list[Segment]:
-    """List the L1b HSD segments of the 10-minute slots overlapping ``[start, end)``.
+    """List the L1b HSD segments of the 10-minute slots that ``time`` touches.
 
     Args:
-        start: Window start, rounded down to its slot (``03:07`` lists the
-            ``03:00`` slot). Naive datetimes are taken as UTC.
-        end: Window end (exclusive). Default: ``start`` plus 10 minutes
-            (one slot).
+        time: The window, both ends included and each in its slot: ``03:07``
+            to ``03:07`` is the ``03:00`` slot.
         satellite: ``"H09"`` (default) or ``"H08"`` (or ``9`` / ``8``).
         sector: ``"FLDK"`` (full disk, default), ``"Japan"`` or ``"Target"``.
         band: Keep one band (``13`` or ``"B13"``). Default: all 16.
@@ -194,8 +192,7 @@ def list_segments(
         The matching segments, sorted by slot, band, area and segment.
 
     Raises:
-        ValueError: ``end`` is not after ``start``, or ``satellite`` /
-            ``sector`` / ``band`` is out of range.
+        ValueError: ``satellite`` / ``sector`` / ``band`` is out of range.
         ImportError: geotoolz-cloud is not installed (``[himawari]`` extra).
         Exception: The bucket listing failed (obstore's error; transient
             errors are retried first).
@@ -205,7 +202,7 @@ def list_segments(
     wanted_band = None if band is None else _band_name(band)
     wanted_segments = {segments} if isinstance(segments, int) else segments
     out: list[Segment] = []
-    for key, size in _list_slots(satellite, f"AHI-L1b-{sector}", start, end):
+    for key, size in _list_slots(satellite, f"AHI-L1b-{sector}", time):
         try:
             item = parse_key(key, size=size)
         except ValueError:
@@ -224,17 +221,15 @@ def list_segments(
 
 def list_l2(
     *,
-    start: datetime,
-    end: datetime | None = None,
+    time: TimeRange,
     satellite: str | int = "H09",
     product: str = "CMSK",
     group: str = "Clouds",
 ) -> list[L2File]:
-    """List NOAA AHI L2 full-disk files whose scan starts in ``[start, end)``.
+    """List NOAA AHI L2 full-disk files whose scan starts within ``time``.
 
     Args:
-        start: Window start. Naive datetimes are taken as UTC.
-        end: Window end (exclusive). Default: ``start`` plus 10 minutes.
+        time: The window, both ends included.
         satellite: ``"H09"`` (default) or ``"H08"``.
         product: Product code: ``"CMSK"`` (cloud mask, default), ``"CHGT"``
             (cloud-top height), ``"CPHS"`` (cloud phase).
@@ -245,15 +240,12 @@ def list_l2(
         The matching files, sorted by scan start.
 
     Raises:
-        ValueError: ``end`` is not after ``start``, or ``satellite`` is out
-            of range.
+        ValueError: ``satellite`` is out of range.
         ImportError: geotoolz-cloud is not installed (``[himawari]`` extra).
         Exception: The bucket listing failed (obstore's error).
     """
-    lo = as_utc(start)
-    hi = lo + _SLOT if end is None else as_utc(end)
     out: list[L2File] = []
-    for key, size in _list_slots(satellite, f"AHI-L2-FLDK-{group}", lo, hi):
+    for key, size in _list_slots(satellite, f"AHI-L2-FLDK-{group}", time):
         try:
             item = parse_key(key, size=size)
         except ValueError:
@@ -261,7 +253,7 @@ def list_l2(
         if (
             isinstance(item, L2File)
             and item.product == product
-            and lo <= item.start < hi
+            and time.start <= item.start <= time.end
         ):
             out.append(item)
     return sorted(out, key=lambda f: (f.start, f.key))
@@ -334,23 +326,13 @@ def download(
 
 
 def _list_slots(
-    satellite: str | int, product: str, start: datetime, end: datetime | None
+    satellite: str | int, product: str, time: TimeRange
 ) -> list[tuple[str, int]]:
-    """``(key, size)`` of every object in the 10-minute slots of ``[start, end)``.
-
-    ``start`` rounds down to its slot; the default ``end`` is one slot later.
-    """
-    start = as_utc(start)
-    first = start.replace(
-        minute=start.minute - start.minute % 10, second=0, microsecond=0
-    )
-    end = first + _SLOT if end is None else as_utc(end)
-    if end <= start:
-        raise ValueError(f"end ({end}) must be after start ({start}).")
+    """``(key, size)`` of every object in the 10-minute slots that ``time`` touches."""
     name = bucket(satellite)
-    slot = first
+    slot = time.start.floor(_SLOT)
     keys: list[tuple[str, int]] = []
-    while slot < end:
+    while slot <= time.end:
         prefix = f"{product}/{slot:%Y/%m/%d/%H%M}/"
         keys.extend(s3.list_objects(name, prefix, extra="himawari"))
         slot += _SLOT

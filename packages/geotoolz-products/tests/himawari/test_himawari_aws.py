@@ -6,12 +6,16 @@ import bz2
 from datetime import UTC, datetime
 
 import pytest
+from geocontracts import TimeRange
 
 from geoproducts.himawari import aws
 
 
 SEG = "HS_H09_20261007_0300_B13_FLDK_R20_S0510.DAT.bz2"
 CMSK = "AHI-CMSK_v1r1_h09_s202610070300214_e202610070309408_c202610070314065.nc"
+
+
+SLOT = TimeRange.parse("2026-10-07T03:00", "2026-10-07T03:09")
 
 
 def _fldk(slot: str, band: int, segment: int) -> str:
@@ -73,8 +77,7 @@ class TestListing:
         s0310 = [_fldk("20261007_0310", 13, 5)]
         fake = fake_s3([*s0300, *s0310], bucket="noaa-himawari9")
         out = aws.list_segments(
-            start=datetime(2026, 10, 7, 3, 7),
-            end=datetime(2026, 10, 7, 3, 20),
+            time=TimeRange.parse("2026-10-07T03:07", "2026-10-07T03:19"),
             band=13,
             segments=[5, 6],
         )
@@ -89,61 +92,63 @@ class TestListing:
             for n in (1, 2, 3, 4)
         ]
         fake_s3(keys, bucket="noaa-himawari9")
-        start = datetime(2026, 10, 7, 3, 0)
-        assert [f.area for f in aws.list_segments(start=start, sector="Japan")] == [
+        assert [f.area for f in aws.list_segments(time=SLOT, sector="Japan")] == [
             "JP01",
             "JP02",
             "JP03",
             "JP04",
         ]
-        only = aws.list_segments(start=start, sector="Japan", area="JP03", segments=1)
+        only = aws.list_segments(time=SLOT, sector="Japan", area="JP03", segments=1)
         assert [f.area for f in only] == ["JP03"]
 
-    def test_default_window_is_the_start_slot(self, fake_s3) -> None:
+    def test_an_instant_is_its_slot(self, fake_s3) -> None:
         fake = fake_s3(bucket="noaa-himawari9")
-        aws.list_segments(start=datetime(2026, 10, 7, 3, 7))
+        instant = datetime(2026, 10, 7, 3, 7)
+        aws.list_segments(time=TimeRange.parse(instant, instant))
         assert fake.calls == ["s3://noaa-himawari9/AHI-L1b-FLDK/2026/10/07/0300/"]
 
     def test_listing_skips_foreign_keys(self, fake_s3) -> None:
         prefix = "AHI-L1b-FLDK/2026/10/07/0300/"
         fake_s3([f"{prefix}README.txt", f"{prefix}{SEG}"], bucket="noaa-himawari9")
-        assert len(aws.list_segments(start=datetime(2026, 10, 7, 3))) == 1
+        assert len(aws.list_segments(time=SLOT)) == 1
 
     def test_himawari_8_archive(self, fake_s3) -> None:
         fake = fake_s3(bucket="noaa-himawari8")
-        aws.list_segments(start=datetime(2020, 1, 1), satellite="H08")
+        aws.list_segments(
+            time=TimeRange.parse("2020-01-01", "2020-01-01"), satellite="H08"
+        )
         assert fake.calls == ["s3://noaa-himawari8/AHI-L1b-FLDK/2020/01/01/0000/"]
 
     def test_l2_listing(self, fake_s3) -> None:
         prefix = "AHI-L2-FLDK-Clouds/2026/10/07/0300/"
         chgt = CMSK.replace("CMSK", "CHGT")
         fake_s3([prefix + CMSK, prefix + chgt, prefix + SEG], bucket="noaa-himawari9")
-        out = aws.list_l2(start=datetime(2026, 10, 7, 3, 0))
+        out = aws.list_l2(time=SLOT)
         assert [f.product for f in out] == ["CMSK"]
-        heights = aws.list_l2(start=datetime(2026, 10, 7, 3, 0), product="CHGT")
+        heights = aws.list_l2(time=SLOT, product="CHGT")
         assert [f.product for f in heights] == ["CHGT"]
-        assert aws.list_l2(start=datetime(2026, 10, 7, 3, 1)) == []
+        late = TimeRange.parse("2026-10-07T03:01", "2026-10-07T03:09")
+        assert aws.list_l2(time=late) == []
 
-    def test_l2_default_window_spans_into_the_next_slot(self, fake_s3) -> None:
+    def test_l2_window_spans_into_the_next_slot(self, fake_s3) -> None:
         later = CMSK.replace("s202610070300214", "s202610070310214")
         fake = fake_s3(
             [f"AHI-L2-FLDK-Clouds/2026/10/07/0310/{later}"], bucket="noaa-himawari9"
         )
-        out = aws.list_l2(start=datetime(2026, 10, 7, 3, 7))
+        out = aws.list_l2(time=TimeRange.parse("2026-10-07T03:07", "2026-10-07T03:17"))
         assert [f.start.minute for f in out] == [10]
         assert len(fake.calls) == 2  # the 03:00 and 03:10 slots
 
     @pytest.mark.parametrize(
         ("kwargs", "match"),
         [
-            ({"end": datetime(2026, 10, 7, 3)}, "must be after"),
             ({"sector": "Mesoscale"}, "sector must be one of"),
             ({"band": 17}, "band must be 1-16"),
         ],
     )
     def test_bad_arguments(self, kwargs, match) -> None:
         with pytest.raises(ValueError, match=match):
-            aws.list_segments(start=datetime(2026, 10, 7, 3), **kwargs)
+            aws.list_segments(time=SLOT, **kwargs)
 
 
 class TestDownload:

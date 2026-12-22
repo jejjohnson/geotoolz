@@ -6,12 +6,16 @@ from datetime import UTC
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from geocontracts import BBox, TimeRange
 
 from geoproducts.carbonmapper import download as dl
 
 
+PERMIAN = BBox.from_bounds(-104.5, 31.0, -101.5, 33.5)
+
+
 def test_rest_bbox_params_returns_repeated_keys():
-    params = dl._rest_bbox_params((-104.5, 31.0, -101.5, 33.5))
+    params = dl._rest_bbox_params(PERMIAN)
     # requests serialises a list value as repeated keys.
     assert params == {"bbox": ["-104.5", "31.0", "-101.5", "33.5"]}
 
@@ -20,13 +24,13 @@ def test_rest_bbox_params_none():
     assert dl._rest_bbox_params(None) == {}
 
 
-def test_rest_bbox_params_wrong_length_raises():
-    with pytest.raises(ValueError):
-        dl._rest_bbox_params((1, 2, 3))
+def test_rest_bbox_params_refuses_a_tuple():
+    with pytest.raises(TypeError, match="from_bounds"):
+        dl._rest_bbox_params((-104.5, 31.0, -101.5, 33.5))
 
 
 def test_stac_bbox_param_comma_joined():
-    params = dl._stac_bbox_param((-104.5, 31.0, -101.5, 33.5))
+    params = dl._stac_bbox_param(PERMIAN)
     assert params == {"bbox": "-104.5,31.0,-101.5,33.5"}
 
 
@@ -34,9 +38,9 @@ def test_stac_bbox_param_none():
     assert dl._stac_bbox_param(None) == {}
 
 
-def test_stac_bbox_param_wrong_length_raises():
-    with pytest.raises(ValueError):
-        dl._stac_bbox_param((1, 2, 3, 4, 5))
+def test_stac_bbox_param_refuses_a_tuple():
+    with pytest.raises(TypeError, match="from_bounds"):
+        dl._stac_bbox_param((-104.5, 31.0, -101.5, 33.5))
 
 
 def _capture_get_url(monkeypatch):
@@ -57,21 +61,21 @@ def _capture_get_url(monkeypatch):
 
 def test_get_plumes_annotated_uses_repeated_bbox_keys(monkeypatch):
     cap = _capture_get_url(monkeypatch)
-    dl.get_plumes_annotated(bbox=(-104.5, 31.0, -101.5, 33.5))
+    dl.get_plumes_annotated(bbox=PERMIAN)
     qs = parse_qs(urlsplit(cap["url"]).query)
     assert qs["bbox"] == ["-104.5", "31.0", "-101.5", "33.5"]
 
 
 def test_get_plumes_csv_uses_repeated_bbox_keys(monkeypatch):
     cap = _capture_get_url(monkeypatch)
-    dl.get_plumes_csv(bbox=(-104.5, 31.0, -101.5, 33.5))
+    dl.get_plumes_csv(bbox=PERMIAN)
     qs = parse_qs(urlsplit(cap["url"]).query)
     assert qs["bbox"] == ["-104.5", "31.0", "-101.5", "33.5"]
 
 
 def test_get_sources_uses_repeated_bbox_keys(monkeypatch):
     cap = _capture_get_url(monkeypatch)
-    dl.get_sources(bbox=(-104.5, 31.0, -101.5, 33.5))
+    dl.get_sources(bbox=PERMIAN)
     assert urlsplit(cap["url"]).path.endswith("/catalog/sources.geojson")
     qs = parse_qs(urlsplit(cap["url"]).query)
     assert qs["bbox"] == ["-104.5", "31.0", "-101.5", "33.5"]
@@ -79,14 +83,14 @@ def test_get_sources_uses_repeated_bbox_keys(monkeypatch):
 
 def test_stac_search_uses_comma_joined_bbox(monkeypatch):
     cap = _capture_get_url(monkeypatch)
-    dl.stac_search(bbox=(-104.5, 31.0, -101.5, 33.5))
+    dl.stac_search(bbox=PERMIAN)
     qs = parse_qs(urlsplit(cap["url"]).query)
     assert qs["bbox"] == ["-104.5,31.0,-101.5,33.5"]
 
 
 def test_stac_get_items_uses_comma_joined_bbox(monkeypatch):
     cap = _capture_get_url(monkeypatch)
-    dl.stac_get_items("l2b-ch4-mfa-v3a", bbox=(-104.5, 31.0, -101.5, 33.5))
+    dl.stac_get_items("l2b-ch4-mfa-v3a", bbox=PERMIAN)
     qs = parse_qs(urlsplit(cap["url"]).query)
     assert qs["bbox"] == ["-104.5,31.0,-101.5,33.5"]
 
@@ -99,15 +103,15 @@ def test_stac_get_items_uses_comma_joined_bbox(monkeypatch):
 def test_get_plumes_annotated_date_axis_params(monkeypatch):
     cap = _capture_get_url(monkeypatch)
     dl.get_plumes_annotated(
-        datetime_range="2026-03-01T00:00:00Z/2026-03-31T23:59:59Z",
-        published_at_range="2026-04-01T00:00:00Z/..",
-        created_at_range="../2026-05-01T00:00:00Z",
-        modified_at_range="2026-05-01T00:00:00Z/2026-06-01T00:00:00Z",
+        time=TimeRange.parse("2026-03-01", "2026-03-31T23:59:59"),
+        published_at=TimeRange.parse("2026-04-01", "2026-04-02"),
+        created_at=TimeRange.parse("2026-04-03", "2026-05-01"),
+        modified_at=TimeRange.parse("2026-05-01", "2026-06-01"),
     )
     qs = parse_qs(urlsplit(cap["url"]).query)
     assert qs["datetime"] == ["2026-03-01T00:00:00Z/2026-03-31T23:59:59Z"]
-    assert qs["published_at_datetime"] == ["2026-04-01T00:00:00Z/.."]
-    assert qs["created_at"] == ["../2026-05-01T00:00:00Z"]
+    assert qs["published_at_datetime"] == ["2026-04-01T00:00:00Z/2026-04-02T00:00:00Z"]
+    assert qs["created_at"] == ["2026-04-03T00:00:00Z/2026-05-01T00:00:00Z"]
     assert qs["modified_at"] == ["2026-05-01T00:00:00Z/2026-06-01T00:00:00Z"]
 
 
@@ -122,31 +126,41 @@ def test_get_plumes_annotated_date_axes_omitted_when_unset(monkeypatch):
 def test_get_plumes_csv_date_axis_params(monkeypatch):
     cap = _capture_get_url(monkeypatch)
     dl.get_plumes_csv(
-        published_at_range="2026-04-01T00:00:00Z/..",
-        created_at_range="../2026-05-01T00:00:00Z",
-        modified_at_range="2026-05-01T00:00:00Z/2026-06-01T00:00:00Z",
+        published_at=TimeRange.parse("2026-04-01", "2026-04-02"),
+        created_at=TimeRange.parse("2026-04-03", "2026-05-01"),
+        modified_at=TimeRange.parse("2026-05-01", "2026-06-01"),
     )
     qs = parse_qs(urlsplit(cap["url"]).query)
-    assert qs["published_at_datetime"] == ["2026-04-01T00:00:00Z/.."]
-    assert qs["created_at"] == ["../2026-05-01T00:00:00Z"]
+    assert qs["published_at_datetime"] == ["2026-04-01T00:00:00Z/2026-04-02T00:00:00Z"]
+    assert qs["created_at"] == ["2026-04-03T00:00:00Z/2026-05-01T00:00:00Z"]
     assert qs["modified_at"] == ["2026-05-01T00:00:00Z/2026-06-01T00:00:00Z"]
 
 
 # ─── bbox validation ──────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(
-    "bbox, match",
-    [
-        ((179.5, 10.0, -179.5, 11.0), "antimeridian"),
-        ((-104.0, 33.0, -103.0, 32.0), "south > north"),
-        ((-104.0, -95.0, -103.0, 32.0), r"\[-90, 90\]"),
-    ],
-)
-def test_bbox_validation_rejects_malformed_boxes(bbox, match):
+def test_one_request_refuses_a_box_across_the_antimeridian():
     for encode in (dl._rest_bbox_params, dl._stac_bbox_param):
-        with pytest.raises(ValueError, match=match):
-            encode(bbox)
+        with pytest.raises(ValueError, match="split_antimeridian"):
+            encode(BBox(179.5, -179.5, 10.0, 11.0))
+
+
+def test_longitudes_past_180_are_wrapped():
+    params = dl._stac_bbox_param(BBox(255.5, 258.5, 31.0, 33.5))
+    assert params == {"bbox": "-104.5,31.0,-101.5,33.5"}
+
+
+def test_paginate_asks_for_both_sides_of_the_antimeridian(monkeypatch):
+    shared = {"plume_id": "on-180", "scene_timestamp": "2026-01-02T00:00:00Z"}
+    west = [shared, {"plume_id": "w", "scene_timestamp": "2026-01-01T00:00:00Z"}]
+    east = [{"plume_id": "e", "scene_timestamp": "2026-01-03T00:00:00Z"}, shared]
+    calls = _page_stub(monkeypatch, [{"items": west}, {"items": east}])
+    out = dl.paginate_plumes(bbox=BBox(179.0, -179.0, 0.0, 1.0), max_plumes=10)
+    assert [c["bbox"].bounds for c in calls] == [
+        (179.0, 0.0, 180.0, 1.0),
+        (-180.0, 0.0, -179.0, 1.0),
+    ]
+    assert [p["plume_id"] for p in out] == ["e", "on-180", "w"]
 
 
 # ─── Rate-limit handling ──────────────────────────────────────────────
@@ -260,11 +274,11 @@ def test_paginate_continues_without_total_count(monkeypatch):
 def test_paginate_forwards_all_filters(monkeypatch):
     calls = _page_stub(monkeypatch, [{"items": [], "total_count": 0}])
     dl.paginate_plumes(
-        published_at_range="2026-03-01T00:00:00Z/..",
+        published_at=TimeRange.parse("2026-03-01", "2026-03-02"),
         sectors=["1B2"],
         instruments=["tan"],
     )
-    assert calls[0]["published_at_range"] == "2026-03-01T00:00:00Z/.."
+    assert calls[0]["published_at"] == TimeRange.parse("2026-03-01", "2026-03-02")
     assert calls[0]["sectors"] == ["1B2"]
     assert calls[0]["instruments"] == ["tan"]
 
