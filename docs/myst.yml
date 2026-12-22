@@ -159,6 +159,7 @@ project:
             - file: catalog/how-to/model-states.md
               title: "Model states"
             - file: catalog/how-to/create-icechunk-collection.md
+            - file: catalog/how-to/pin-training-set.md
               title: "Icechunk collections"
         - title: "Tutorials"
           children:

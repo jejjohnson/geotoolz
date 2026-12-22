@@ -182,6 +182,8 @@ earlier: IcechunkGeoCatalog = june.at(snapshot)          # the same query at ano
 declares. A pair is a range that includes its low end and not its high end.
 A row that lacks the field does not match.
 
+To use a query as a training set, [pin it](pin-training-set.md).
+
 `june.to_geoparquet(path)` exports the rows for tools that do not read
 Icechunk. `union` and `intersect` give an in-memory catalog.
 
