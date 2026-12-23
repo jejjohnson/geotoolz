@@ -1902,11 +1902,12 @@ helper is added here, not inline in one caller.
 | `geoops._src.fitted` | Shared plumbing for fitted operators (the ``fit`` / ``transform`` seam). | `PicklableLock`, `fit_lock`, `fit_once`, `require_concrete`, `describe_fitted` |
 | `geoops._src.geo` | Shared georeferencing helpers. | `is_georeader_object`, `reject_georeader`, `affine_of`, `as_pixel_window`, `require_geoarray`, `require_projected_crs`, `ground_pixel_size`, `grid_matches`, `require_grid_match`, `pixel_xy` |
 | `geoops._src.geotensor` | Refusing a georeader ``GeoTensor``, without importing georeader or geoarray. | `is_geotensor`, `reject_geotensor` |
+| `geoops._src.inpaint` | Gap fills solved on the holes alone: Δu = 0 or Δ²u = 0, the known pixels fixed. | `fill_gaps` |
 | `geoops._src.kernels` | Kernel operators: one element-wise L1 kernel, run on every carrier. | `named`, `select_band`, `nodata_where`, `band_kernel`, `carrier_kernel`, `mask_kernel`, `pixel_kernel` |
 | `geoops._src.labels` | Shared connected-component, hole, skeleton and region-property primitives. | `connectivity_structure`, `label_components`, `remove_small_holes`, `skeleton_length`, `regionprops_frame` |
 | `geoops._src.optional` | Lazy import of optional-extra dependencies with an actionable error. | `optional_module`, `optional_root`, `optional_name` |
 | `geoops._src.samples` | Shared pixel flattening: ``(c, h, w)`` cubes <-> ``(n, c)`` sample matrices. | `SampleLayout`, `cube_to_samples`, `samples_to_cube`, `sample_layout` |
-| `geoops._src.scattered` | functax for geoops: its import, float64 scope, IDW plan and compiled gap fill. | `functax_module`, `x64`, `inverse_distance`, `fill_gaps_plane` |
+| `geoops._src.scattered` | functax for geoops: its import, float64 scope and IDW plan. | `functax_module`, `x64`, `inverse_distance` |
 | `geoops._src.shape` | Shared shape-normalisation primitives. | `band_axis`, `band_dim`, `dim_axis`, `require_ndim`, `keep_band_axis`, `map_frames`, `over_frames`, `single_band`, `gather_inputs` |
 | `geoops._src.signature` | Output signatures: what an operator gives, predicted without running it. | `as_float`, `with_dtype`, `collapse`, `resize`, `insert_dim`, `float_like`, `band_map`, `bands_changed`, `spatial`, `without`, `resize_spatial`, `scale_res`, `regrid` |
 | `geoops._src.stretch` | Shared percentile clip-and-stretch core. | `check_percentiles`, `stretch_between`, `percentile_stretch` |

@@ -137,10 +137,9 @@ CASES = [
         "gz.geom.interp_at(band, GeoPoints(np.zeros(1), xy=np.zeros((1, 2)),"
         " dims='obs', crs=band.crs))",
     ),
-    # #645: the functax plans behind the gap fills and the IDW gridders
+    # #645: the functax plans behind the IDW gap fill and the IDW gridders
     # (a fill runs only where there is a gap).
     ("interp", HEAVY["interp"], "gz.restore.GapFillIDW()(gappy)"),
-    ("interp", HEAVY["interp"], "gz.restore.GapFillLaplacian()(gappy)"),
     (
         "interp",
         HEAVY["interp"],
@@ -171,3 +170,19 @@ else:
     )
     assert result.returncode == 0, result.stderr
     assert f"pip install 'geotoolz-ops[{extra}]'" in result.stdout, result.stdout
+
+
+def test_the_laplace_and_biharmonic_fills_need_no_extra() -> None:
+    """#897: they solve with SciPy, a base dependency."""
+    result = _run(
+        _BLOCK.format(blocked=list(HEAVY["interp"]))
+        + _SCENE
+        + """
+import geoops as gz
+
+for op in (gz.restore.GapFillLaplacian(), gz.restore.GapFillInpaintBiharmonic()):
+    print(np.isfinite(np.asarray(op(gappy))).all())
+"""
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == ["True", "True"]
