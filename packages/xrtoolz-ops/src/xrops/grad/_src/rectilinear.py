@@ -1,10 +1,10 @@
 """Finite-difference operators on rectilinear (non-uniform 1-D) coords.
 
 Each differentiation dimension carries its own 1-D coordinate; spacing
-along that coordinate may vary point-to-point. We get the derivative on
-the unit-step index grid via :func:`geoops.geom.difference` and then
-scale by ``1 / (dx/di)`` — itself computed with the same stencil — to
-get the chain-ruled physical derivative.
+along that coordinate may vary point-to-point. The stencil of each point
+is solved for its actual distances (:func:`geoops.geom.difference` with
+``coords=``), so it is exact for polynomials of the stencil's degree
+however uneven the spacing: 2 for the default centred stencil.
 
 If the coordinate happens to be uniformly spaced we delegate to the
 cartesian fast path.
@@ -13,10 +13,11 @@ cartesian fast path.
 from __future__ import annotations
 
 from collections.abc import Hashable
-from typing import Any
+from typing import Any, Literal, cast
 
 import numpy as np
 import xarray as xr
+from geoops.geom import difference
 from jaxtyping import Float
 
 from xrops.grad._src import cartesian
@@ -29,14 +30,36 @@ def _is_uniform(values: np.ndarray, *, rtol: float) -> bool:
     return bool(np.allclose(diffs, diffs[0], rtol=rtol, atol=0.0))
 
 
-def _adaptive_chain(
-    data: Any, coord_values: Float[np.ndarray, " n"], *, axis: int, accuracy: int
+def _difference(
+    data: Any,
+    coord_values: Float[np.ndarray, " n"],
+    *,
+    axis: int,
+    accuracy: int,
+    method: str,
+    nan_policy: str,
 ) -> Any:
-    """The adaptive ``df/dx`` chain, per chunk with its coordinate on dask."""
+    """``df/dx`` against the coordinate, per chunk with its coordinate on dask."""
+    dtype = np.result_type(data.dtype, coord_values.dtype, np.float32)
+
+    def on_array(values: Any, coords: Any) -> Any:
+        def candidate(method: str, accuracy: int) -> Any:
+            return difference(
+                values,
+                axis=axis,
+                coords=coords,
+                accuracy=accuracy,
+                method=cast("Literal['central', 'forward', 'backward']", method),
+            )
+
+        if nan_policy == "adaptive":
+            out = cartesian._select_by_finiteness(candidate, values, accuracy=accuracy)
+        else:
+            out = candidate(method, accuracy)
+        return np.asarray(out, dtype=dtype)
+
     if not cartesian._is_dask(data):
-        return cartesian._difference_adaptive_chain(
-            np.asarray(data), coord_values, axis=axis, accuracy=accuracy
-        )
+        return on_array(np.asarray(data), coord_values)
     import dask.array as dsa
 
     shape = [1] * data.ndim
@@ -48,21 +71,18 @@ def _adaptive_chain(
         chunks=data.chunks,
     )
 
-    def kernel(block: Any, coord_block: Any) -> Any:
-        index = [0] * coord_block.ndim
+    def on_block(block: Any, coord_block: Any) -> Any:
+        index: list[Any] = [0] * coord_block.ndim
         index[axis] = slice(None)
-        return cartesian._difference_adaptive_chain(
-            block, coord_block[tuple(index)], axis=axis, accuracy=accuracy
-        )
+        return on_array(block, coord_block[tuple(index)])
 
     return cartesian._blockwise(
-        kernel,
+        on_block,
         data,
         coord,
         axis=axis,
         depth=cartesian._reach(derivative=1, accuracy=accuracy),
-        # the quotient by the (float64) coordinate's derivative promotes
-        dtype=np.result_type(data.dtype, coord_values.dtype, np.float32),
+        dtype=dtype,
     )
 
 
@@ -91,12 +111,10 @@ def rectilinear_partial(
             coordinate turns out to be uniform (and therefore delegates
             to the cartesian backend) — see Raises.
         nan_policy: ``"propagate"`` or ``"adaptive"``; see
-            :func:`xrops.grad._src.cartesian.cartesian_partial`. The chain
-            rule divides by a coordinate-derived factor, which carries no
-            NaN of its own, so the policy applies to the field stencil.
+            :func:`xrops.grad._src.cartesian.cartesian_partial`.
         uniform_rtol: If the coord is uniform within this tolerance, we
             delegate to the cartesian implementation (cheaper and avoids
-            the chain-rule step).
+            solving a stencil per point).
 
     Returns:
         DataArray with the same dims/coords as ``da``.
@@ -144,10 +162,9 @@ def rectilinear_partial(
     if order > 1:
         raise NotImplementedError(
             f"order={order} is not supported on the non-uniform coordinate "
-            f"{dim!r}: the index-grid chain rule used here is only valid for "
-            "first derivatives. Use a uniform coordinate (which delegates to "
-            "the cartesian backend), or compose xrops.grad.laplacian for a second "
-            "derivative."
+            f"{dim!r}: only first derivatives are. Use a uniform coordinate "
+            "(which delegates to the cartesian backend), or compose "
+            "xrops.grad.laplacian for a second derivative."
         )
     if periodic:
         raise NotImplementedError(
@@ -158,25 +175,14 @@ def rectilinear_partial(
         )
 
     axis = da.get_axis_num(dim)
-    if nan_policy == "adaptive":
-        # The stencil varies per point here, so ``dx/di`` has to follow it;
-        # see ``cartesian._difference_adaptive_chain``.
-        out = _adaptive_chain(da.data, coord_values, axis=axis, accuracy=accuracy)
-    else:
-        df_di = cartesian._blockwise(
-            lambda block: cartesian._difference(
-                block, axis=axis, step_size=1.0, accuracy=accuracy, method=method
-            ),
-            da.data,
-            axis=axis,
-            depth=cartesian._reach(derivative=1, accuracy=accuracy),
-        )
-        dxdi = cartesian._difference(
-            coord_values, axis=0, step_size=1.0, accuracy=accuracy, method=method
-        )
-        shape = [1] * da.ndim
-        shape[axis] = coord_values.size
-        out = df_di / dxdi.reshape(shape)
+    out = _difference(
+        da.data,
+        coord_values,
+        axis=axis,
+        accuracy=accuracy,
+        method=method,
+        nan_policy=nan_policy,
+    )
 
     return xr.DataArray(
         out,

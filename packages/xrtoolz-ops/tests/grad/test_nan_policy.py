@@ -225,7 +225,7 @@ def test_all_geometries_recover_the_coast(geometry):
 
 
 def test_non_uniform_rectilinear_recovers_the_coast():
-    """The chain-rule path differentiates the field, so the policy applies."""
+    """The policy applies against an uneven coordinate too."""
     x = np.array([0.0, 0.5, 1.5, 3.5, 6.0, 9.5, 14.0])
     values = x**2
     values[:2] = np.nan
@@ -235,12 +235,12 @@ def test_non_uniform_rectilinear_recovers_the_coast():
     assert np.isfinite(adaptive.values[2:]).all()
 
 
-def test_non_uniform_chain_rule_uses_one_stencil_for_both_terms():
-    """``df/di`` and ``dx/di`` must be the same stencil at every point.
+def test_non_uniform_stencil_follows_the_coordinate_beside_a_mask():
+    """The one-sided stencil beside the mask is solved for its own distances.
 
-    A one-sided numerator over a centred denominator is silently wrong on
-    a stretched grid: here it returned ``(3-1)/((3-0)/2) = 4/3`` at index 1
-    instead of 1. A linear field pins the quotient exactly.
+    A one-sided ``df/di`` over a centred ``dx/di`` is silently wrong on a
+    stretched grid: it gives ``(3-1)/((3-0)/2) = 4/3`` at index 1 instead
+    of 1. A linear field pins the derivative exactly.
     """
     x = np.array([0.0, 1.0, 3.0, 6.0, 10.0, 15.0, 21.0])
     values = x.copy()
@@ -251,7 +251,7 @@ def test_non_uniform_chain_rule_uses_one_stencil_for_both_terms():
 
 
 def test_non_uniform_interior_matches_propagate():
-    """Away from the mask the chain rule must be untouched by the policy."""
+    """Away from the mask the derivative must be untouched by the policy."""
     x = np.array([0.0, 1.0, 3.0, 6.0, 10.0, 15.0, 21.0])
     values = x**2
     masked = values.copy()
