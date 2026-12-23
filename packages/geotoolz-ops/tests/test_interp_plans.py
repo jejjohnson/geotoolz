@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from collections.abc import Iterator
 from types import ModuleType
 from typing import Any
@@ -421,3 +423,74 @@ def test_a_hole_under_the_spline_is_the_same_on_jax_under_jit(x64: ModuleType) -
         rtol=1e-12,
         atol=0,
     )
+
+
+# -- the blocks of a large warp (#895) ------------------------------------------------
+
+
+@pytest.mark.parametrize("resampling", ["nearest", "bilinear", "cubic", "cubic_spline"])
+def test_a_warp_in_blocks_is_the_warp_in_one(
+    resampling: str, monkeypatch: pytest.MonkeyPatch, x64: ModuleType
+) -> None:
+    """20 target rows read 3 at a time (the last block is short): the same bits."""
+    eqx = pytest.importorskip("equinox")
+    from geoops.geom._src import warp as module
+
+    rng = np.random.default_rng(3)
+    data = rng.integers(1, 9000, (2, 3, H, W)).astype(np.uint16)
+    data[0, 1, 10:13, 8:12] = 0  # nodata in one band of one frame
+    scene = GeoArray(data, T, CRS, dims="time band y x", fill_value=0)
+    target = _lonlat_target()
+    op = gz.geom.Reproject(target=target, resampling=resampling, engine="interp")
+    whole = np.asarray(op(scene).data)
+
+    monkeypatch.setattr(module, "_BLOCK_TARGETS", 3 * target.width + 5)
+    planned = []
+    original = module.coordinate_plan
+
+    def counting(shape: Any, row: Any, col: Any, **kwargs: Any) -> Any:
+        planned.append(row.shape[0])
+        return original(shape, row, col, **kwargs)
+
+    monkeypatch.setattr(module, "coordinate_plan", counting)
+    blocks = op(scene)
+    np.testing.assert_array_equal(np.asarray(blocks.data), whole)
+    assert blocks.data.dtype == whole.dtype
+    # one target for the fit, then seven equal blocks
+    assert planned == [1] + [3 * target.width] * 7
+    np.testing.assert_array_equal(np.asarray(op(scene.to_jax()).data), whole)
+
+    planned.clear()
+    jitted = np.asarray(eqx.filter_jit(op)(scene.to_jax()).data)
+    np.testing.assert_allclose(jitted, whole, rtol=0, atol=1e-9)  # of 9000
+    # one trace serves every block
+    assert planned == [1, 3 * target.width]
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(sys.platform != "linux", reason="RLIMIT_AS is Linux's")
+def test_a_large_cubic_warp_fits_in_memory() -> None:
+    """Four uint16 bands at 2048² under a 6 GiB address space: out of memory before."""
+    script = """
+import resource
+resource.setrlimit(resource.RLIMIT_AS, (6 * 2**30, 6 * 2**30))
+import numpy as np
+import geoarray as ga
+import geoops as gz
+
+n = 2048
+data = np.random.default_rng(0).integers(1, 12000, (4, n, n)).astype(np.uint16)
+scene = ga.GeoArray(data, (10.0, 0.0, 5e5, 0.0, -10.0, 4e6), "EPSG:32633",
+                    fill_value=0, dims=("band", "y", "x"))
+target = ga.Grid((10.0, 0.0, 500005.0, 0.0, -10.0, 3999995.0), "EPSG:32633", (n, n))
+op = gz.geom.Reproject(target=target, resampling="cubic", engine="interp")
+before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+op(scene)
+print((resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before) // 1024)
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
+    # MiB added by the call: 0.8 GiB measured, 128 MiB of it the output
+    assert int(result.stdout) < 1200
