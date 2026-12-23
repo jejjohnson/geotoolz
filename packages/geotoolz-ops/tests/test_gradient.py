@@ -405,9 +405,35 @@ def test_a_batched_carrier_is_refused_with_map_over() -> None:
         Gradient2D()(batch)
 
 
+@pytest.mark.parametrize("derivative", [1, 2])
+@pytest.mark.parametrize("accuracy", [1, 2, 3])
+def test_a_short_axis_is_differenced_where_finitediffx_does(
+    derivative: int, accuracy: int
+) -> None:
+    """The same values, and a refusal of the same lengths, from 2 to 8 samples."""
+    fdx = pytest.importorskip("finitediffx")
+    rng = np.random.default_rng(0)
+    for size in range(2, 9):
+        f = rng.normal(size=size)
+        kw = {"derivative": derivative, "accuracy": accuracy}
+        try:
+            want = np.asarray(fdx.difference(jax.numpy.asarray(f), **kw))
+        except (ValueError, TypeError):
+            with pytest.raises(ValueError, match="short"):
+                difference(f, **kw)
+        else:
+            np.testing.assert_allclose(difference(f, **kw), want, atol=1e-9)
+
+
+def test_two_samples_take_the_edge_stencils() -> None:
+    f = np.array([0.0, 1.0])
+    np.testing.assert_array_equal(difference(f, step=0.5), [2.0, 2.0])
+    np.testing.assert_allclose(difference(f, coords=np.array([3.0, 7.0])), 0.25)
+
+
 @pytest.mark.parametrize(
     ("size", "accuracy", "method"),
-    [(3, 2, "forward"), (3, 2, "backward"), (5, 4, "central"), (2, 1, "central")],
+    [(3, 2, "forward"), (3, 2, "backward"), (5, 4, "central"), (2, 2, "central")],
 )
 def test_a_short_axis_raises_instead_of_reading_outside_it(
     size: int, accuracy: int, method: str

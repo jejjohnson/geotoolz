@@ -35,11 +35,6 @@ def _difference(
     order ``accuracy`` on the edges), so the numbers are xrgrad's.
     """
     arr = np.asarray(values)
-    if method == "central" and derivative == 1 and arr.shape[axis] == 2:
-        # Two samples hold no centred stencil: finitediffx takes the one-sided
-        # stencil at each end, which is geoops's forward scheme there; geoops's
-        # central scheme refuses the axis instead (the one case they differ).
-        method = "forward"
     out = _geoops_difference(
         arr,
         axis=axis,
