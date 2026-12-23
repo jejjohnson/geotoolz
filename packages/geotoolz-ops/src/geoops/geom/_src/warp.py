@@ -27,6 +27,11 @@ from geoops.geom._src.array import resolve_scheme
 
 __all__ = ["coordinate_plan", "target_coordinates", "warp"]
 
+# Sweeps of `_extend_valid`. On the 0-2500 m DEM of #896 the valid pixels beside a
+# 24 px hole are 66 m off with zeros in the hole, 0.43 m after 32 sweeps, and
+# 0.14 m after 64, where the exact Laplace fill gives 0.16 m.
+_EXTENSION_SWEEPS = 64
+
 
 def target_coordinates(target: Grid, source_crs: pyproj.CRS | None) -> np.ndarray:
     """X_* = φ(c): the target pixel centres in the source CRS, ``(M, 2)``.
@@ -60,7 +65,9 @@ def warp(
 
     A source pixel is nodata when any of its bands is non-finite or the
     fill (`GeoArray.valid_mask`, each frame on its own). Nodata is zeroed
-    before the plan, and a target pixel that reads it with a non-zero
+    before the plan, or under a B-spline of order 2 or more, whose prefilter
+    reads whole lines, filled from the valid pixels around it (`_extend_valid`),
+    so the targets beside a hole keep their values. A target pixel that reads it with a non-zero
     weight is written with the fill in every band, as is one off the
     source grid. A float input keeps its dtype; an integer
     one keeps it under ``nearest`` and becomes float64 otherwise.
@@ -76,7 +83,7 @@ def warp(
         The values ``(..., H′, W′)`` on JAX, and the output fill value.
     """
     import jax.numpy as jnp
-    from functax.interp import Nearest
+    from functax.interp import Identity, Nearest
 
     row, col = _source_indices(gt, coordinates)
     plan = coordinate_plan(
@@ -87,13 +94,21 @@ def warp(
     flat = data.reshape(*data.shape[:-2], gt.height * gt.width)
     # a pixel is nodata when any of its bands is (valid_mask's rule); frames
     # (time) stay apart, so each frame reads its own valid pixels
-    valid_pixels = jnp.asarray(gt.valid_mask(keep_time=True))
+    mask = gt.valid_mask(keep_time=True)
+    valid_pixels = jnp.asarray(mask)
     for axis, dim in enumerate(gt.dims[:-2]):
         if dim != "time":
             valid_pixels = jnp.expand_dims(valid_pixels, axis)
     pixels = valid_pixels.reshape(*valid_pixels.shape[:-2], gt.height * gt.width)
     usable = jnp.broadcast_to(pixels, flat.shape)
     clean = jnp.where(usable, flat, jnp.zeros((), flat.dtype))
+    # 𝒮 is the identity but for a B-spline, whose prefilter mixes every pixel of
+    # a line into its neighbours: a hole of zeros would reach the valid targets.
+    # A host mask with no hole (one that is not a tracer) needs no extension
+    whole = isinstance(mask, np.ndarray) and bool(mask.all())
+    if not isinstance(plan.fit, Identity) and not whole:
+        extended = _extend_valid(clean.reshape(data.shape), valid_pixels)
+        clean = extended.reshape(flat.shape)
     # f̂ = H 𝒮(y) for every frame and band at once
     values = plan(clean)
     taps = plan.read.indices
@@ -222,6 +237,58 @@ def coordinate_plan(
     source = geometry.RectilinearGrid((axis(height), axis(width)))
     points = geometry.Points(jnp.stack([rows, cols], axis=-1))
     return scheme.plan(source, points, policies=policies)
+
+
+def _extend_valid(data: Any, valid: Any) -> Any:
+    """``data`` with its nodata filled smoothly from the valid pixels around it.
+
+    Every sweep sets each nodata pixel to the mean of its known neighbours (of
+    the four), and a pixel is known once a sweep has reached it. So the valid
+    values grow one pixel a sweep into a hole, and later sweeps smooth them
+    (Jacobi steps for Δu = 0). It serves the B-spline prefilter, which weighs a
+    pixel d away by (2 - √3)ᵈ: what lies deeper than the sweeps reach, left at
+    0, weighs less than 10⁻³⁶. A fixed number of local sweeps costs the same
+    whatever the holes, and traces.
+
+    Args:
+        data: ``(..., H, W)``, finite; the values at nodata are not read. An
+            integer array is extended as float.
+        valid: The valid pixels, broadcastable to ``data``.
+
+    Returns:
+        The extended array; the valid pixels are unchanged.
+    """
+    import jax
+    import jax.numpy as jnp
+
+    if not jnp.issubdtype(data.dtype, jnp.inexact):
+        data = data.astype(jnp.result_type(float))
+    valid = jnp.broadcast_to(valid, data.shape)
+    start = (jnp.where(valid, data, 0), valid, valid)
+    extended, _, _ = jax.lax.fori_loop(0, _EXTENSION_SWEEPS, _extend_once, start)
+    return extended
+
+
+def _extend_once(_: Any, state: tuple[Any, Any, Any]) -> tuple[Any, Any, Any]:
+    """One sweep of `_extend_valid` on (values, known, valid); unknown values are 0."""
+    import jax.numpy as jnp
+
+    values, known, valid = state
+    total = _neighbour_sum(values)
+    count = _neighbour_sum(known.astype(values.dtype))
+    reached = ~valid & (count > 0)
+    mean = total / jnp.maximum(count, 1)
+    return jnp.where(reached, mean, values), known | reached, valid
+
+
+def _neighbour_sum(values: Any) -> Any:
+    """The sum of the four neighbours; off the raster counts as 0."""
+    import jax.numpy as jnp
+
+    padded = jnp.pad(values, [(0, 0)] * (values.ndim - 2) + [(1, 1), (1, 1)])
+    rows = padded[..., :-2, 1:-1] + padded[..., 2:, 1:-1]
+    cols = padded[..., 1:-1, :-2] + padded[..., 1:-1, 2:]
+    return rows + cols
 
 
 def _source_indices(gt: GeoArray, coordinates: np.ndarray) -> tuple[Any, Any]:

@@ -363,7 +363,10 @@ class Reproject(Operator):
             ``engine="interp"`` needs it.
             Target pixels off the source grid, or reading its nodata with a
             non-zero weight, hold the fill (NaN for a float input without
-            one).
+            one). ``"cubic_spline"`` fits its coefficients to the whole
+            raster, so nodata is first filled from the valid pixels around
+            it: the targets beside a hole move by a small fraction of the
+            raster's step from one pixel to the next.
 
     Examples:
         >>> import geoops as gz
