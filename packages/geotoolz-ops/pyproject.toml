@@ -24,9 +24,10 @@ classifiers = [
 dependencies = [
     # The carrier every operator takes and returns (`geoarray.GeoArray`).
     "geotoolz-array>=0.3.0",
-    # `fit_pca`'s EOFs (`functax.basis.eigen.eof_basis`, NumPy-only); the
+    # `fit_pca`'s EOFs (`functax.basis.eigen.eof_basis`) and the Laplace and
+    # biharmonic gap fills (`functax.project.fill_gaps_direct`, on SciPy); the
     # interpolation plans need JAX, the [interp] extra.
-    "functax>=0.0.16",
+    "functax[scipy]>=0.0.19",
     "numpy>=1.26",
     # Earth radius, column unit conversion and the shared constants (NumPy-only; JAX stays optional in geophysix).
     "geophysix>=0.0.4",
@@ -140,7 +141,7 @@ icechunk = ["geotoolz-cloud[icechunk]>=0.7.2", "geotoolz-array[xarray]>=0.6"]
 # through a plan, which brings H and its adjoint; `geom.coregister.SwathToGrid`,
 # the IDW and nearest paths of `PointsToRaster` / `PointCloudToRaster` /
 # `RasterToPointCloud`, and the `restore.GapFill*` operators.
-interp = ["functax[jax,scipy]>=0.0.16"]
+interp = ["functax[jax,scipy]>=0.0.19"]
 # Every extra above.
 all = [
     "geotoolz-ops[raster,vector,morph,sensors,viz,learn,hydra,patch,vector-cube,cloud,hdf5,hdf4,netcdf,zarr,icechunk,interp]",

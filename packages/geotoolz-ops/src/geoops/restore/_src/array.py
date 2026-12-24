@@ -29,7 +29,6 @@ from functax.basis.eigen import eof_basis
 from jaxtyping import Bool, Float, Num, Shaped
 from scipy import ndimage
 
-from geoops._src.inpaint import fill_gaps
 from geoops._src.samples import (
     SampleLayout,
     cube_to_samples,
@@ -952,12 +951,16 @@ def _warn_iterations(iterations: int | None, what: str) -> None:
 def _fill_gaps(
     arr: Num[np.ndarray, "*batch h w"], method: str
 ) -> Float[np.ndarray, "*batch h w"]:
-    """`fill_gaps` on every 2-D plane that has a gap and a finite pixel."""
+    """functax's direct gap fill on every plane that has a gap and a finite pixel."""
+    # functax.project loads only when a gap is filled
+    from functax.project import fill_gaps_direct
+
     out = np.array(arr, dtype=float)
     for idx, plane in _iter_planes(out):
         observed = np.isfinite(plane)
         if observed.any() and not observed.all():
-            out[... if idx is None else idx] = fill_gaps(plane, observed, method=method)
+            filled = fill_gaps_direct(plane, mask=observed, method=method)
+            out[... if idx is None else idx] = filled
     return out
 
 

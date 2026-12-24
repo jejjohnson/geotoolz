@@ -32,10 +32,11 @@ dependencies = [
     "diagnostix>=0.0.14",
     # The 2-D Morlet transform, its scales and cone, and the 1-D mothers under
     # xrops.wavelets (functax.transform), and the smoothing, band-pass, FIR and
-    # Butterworth filters (functax.filter; the Butterworth design needs its
-    # [scipy] extra). The base install is NumPy-only; JAX stays behind the
+    # Butterworth filters (functax.filter), and the Laplace and biharmonic gap
+    # fills (functax.project.fill_gaps_direct). The Butterworth design and the
+    # fills need its [scipy] extra. JAX stays behind the
     # [functax] extra.
-    "functax[scipy]>=0.0.16",
+    "functax[scipy]>=0.0.19",
     # Lazy/chunked xarray backend. Operators stay lazy where their kernel is
     # naturally per-chunk; the rest accept dask input and materialise
     # internally. See the Dask page in the docs for the per-operator tiers.
@@ -93,17 +94,16 @@ image = [
     "scikit-image>=0.21",
 ]
 
-# ``pip install xrtoolz-ops[functax]`` — functax plans behind the gap fills
-# and inverse-distance gridding in :mod:`xrops.interpolate`
-# (``fillnan_laplacian``, ``fillnan_biharmonic``, ``fillnan_rbf``,
-# ``fillnan_idw``, ``idw_to_points``, ``idw_to_grid``); the periodic Laplace
-# and great-circle fills run on SciPy without it. functax runs on JAX
+# ``pip install xrtoolz-ops[functax]`` — functax plans behind the global RBF
+# fill and inverse-distance gridding in :mod:`xrops.interpolate`
+# (``fillnan_rbf``, ``fillnan_idw``, ``idw_to_points``, ``idw_to_grid``); the
+# Laplace, biharmonic and great-circle fills run on SciPy without it. functax runs on JAX
 # and builds its neighbour trees with SciPy, so the extra brings both;
 # imported when used, so the base install stays without JAX (geostack gate
 # B1). functax is pre-PyPI: uv resolves it from the git tag in the root
 # [tool.uv.sources], and a pip install names that git URL as well (README).
 functax = [
-    "functax[jax,scipy]>=0.0.16",
+    "functax[jax,scipy]>=0.0.19",
 ]
 
 # ``pip install xrtoolz-ops[lagrangian]`` — tracerax, which moves the
@@ -160,7 +160,7 @@ dev = [
     # For the tests of the [sklearn] extra (xrops.learn, presets, KDE).
     "scikit-learn>=1.4",
     # For the tests of the [functax] extra (the gap fills and IDW).
-    "functax[jax,scipy]>=0.0.16",
+    "functax[jax,scipy]>=0.0.19",
     # For the tests of the [lagrangian] extra (particle advection).
     "tracerax>=0.2.1",
 ]

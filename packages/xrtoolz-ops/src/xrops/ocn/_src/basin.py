@@ -98,7 +98,7 @@ def build_basin_bundle(
         remove_spurs: Whether water one cell wide becomes land.
         largest_only: Whether only the largest water body stays.
         coast_fill: How forcing on land is filled: ``"nearest"`` sea cell, or
-            ``"laplacian"``, smooth (needs the ``[functax]`` extra).
+            ``"laplacian"``, smooth.
 
     Returns:
         The bundle, on ``(y, x)``: ``bathymetry``, ``mask`` (1 in the ocean),
