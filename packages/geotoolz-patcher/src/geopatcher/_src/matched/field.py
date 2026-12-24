@@ -92,9 +92,11 @@ class MatchedField:
             (`MatchedSpatialPatcher`, `MatchedTemporalPatcher`,
             `MatchedSpatioTemporalPatcher`) compute a per-source
             ``valid_mask`` (True = data present) and pack it on each
-            matched patch: False where a member equals its carrier's
-            declared nodata (``fill_value`` / ``rio.nodata``)
-            and, for float data, where it is NaN / ±inf. Useful when
+            matched patch. A `GeoArray` member gives one value per pixel,
+            ``(H, W)`` or ``(T, H, W)``: False where any band equals
+            ``fill_value`` or is non-finite. Any other array gives a mask
+            of its own shape, False where it equals ``rio.nodata`` or, for
+            float data, is NaN / ±inf. Useful when
             secondaries have partial coverage (LEO swath ↔ GEO grid).
             `MatchedField.select` itself returns data only, so a plain
             `SpatialPatcher` over a `MatchedField` yields no masks.

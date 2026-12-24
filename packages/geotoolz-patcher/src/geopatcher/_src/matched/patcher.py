@@ -77,26 +77,30 @@ if TYPE_CHECKING:
     from geopatcher._src.temporal.patcher import TemporalPatcher
 
 
-def _compute_valid_mask(data: Any, nodata: Any = None) -> np.ndarray | None:
+def _compute_valid_mask(data: Any, time_axis: int | None = None) -> np.ndarray | None:
     """Best-effort validity mask for ``data`` (True = valid).
 
-    A cell is invalid when it equals the carrier's declared nodata —
-    a `GeoArray`'s ``fill_value`` (exactly what its
-    ``valid_mask()`` tests) or a rioxarray `DataArray`'s ``rio.nodata``
-    — and, for floating / complex data, when it is NaN or ±inf. Integer
-    nodata (the norm for L1/L2 products, and what a reproject-like coreg
-    pads with) is therefore masked; a bare ndarray carries no nodata, so
-    only the float NaN / inf test applies to it. For non-array data or
-    non-numeric arrays, returns None so the caller can simply omit that
-    source's mask entry rather than emit a meaningless all-True /
-    all-False array.
+    A `GeoArray`'s mask is its own ``valid_mask(keep_time=True)``: one
+    value per pixel, ``(H, W)`` or ``(T, H, W)``, False where any band is
+    non-finite or equals ``fill_value``.
+
+    Anything else has no named band dim, so its mask has the data's shape:
+    an element is invalid when it equals the declared nodata (a rioxarray
+    `DataArray`'s ``rio.nodata``) and, for floating / complex data, when it
+    is NaN or ±inf. So is the mask of a `GeoArray` whose ``time_axis`` is
+    not its ``time`` dim (a series held in the band dim), whose steps must
+    not be merged. For non-array data or non-numeric arrays, returns None
+    so the caller can simply omit that source's mask entry rather than emit
+    a meaningless all-True / all-False array.
 
     Args:
         data: The member's data.
-        nodata: Nodata of the carrier ``data`` was sliced from, used when
-            ``data`` itself is a bare array (the temporal paths slice
-            ndarrays out of the per-source carriers).
+        time_axis: The axis a temporal patcher walks, if any.
     """
+    if isinstance(data, GeoArray) and (
+        time_axis is None or data.dims[time_axis] == "time"
+    ):
+        return np.asarray(data.valid_mask(keep_time=True))
     try:
         arr = np.asarray(data)
     except (TypeError, ValueError):
@@ -106,8 +110,7 @@ def _compute_valid_mask(data: Any, nodata: Any = None) -> np.ndarray | None:
     mask = np.ones(arr.shape, dtype=bool)
     if np.issubdtype(arr.dtype, np.inexact):
         mask &= np.isfinite(arr)
-    declared = _declared_nodata(data)
-    nodata = nodata if declared is None else declared
+    nodata = _declared_nodata(data)
     if nodata is not None and not (isinstance(nodata, float) and np.isnan(nodata)):
         mask &= arr != nodata
     return mask
@@ -226,9 +229,9 @@ def _copy_carrier(data: Any) -> Any:
 def _compute_member_masks(
     members: Mapping[str, Any],
     mfield: MatchedField,
-    nodata: Mapping[str, Any] | None = None,
     *,
     masked: bool = False,
+    time_axis: int | None = None,
 ) -> dict[str, np.ndarray] | None:
     """Per-source validity masks for a matched patch's ``members``.
 
@@ -236,33 +239,22 @@ def _compute_member_masks(
         members: ``{name: patch}`` whose ``data`` attributes are masked.
         mfield: The originating `MatchedField`; masks are only computed
             when its ``valid_mask`` flag is truthy.
-        nodata: Optional ``{name: nodata}`` from the carriers the
-            members' bare-array data was sliced from.
         masked: The members are ``on_error="mask"`` placeholders: every
             mask is all-False, whatever ``mfield.valid_mask`` says — it
             is the only signal that the patch holds no data.
+        time_axis: The axis a temporal patcher walks, if any.
 
     Returns:
         ``{name: mask}`` for members whose data is numeric and
         array-coercible, or None when masking is disabled or no member
         produced a mask.
     """
-    if masked:
-        return {
-            name: np.zeros(np.shape(patch.data), dtype=bool)
-            for name, patch in members.items()
-        }
-    if not getattr(mfield, "valid_mask", False):
+    if not (masked or getattr(mfield, "valid_mask", False)):
         return None
     mask_dict = {
-        name: mask
+        name: np.zeros_like(mask) if masked else mask
         for name, patch in members.items()
-        if (
-            mask := _compute_valid_mask(
-                patch.data, None if nodata is None else nodata.get(name)
-            )
-        )
-        is not None
+        if (mask := _compute_valid_mask(patch.data, time_axis)) is not None
     }
     return mask_dict or None
 
@@ -635,10 +627,11 @@ class MatchedSpatialPatcher(_MatchedConfigMixin):
         ``weights`` maps each member to its window weights.
 
         Per-source ``valid_mask`` arrays are computed when
-        ``mfield.valid_mask`` is True (the default): for numeric
-        array-coercible data a cell is invalid where it equals the
-        carrier's declared nodata (``fill_value`` /
-        ``rio.nodata``) or, for float data, is NaN / ±inf. Non-array
+        ``mfield.valid_mask`` is True (the default). A `GeoArray` member's
+        mask is its ``valid_mask(keep_time=True)``, one value per pixel:
+        ``(H, W)``, or ``(T, H, W)`` with a time dim. Other numeric
+        array-coercible data gets a mask of its own shape, False where it
+        equals ``rio.nodata`` or, for float data, is NaN / ±inf. Non-array
         members are simply omitted from the mask dict (and the dict
         drops to ``None`` if no member produced a mask).
 
@@ -894,9 +887,9 @@ class MatchedTemporalPatcher(_MatchedConfigMixin):
         with the same ``indices`` and packaged into the matched carrier.
 
         Per-source ``valid_mask`` arrays are computed when
-        ``mfield.valid_mask`` is True (the default): a cell is invalid
-        where it equals the source carrier's declared nodata or, for
-        float data, is NaN / ±inf.
+        ``mfield.valid_mask`` is True (the default), by the source
+        carrier's rule: ``(T, H, W)``, one value per pixel and step, for a
+        `GeoArray` walked along its ``time`` dim, else the member's shape.
 
         Args:
             mfield: A `MatchedField` whose ``select`` returns the
@@ -944,7 +937,14 @@ class MatchedTemporalPatcher(_MatchedConfigMixin):
         _check_matched_dict(data_by_name, cls_name, "mfield.select to return")
 
         arrays = {name: np.asarray(data) for name, data in data_by_name.items()}
-        nodata = {name: _declared_nodata(d) for name, d in data_by_name.items()}
+        # the members below are bare-array slices, so each source's mask comes
+        # from its carrier here, which knows its fill and its dims
+        source_masks = {
+            name: mask
+            for name, data in data_by_name.items()
+            if getattr(mfield, "valid_mask", False)
+            and (mask := _compute_valid_mask(data, time_axis)) is not None
+        }
         primary_arr = arrays[PRIMARY_KEY]
         _check_time_lengths(arrays, time_axis, cls_name)
 
@@ -971,7 +971,12 @@ class MatchedTemporalPatcher(_MatchedConfigMixin):
                     matched = MatchedTemporalPatch(
                         anchor=anchor,
                         members=members,
-                        valid_mask=_compute_member_masks(members, mfield, nodata),
+                        # a pixel mask has no band axis: (T, H, W)
+                        valid_mask={
+                            name: np.array(mask[tup[: mask.ndim]])
+                            for name, mask in source_masks.items()
+                        }
+                        or None,
                         weights=_member_weights(members),
                     )
                 except Exception as exc:
@@ -1207,7 +1212,10 @@ class MatchedSpatioTemporalPatcher(_MatchedConfigMixin):
                     time=outer.time,
                     members=members,
                     valid_mask=_compute_member_masks(
-                        members, mfield, masked=isinstance(outer.data, _MaskedMembers)
+                        members,
+                        mfield,
+                        masked=isinstance(outer.data, _MaskedMembers),
+                        time_axis=self.primary.time_axis,
                     ),
                     weights=_member_weights(members),
                 )

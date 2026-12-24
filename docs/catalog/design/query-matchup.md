@@ -538,10 +538,13 @@ class MatchedPatch:
 
 `MatchedPatch` does not subclass `Patch` — it's a sibling carrier. Operators that want to consume one explicitly type against `MatchedPatch`; legacy operators see a single primary `Patch` via `mp.members["primary"]`.
 
-`valid_mask[name]` is False where the member equals its carrier's
-declared nodata (`GeoArray.fill_value`, rioxarray `rio.nodata`)
-and, for float data, where it is NaN / ±inf; a bare ndarray declares no
-nodata, so only the float test applies. A matched patch also carries the
+`valid_mask[name]` of a `GeoArray` member is its own
+`valid_mask(keep_time=True)`: one value per pixel, `(H, W)` or
+`(T, H, W)`, False where any band is non-finite or equals `fill_value`.
+Another carrier has no named band dim, so its mask has the data's shape:
+False where the member equals its declared nodata (rioxarray
+`rio.nodata`) and, for float data, where it is NaN / ±inf; a bare ndarray
+declares no nodata, so only the float test applies. A matched patch also carries the
 `Patch` release lifecycle (`close()` / `with mp: ...`) for
 `max_in_flight`.
 
@@ -682,7 +685,7 @@ patcher = MatchedSpatialPatcher(
 for matched_patch in patcher.split(matched):
     modis_chip = matched_patch.members["primary"].data     # (bands, H, W) MODIS
     s2_chip    = matched_patch.members["s2"].data          # (bands, H, W) S2 at MODIS grid
-    mask       = matched_patch.valid_mask["s2"]            # where S2 is valid
+    mask       = matched_patch.valid_mask["s2"]            # (H, W), where S2 is valid
     # → into model / training loop / further geotoolz pipeline
 
 # 6. Merge per source back onto the MODIS grid (georeferenced carriers)

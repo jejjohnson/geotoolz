@@ -1,9 +1,8 @@
 """Shared notion of an *invalid* (nodata) pixel.
 
 A `geoarray.GeoArray` marks nodata through its ``fill_value``. The
-helpers here are the one definition of an invalid pixel every operator
-family uses (the same rule as ``GeoArray.valid_mask``, also for plain
-arrays and an explicit fill):
+rule is ``GeoArray.valid_mask``, which :func:`valid_pixels` calls; the
+helpers here extend it to plain arrays and an explicit fill:
 
 * An **element** is invalid when it is non-finite (``NaN`` / ``±inf``)
   or equals the carrier's fill value (``NaN`` fills matched with
@@ -142,8 +141,10 @@ def valid_pixels(
 
     A pixel is valid when *every* band at that location is finite and
     differs from the fill value (see the module docstring for why "any
-    band invalid" invalidates the pixel). Like ``GeoArray.valid_mask``,
-    this recognises ``NaN`` fills and non-finite values.
+    band invalid" invalidates the pixel). A `GeoArray` read with its own
+    fill is ``GeoArray.valid_mask``; the same rule is applied here to what
+    that cannot see: a plain array, an explicit ``fill_value``, or a batch
+    of patches reduced to one ``(H, W)`` mask.
 
     Args:
         x: ``(H, W)``, ``(C, H, W)`` or ``(T, C, H, W)`` carrier.
@@ -164,6 +165,8 @@ def valid_pixels(
         >>> valid_pixels(cube).tolist()
         [[True, False]]
     """
+    if isinstance(x, GeoArray) and fill_value is INHERIT and not x.batch_shape:
+        return np.asarray(x.valid_mask(keep_time=keep_time and x.ndim == 4))
     invalid = invalid_values(x, fill_value=fill_value)
     if invalid.ndim < 2:
         raise ValueError(

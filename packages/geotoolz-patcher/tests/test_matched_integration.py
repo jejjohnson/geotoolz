@@ -565,6 +565,25 @@ class TestValidMaskNodata:
             np.testing.assert_array_equal(mp.valid_mask[name], expected)
         assert mp.valid_mask[PRIMARY_KEY].sum() == 4
 
+    def test_one_bad_band_invalidates_the_pixel(self) -> None:
+        values = np.ones((3, 4, 4), dtype=np.int16)
+        values[1, 2, 3] = -9999
+        tensor = GeoArray(
+            data=values,
+            transform=rasterio.Affine(10.0, 0.0, 500_000.0, 0.0, -10.0, 4_000_000.0),
+            crs="EPSG:32629",
+            fill_value=-9999,
+            dims="band y x",
+        )
+        mf = MatchedField(primary=RasterField(tensor))
+
+        (mp,) = MatchedSpatialPatcher(primary=_tiled_patcher(4)).split(mf)
+
+        assert mp.valid_mask is not None
+        mask = mp.valid_mask[PRIMARY_KEY]
+        assert mask.shape == (4, 4)
+        assert np.argwhere(~mask).tolist() == [[2, 3]]
+
     def test_bare_array_masks_only_non_finite(self) -> None:
         # A coreg returning a bare ndarray declares no nodata: zeros stay
         # valid, NaN does not.
