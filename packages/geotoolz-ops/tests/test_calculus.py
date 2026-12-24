@@ -1,9 +1,6 @@
 """The calculus family on the gradient stack: 1-D, 2-D and 3-D (#588).
 
-- L1 `divergence_2d`, `curl_2d`, `laplacian_2d` and their `adaptive_*` twins equal
-  finitediffx's on Cartesian grids and keep the invariants (solid-body
-  rotation, a quadratic) up to the edges and, adaptively, up to a mask;
-- L2 `Divergence2D`, `Curl2D`, `Laplacian2D` map them to the CRS's axes on
+- `Divergence2D`, `Curl2D`, `Laplacian2D` map the derivatives to the CRS's axes on
   north-up, flipped and rotated grids, use the CRS ellipsoid on a geographic
   CRS, run on NumPy and JAX and trace once under ``jax.jit``.
 """
@@ -28,26 +25,6 @@ from geoops.geom import (
     Laplacian1D,
     Laplacian2D,
     Laplacian3D,
-    adaptive_curl_2d,
-    adaptive_curl_3d,
-    adaptive_divergence_1d,
-    adaptive_divergence_2d,
-    adaptive_divergence_3d,
-    adaptive_gradient_1d,
-    adaptive_gradient_3d,
-    adaptive_laplacian_1d,
-    adaptive_laplacian_2d,
-    adaptive_laplacian_3d,
-    curl_2d,
-    curl_3d,
-    divergence_1d,
-    divergence_2d,
-    divergence_3d,
-    gradient_1d,
-    gradient_3d,
-    laplacian_1d,
-    laplacian_2d,
-    laplacian_3d,
 )
 
 
@@ -105,95 +82,7 @@ def _bowl(transform: tuple[float, ...], crs: str = "EPSG:32613") -> GeoArray:
 
 
 # ---------------------------------------------------------------------------
-# L1: finitediffx on Cartesian grids, and the invariants
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("accuracy", [1, 2, 3, 4])
-def test_primitives_equal_finitediffx(accuracy: int) -> None:
-    fdx = pytest.importorskip("finitediffx")
-    jnp = jax.numpy
-    rng = np.random.default_rng(accuracy)
-    u, v = rng.normal(size=(2, 15, 12))
-    dy, dx = 0.3, -2.0
-    # finitediffx orders components and steps by axis: (rows, columns)
-    want_div = fdx.divergence(
-        jnp.stack([v, u]), step_size=(dy, dx), accuracy=accuracy, keepdims=False
-    )
-    # its 2-D curl is right-handed in axis order, so pass the (x, y) view
-    want_curl = fdx.curl(
-        jnp.stack([u.T, v.T]), step_size=(dx, dy), accuracy=accuracy, keepdims=False
-    ).T
-    want_lap = fdx.laplacian(jnp.asarray(u), step_size=(dy, dx), accuracy=accuracy)
-    kw = {"accuracy": accuracy}
-    np.testing.assert_allclose(divergence_2d(u, v, dy, dx, **kw), want_div, atol=1e-9)
-    np.testing.assert_allclose(curl_2d(u, v, dy, dx, **kw), want_curl, atol=1e-9)
-    np.testing.assert_allclose(laplacian_2d(u, dy, dx, **kw), want_lap, atol=1e-9)
-
-
-@pytest.mark.parametrize("backend", ["numpy", "jax"])
-def test_primitives_keep_the_invariants_up_to_the_edges(backend: str) -> None:
-    rows, cols = np.mgrid[0:6, 0:8].astype(float)
-    xp = np if backend == "numpy" else jax.numpy
-    # coordinates with steps dy = 0.5, dx = 2
-    y, x = xp.asarray(0.5 * rows), xp.asarray(2.0 * cols)
-    for fn in (curl_2d, adaptive_curl_2d):
-        np.testing.assert_allclose(np.asarray(fn(-y, x, 0.5, 2.0)), 2.0, rtol=1e-12)
-    for fn in (divergence_2d, adaptive_divergence_2d):
-        np.testing.assert_allclose(np.asarray(fn(-y, x, 0.5, 2.0)), 0.0, atol=1e-12)
-    for fn in (laplacian_2d, adaptive_laplacian_2d):
-        out = np.asarray(fn(x**2 + y**2, 0.5, 2.0))
-        np.testing.assert_allclose(out, 4.0, rtol=1e-12)
-    x, y = xp.asarray(cols), xp.asarray(rows)  # index coordinates, scaled by the steps
-    jitted = jax.jit(lambda f: laplacian_2d(f, 0.5, 2.0))
-    np.testing.assert_allclose(jitted(jax.numpy.asarray(x**2 + y**2)), 2 / 4 + 2 / 0.25)
-
-
-@pytest.mark.parametrize(
-    "mask_kind",
-    [pytest.param("island", id="island"), pytest.param("wall", id="one-column-wall")],
-)
-def test_adaptive_keeps_the_invariants_next_to_a_mask(mask_kind: str) -> None:
-    y, x = np.mgrid[0:9, 0:11].astype(float)
-    mask = (y == 4) & (x == 5) if mask_kind == "island" else x == 5
-    zeta = adaptive_curl_2d(-y, x, mask=mask)
-    div = adaptive_divergence_2d(-y, x, mask=mask)
-    lap = adaptive_laplacian_2d(x**2 + y**2, mask=mask)
-    for out in (zeta, div, lap):
-        np.testing.assert_array_equal(np.isnan(out), mask)  # only the mask is lost
-    np.testing.assert_allclose(zeta[~mask], 2.0, rtol=1e-12)
-    np.testing.assert_allclose(div[~mask], 0.0, atol=1e-12)
-    np.testing.assert_allclose(lap[~mask], 4.0, rtol=1e-12)
-
-
-def test_propagate_spreads_nan_one_stencil_halo() -> None:
-    y, x = np.mgrid[0:9, 0:11].astype(float)
-    f = x**2 + y**2
-    f[4, 5] = np.nan
-    lost = np.isnan(laplacian_2d(f))
-    want = np.zeros_like(lost)
-    want[3:6, 5] = True  # the 3-point stencils along rows
-    want[4, 4:7] = True  # and along columns
-    np.testing.assert_array_equal(lost, want)
-
-
-def test_the_primitives_refuse_a_geotensor() -> None:
-    pytest.importorskip("georeader")
-    from geoarray.interop.georeader import to_georeader
-
-    tensor = to_georeader(_bowl(UTM))
-    for call in (
-        lambda t: divergence_2d(t, t),
-        lambda t: adaptive_curl_2d(t, t),
-        lambda t: laplacian_2d(t),
-        lambda t: adaptive_laplacian_2d(t),
-    ):
-        with pytest.raises(TypeError, match="from_georeader"):
-            call(tensor)
-
-
-# ---------------------------------------------------------------------------
-# L2: the operators in map axes
+# The operators in map axes
 # ---------------------------------------------------------------------------
 
 
@@ -319,7 +208,7 @@ def test_a_dataarray_is_refused_with_the_lift_hint() -> None:
     da = _bowl(UTM).to_xarray()
     with pytest.raises(TypeError, match=r"xrops\.lift\(Laplacian2D\(\)"):
         Laplacian2D()(da)
-    with pytest.raises(TypeError, match=r"geoops\.geom\.curl_2d"):
+    with pytest.raises(TypeError, match=r"xrops\.grad\.curl"):
         Curl2D()(da, da)
 
 
@@ -467,69 +356,6 @@ def _xyz(transform: tuple[float, ...] = UTM):
     return x + 0.0 * z, y + 0.0 * z, z
 
 
-@pytest.mark.parametrize("accuracy", [1, 2])
-def test_3d_primitives_equal_finitediffx(accuracy: int) -> None:
-    fdx = pytest.importorskip("finitediffx")
-    jnp = jax.numpy
-    rng = np.random.default_rng(accuracy)
-    u, v, w = rng.normal(size=(3, 9, 10, 11))
-    dz, dy, dx = 0.7, 0.3, -2.0
-    kw = {"accuracy": accuracy}
-    want_div = fdx.divergence(
-        jnp.stack([w, v, u]), step_size=(dz, dy, dx), accuracy=accuracy, keepdims=False
-    )
-    want_lap = fdx.laplacian(jnp.asarray(u), step_size=(dz, dy, dx), accuracy=accuracy)
-    np.testing.assert_allclose(
-        divergence_3d(u, v, w, dz, dy, dx, **kw), want_div, atol=1e-9
-    )
-    np.testing.assert_allclose(laplacian_3d(u, dz, dy, dx, **kw), want_lap, atol=1e-9)
-    # finitediffx's curl on (x, y, z) components and axes, as for the 2-D one
-    t = (2, 1, 0)
-    want_curl = fdx.curl(
-        jnp.stack([u.transpose(t), v.transpose(t), w.transpose(t)]),
-        step_size=(dx, dy, dz),
-        accuracy=accuracy,
-    )
-    omega_x, omega_y, omega_z = (np.asarray(c).transpose(t) for c in want_curl)
-    got = curl_3d(u, v, w, dz, dy, dx, **kw)
-    np.testing.assert_allclose(got, np.stack([omega_z, omega_y, omega_x]), atol=1e-9)
-
-
-@pytest.mark.parametrize("backend", ["numpy", "jax"])
-def test_3d_primitives_are_exact_on_uneven_levels(backend: str) -> None:
-    xp = np if backend == "numpy" else jax.numpy
-    z, y, x = np.mgrid[0:6, 0:5, 0:7].astype(float)
-    z = DEPTHS[:, None, None] + 0.0 * z
-    z, y, x, levels = (xp.asarray(a) for a in (z, y, x, DEPTHS))
-    lap = laplacian_3d(x**2 + y**2 + z**2, z=levels)
-    np.testing.assert_allclose(np.asarray(lap), 6.0, rtol=1e-9)
-    grad = np.asarray(gradient_3d(3.0 * z + 2.0 * y + x, z=levels))
-    for component, want in zip(grad, (3.0, 2.0, 1.0), strict=True):
-        np.testing.assert_allclose(component, want, rtol=1e-9)
-    omega = np.asarray(curl_3d(z, x, 0.0 * z, z=levels))  # u = z: shear; v = x: spin
-    np.testing.assert_allclose(omega[0], 1.0, rtol=1e-9)  # ω_z = ∂v/∂x
-    np.testing.assert_allclose(omega[1], 1.0, rtol=1e-9)  # ω_y = ∂u/∂z
-    np.testing.assert_allclose(omega[2], 0.0, atol=1e-12)
-    div = divergence_3d(x, y, -2.0 * z, z=levels)
-    np.testing.assert_allclose(np.asarray(div), 0.0, atol=1e-9)
-    jitted = jax.jit(lambda f, zz: laplacian_3d(f, z=zz))
-    np.testing.assert_allclose(jitted(xp.asarray(x**2 + z**2), levels), 4.0, rtol=1e-9)
-
-
-def test_3d_adaptive_primitives_keep_the_invariants_next_to_a_mask() -> None:
-    z, y, x = np.mgrid[0:7, 0:7, 0:8].astype(float)
-    rock = (z == 3) & (y == 3) & (x == 4)
-    lap = adaptive_laplacian_3d(x**2 + y**2 + z**2, mask=rock)
-    div = adaptive_divergence_3d(x, y, z, mask=rock)
-    omega = adaptive_curl_3d(-y, x, 0.0 * z, mask=rock)
-    grad = adaptive_gradient_3d(z + y + x, mask=rock)
-    for out in (lap, div, *omega, *grad):
-        np.testing.assert_array_equal(np.isnan(out), rock)
-    np.testing.assert_allclose(lap[~rock], 6.0, rtol=1e-12)
-    np.testing.assert_allclose(div[~rock], 3.0, rtol=1e-12)
-    np.testing.assert_allclose(omega[0][~rock], 2.0, rtol=1e-12)
-
-
 @pytest.mark.parametrize("transform", GRIDS)
 def test_3d_operators_are_exact_on_uneven_levels(transform: tuple[float, ...]) -> None:
     x, y, z = _xyz(transform)
@@ -547,6 +373,21 @@ def test_3d_operators_are_exact_on_uneven_levels(transform: tuple[float, ...]) -
     np.testing.assert_allclose(omega[:, 2], 0.0, atol=1e-9)
     div = Divergence3D()(*(_levels_carrier(a, transform) for a in (x, y, -2.0 * z)))
     np.testing.assert_allclose(np.asarray(div), 0.0, atol=1e-9)
+
+
+@pytest.mark.parametrize("backend", ["numpy", "jax"])
+def test_a_float32_field_stays_float32(backend: str) -> None:
+    """The transform, the metric and the levels are float64; the result is not."""
+    x, y, z = _xyz()
+    f = _levels_carrier((x**2 + y**2 + z**2).astype("float32"))
+    degrees = (0.5, 0.0, 0.0, 0.0, -0.5, 50.0)
+    lonlat = _carrier(np.ones((7, 9), "float32"), degrees, "EPSG:4326")
+    if backend == "jax":
+        f, lonlat = f.to_jax(), lonlat.to_jax()
+    outs = [Gradient3D()(f), Laplacian3D()(f), Gradient1D(along="level")(f)]
+    outs += [Gradient2D()(lonlat), Laplacian2D()(lonlat), Curl2D()(lonlat, lonlat)]
+    assert [out.dtype for out in outs] == [np.float32] * len(outs)
+    np.testing.assert_allclose(np.asarray(outs[1]), 6.0, rtol=1e-3)
 
 
 def test_3d_operators_run_under_jit_and_trace_once() -> None:
@@ -585,20 +426,6 @@ def test_3d_operators_on_plain_arrays_use_pixel_units() -> None:
 # ---------------------------------------------------------------------------
 # 1-D: along one named dim, with that dim's spacing
 # ---------------------------------------------------------------------------
-
-
-def test_1d_primitives_on_even_and_uneven_axes() -> None:
-    s = np.arange(6.0)
-    np.testing.assert_allclose(gradient_1d(3.0 * s, 0.5), 6.0)
-    np.testing.assert_allclose(divergence_1d(3.0 * s, coords=2.0 * s), 1.5)
-    np.testing.assert_allclose(laplacian_1d(DEPTHS**2, coords=DEPTHS), 2.0, rtol=1e-9)
-    gappy = DEPTHS.copy()
-    gappy[2] = np.nan
-    for fn in (adaptive_gradient_1d, adaptive_divergence_1d):
-        got = fn(gappy, coords=DEPTHS)
-        np.testing.assert_allclose(np.delete(got, 2), 1.0, rtol=1e-9)
-    lap = adaptive_laplacian_1d(gappy**2, coords=DEPTHS)
-    assert np.isnan(lap[2])
 
 
 @pytest.mark.parametrize("transform", GRIDS[:2])
@@ -688,5 +515,6 @@ def test_the_family_is_exported_at_the_top_level() -> None:
         assert getattr(gz, name) is getattr(gz.geom, name)
     for removed in ("Gradient", "Divergence", "Curl", "Laplacian"):
         assert not hasattr(gz, removed)
-    for removed in ("gradient", "divergence", "curl", "laplacian", "adaptive_gradient"):
+    # the array functions are gridax's (#748)
+    for removed in ("difference", "adaptive_difference", "gradient_2d", "curl_3d"):
         assert not hasattr(gz.geom, removed)

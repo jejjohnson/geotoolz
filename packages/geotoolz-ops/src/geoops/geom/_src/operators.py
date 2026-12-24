@@ -33,6 +33,8 @@ from affine import Affine
 from geoarray import DIMS, FrozenAttrs, GeoArray, GeoPoints, GridMismatchError
 from geoarray.coords import Vertical
 from geophysix.earth import SPHERE, WGS84, geodetic_to_ecef, sphere
+from gridax.analysis import adaptive_difference, difference
+from gridax.stencils import difference_offsets
 from pipekit_array import array_namespace
 from pipekit_ops import Operator, Signature, backend_of, get_adapter, is_traced
 from pyproj import CRS
@@ -85,12 +87,8 @@ from geoops._src.valid import (
 )
 from geoops._src.wrap import adopt_attrs, rewrap_attrs, rewrap_dims, wrap_like
 from geoops.geom._src.array import (
-    adaptive_difference,
-    adaptive_gradient_2d,
     center_offsets,
-    difference,
     feather_weights,
-    gradient_2d,
     interp_resampling,
     is_north_up,
     resolve_resampling,
@@ -105,7 +103,6 @@ from geoops.geom._src.sampling import (
     plan_at,
 )
 from geoops.geom._src.sar import terrain_correct
-from geoops.geom._src.stencils import difference_offsets
 from geoops.geom._src.warp import target_coordinates, warp
 
 
@@ -2930,11 +2927,10 @@ class Gradient2D(Operator):
       so valid cells next to land keep a one-order-lower estimate and only
       masked cells are ``NaN``.
 
-    The arithmetic is the public L1 primitives, so the same maths is
-    available without a carrier: :func:`geoops.geom.gradient_2d` /
-    :func:`geoops.geom.adaptive_gradient_2d` over :func:`geoops.geom.difference`
-    / :func:`geoops.geom.adaptive_difference`, whose stencils come from
-    :func:`geoops.geom.difference_offsets` and :func:`geoops.geom.difference_coeffs`.
+    The stencils are gridax's :func:`gridax.analysis.difference` and
+    :func:`gridax.analysis.adaptive_difference`. Without a carrier, call those
+    along one axis, or :func:`gridax.gradient` on a collocated gridax grid
+    (``gridax.CartesianAGrid2D``).
 
     **Geometry**, derived from the carrier. The row and column derivatives
     map to the CRS's ``x`` and ``y`` through the transform's Jacobian
@@ -2958,9 +2954,9 @@ class Gradient2D(Operator):
     ``(∂f/∂y, ∂f/∂x)``, per CRS unit (per metre on a geographic CRS), and
     declares ``fill_value=NaN``. A plain array is differentiated in pixel
     units, rows then columns. A diagnostic: model-grade calculus on
-    staggered grids stays in finitevolX. A geometry operator, so a
-    ``DataArray`` is refused: lift it with ``xrops.lift``, or call the L1
-    primitives with coordinate spacings.
+    staggered grids stays in gridax. A geometry operator, so a
+    ``DataArray`` is refused: lift it with ``xrops.lift``, or call
+    ``xrops.grad.gradient``.
 
     Args:
         accuracy: Accuracy order of the one-sided stencils (the centred one
@@ -2973,7 +2969,6 @@ class Gradient2D(Operator):
         >>> grad = gz.Gradient2D()(ssh_map)                 # (component, y, x)
         >>> grad = gz.Gradient2D(nan_policy="adaptive")(ssh_map, land)  # keeps the coast
         >>> step = jax.jit(gz.Gradient2D())                 # one trace across transforms
-        >>> d_y, d_x = gz.geom.adaptive_gradient_2d(ssh, dy, dx, mask=land)  # arrays only
     """
 
     backends: ClassVar[tuple[str, ...]] = ("numpy", "jax")
@@ -3010,8 +3005,7 @@ class Gradient2D(Operator):
             raise TypeError(
                 "Gradient2D is a geometry operator and takes a GeoArray: lift it "
                 "over a DataArray cube with xrops.lift(Gradient2D(), dim=...), or "
-                "call geoops.geom.gradient_2d / adaptive_gradient with coordinate "
-                "spacings."
+                "call xrops.grad.gradient."
             )
         if mask is not None and isinstance(gt, GeoArray) and isinstance(mask, GeoArray):
             # geoarray's own grid check: exact, and deferred to run time under jit
@@ -3044,20 +3038,17 @@ class Gradient2D(Operator):
         # an invalid input pixel has no derivative, whatever its neighbours hold
         grad = xp.where(invalid[..., None, :, :], xp.nan, xp.stack([d_y, d_x], axis=-3))
         dims = (*gt.dims[:-2], "component", *gt.dims[-2:])
-        return rewrap_dims(gt, grad, dims, fill_value=np.nan)
+        # the transform and the metric are float64: the result keeps the field's dtype
+        return rewrap_dims(gt, xp.astype(grad, data.dtype), dims, fill_value=np.nan)
 
     def _pixel_gradient(self, field: Any, xp: Any, mask: Any) -> Any:
-        """``(∂f/∂i, ∂f/∂j)`` per pixel step, through the L1 primitives."""
-        if self.nan_policy == "adaptive":
-            return adaptive_gradient_2d(
-                field, mask=mask, accuracy=self.accuracy, periodic_x=self.periodic_x
-            )
+        """``(∂f/∂i, ∂f/∂j)`` per pixel step."""
+        prepared = _CalculusInputs(xp, (field,), mask, None)
         if mask is not None:
             field = xp.where(mask, xp.nan, field)
-        out = gradient_2d(field, accuracy=self.accuracy, periodic_x=self.periodic_x)
-        if mask is not None:
-            out = xp.where(mask, xp.nan, out)
-        return out
+        return xp.stack(
+            [_pixel_derivative(prepared, field, axis, 1, self) for axis in (-2, -1)]
+        )
 
 
 _CALCULUS_POLICIES = ("propagate", "adaptive")
@@ -3092,7 +3083,7 @@ class Divergence2D(Operator):
     unit (per metre on a geographic CRS), with ``fill_value=NaN``. A plain
     array is differentiated in pixel units, rows then columns; a
     ``DataArray`` is refused (lift it with ``xrops.lift``, or call
-    :func:`geoops.geom.divergence_2d` with coordinate spacings).
+    ``xrops.grad.divergence``).
 
     Args:
         accuracy: Accuracy order of the one-sided stencils.
@@ -3103,7 +3094,6 @@ class Divergence2D(Operator):
         >>> import geoops as gz
         >>> div = gz.Divergence2D()(u, v)                              # (y, x)
         >>> div = gz.Divergence2D(nan_policy="adaptive")(u, v, land)   # keeps the coast
-        >>> div = gz.geom.adaptive_divergence_2d(u, v, dy, dx, mask=land)  # arrays only
     """
 
     backends: ClassVar[tuple[str, ...]] = ("numpy", "jax")
@@ -3155,7 +3145,6 @@ class Curl2D(Operator):
         >>> import geoops as gz
         >>> zeta = gz.Curl2D()(u, v)                               # (y, x)
         >>> zeta = gz.Curl2D(nan_policy="adaptive")(u, v, land)    # up to the coast
-        >>> zeta = gz.geom.curl_2d(u, v, dy, dx)                   # arrays only, jittable
     """
 
     backends: ClassVar[tuple[str, ...]] = ("numpy", "jax")
@@ -3224,7 +3213,6 @@ class Laplacian2D(Operator):
         >>> import geoops as gz
         >>> lap = gz.Laplacian2D()(ssh_map)                          # (y, x)
         >>> lap = gz.Laplacian2D(nan_policy="adaptive")(ssh_map, land)
-        >>> lap = gz.geom.laplacian_2d(ssh, dy, dx)                  # arrays only
     """
 
     backends: ClassVar[tuple[str, ...]] = ("numpy", "jax")
@@ -3283,7 +3271,6 @@ class Gradient1D(Operator):
         >>> import geoops as gz
         >>> dtdz = gz.Gradient1D(along="level")(temperature)   # (level, y, x), per metre
         >>> dfdt = gz.Gradient1D(along="time")(ssh_series)     # per second
-        >>> dfdx = gz.geom.gradient_1d(f, dx)                  # arrays only
     """
 
     backends: ClassVar[tuple[str, ...]] = ("numpy", "jax")
@@ -3330,7 +3317,6 @@ class Divergence1D(Operator):
     Examples:
         >>> import geoops as gz
         >>> heating = gz.Divergence1D(along="level")(heat_flux)  # (level, y, x)
-        >>> ddiv = gz.geom.divergence_1d(flux, coords=depth, axis=-3)  # arrays only
     """
 
     backends: ClassVar[tuple[str, ...]] = ("numpy", "jax")
@@ -3379,7 +3365,6 @@ class Laplacian1D(Operator):
     Examples:
         >>> import geoops as gz
         >>> curvature = gz.Laplacian1D(along="level")(temperature)  # per m²
-        >>> d2f = gz.geom.laplacian_1d(f, coords=depth, axis=-3)    # arrays only
     """
 
     backends: ClassVar[tuple[str, ...]] = ("numpy", "jax")
@@ -3433,7 +3418,6 @@ class Gradient3D(Operator):
         >>> import geoops as gz
         >>> grad = gz.Gradient3D()(temperature)          # (level, component, y, x)
         >>> grad = gz.Gradient3D(nan_policy="adaptive")(temperature, seabed)
-        >>> d_z, d_y, d_x = gz.geom.gradient_3d(t, dz, dy, dx, z=depth)  # arrays only
     """
 
     backends: ClassVar[tuple[str, ...]] = ("numpy", "jax")
@@ -3491,7 +3475,6 @@ class Divergence3D(Operator):
     Examples:
         >>> import geoops as gz
         >>> div = gz.Divergence3D()(u, v, omega)       # (level, y, x)
-        >>> div = gz.geom.divergence_3d(u, v, w, dz, dy, dx, z=depth)  # arrays only
     """
 
     backends: ClassVar[tuple[str, ...]] = ("numpy", "jax")
@@ -3549,7 +3532,6 @@ class Curl3D(Operator):
     Examples:
         >>> import geoops as gz
         >>> omega = gz.Curl3D()(u, v, w)               # (level, component, y, x)
-        >>> omega = gz.geom.curl_3d(u, v, w, dz, dy, dx, z=height)  # arrays only
     """
 
     backends: ClassVar[tuple[str, ...]] = ("numpy", "jax")
@@ -3607,7 +3589,6 @@ class Laplacian3D(Operator):
     Examples:
         >>> import geoops as gz
         >>> lap = gz.Laplacian3D()(temperature)                  # (level, y, x)
-        >>> lap = gz.geom.laplacian_3d(t, dz, dy, dx, z=depth)    # arrays only
     """
 
     backends: ClassVar[tuple[str, ...]] = ("numpy", "jax")
@@ -3855,17 +3836,26 @@ def _check_calculus(
 
 
 class _CalculusInputs(NamedTuple):
-    """The fields of a calculus operator, NaN where dropped, and how to finish."""
+    """The fields of a calculus operator, NaN where dropped, and how to finish.
+
+    The transform, the metric and the levels are float64; the result keeps the
+    fields' dtype.
+    """
 
     xp: Any
     fields: tuple[Any, ...]
     dropped: Any  # True where a cell is dropped (any field's nodata, or the mask)
     carrier: GeoArray | None  # None for plain arrays (pixel units)
 
+    @property
+    def dtype(self) -> Any:
+        return self.xp.result_type(*self.fields)
+
     def finish(self, out: Any) -> Any:
         """``NaN`` on dropped cells; on the first carrier's grid, ``fill_value=NaN``."""
         if self.dropped is not None:
             out = self.xp.where(self.dropped, self.xp.nan, out)
+        out = self.xp.astype(out, self.dtype)
         if self.carrier is None:
             return out
         return rewrap_dims(self.carrier, out, self.carrier.dims, fill_value=np.nan)
@@ -3876,15 +3866,11 @@ class _CalculusInputs(NamedTuple):
         out = xp.stack(components, axis=-3)
         if self.dropped is not None:
             out = xp.where(self.dropped[..., None, :, :], xp.nan, out)
+        out = xp.astype(out, self.dtype)
         if self.carrier is None:
             return out
         dims = (*self.carrier.dims[:-2], "component", *self.carrier.dims[-2:])
         return rewrap_dims(self.carrier, out, dims, fill_value=np.nan)
-
-
-def _snake(name: str) -> str:
-    """``"Divergence2D"`` as its L1 primitive's name, ``"divergence_2d"``."""
-    return f"{name[:-2].lower()}_{name[-2:].lower()}"
 
 
 def _calculus_inputs(name: str, fields: tuple[Any, ...], mask: Any) -> _CalculusInputs:
@@ -3895,8 +3881,7 @@ def _calculus_inputs(name: str, fields: tuple[Any, ...], mask: Any) -> _Calculus
             raise TypeError(
                 f"{name} is a geometry operator and takes a GeoArray: lift it over "
                 f"a DataArray cube with xrops.lift({name}(), dim=...), or call "
-                f"geoops.geom.{_snake(name)} / adaptive_{_snake(name)} with "
-                "coordinate spacings."
+                f"xrops.grad.{name[:-2].lower()}."
             )
     first = fields[0]
     if len({isinstance(field, GeoArray) for field in fields}) > 1:
