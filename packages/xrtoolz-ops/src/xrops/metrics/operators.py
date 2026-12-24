@@ -58,6 +58,17 @@ from xrops.metrics._src.structural import (
     GradientDifference,
     PhaseShiftError,
 )
+from xrops.metrics._src.trajectories import (
+    ConnectivityError,
+    CumulativeSeparation,
+    DispersionError,
+    EndpointError,
+    EndpointErrorMap,
+    ResidenceTimeError,
+    SeparationDistance,
+    TrajectoryRMSE,
+    TrajectorySkill,
+)
 
 
 __all__ = [
@@ -72,10 +83,15 @@ __all__ = [
     "Bias",
     "BinnedResiduals2D",
     "CentroidDisplacement",
+    "ConnectivityError",
     "Correlation",
+    "CumulativeSeparation",
     "DensityInversionFraction",
     "DieboldMariano",
+    "DispersionError",
     "DivergenceError",
+    "EndpointError",
+    "EndpointErrorMap",
     "EnergyDistance",
     "EnsembleCoverage",
     "EvaluateByRegion",
@@ -95,10 +111,14 @@ __all__ = [
     "RankHistogram",
     "RegionScores",
     "ReliabilityCurve",
+    "ResidenceTimeError",
     "SegmentedPSDScore",
+    "SeparationDistance",
     "SkillByLeadTime",
     "SpreadSkillRatio",
     "ThresholdWeightedCRPS",
+    "TrajectoryRMSE",
+    "TrajectorySkill",
     "Wasserstein1",
     "WaveletPSDScore",
 ]
