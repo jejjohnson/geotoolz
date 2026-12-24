@@ -29,13 +29,14 @@ from functax.basis.eigen import eof_basis
 from jaxtyping import Bool, Float, Num, Shaped
 from scipy import ndimage
 
+from geoops._src.inpaint import fill_gaps
 from geoops._src.samples import (
     SampleLayout,
     cube_to_samples,
     sample_layout,
     samples_to_cube,
 )
-from geoops._src.scattered import fill_gaps_plane, inverse_distance
+from geoops._src.scattered import inverse_distance
 
 
 _EPSILON = 1e-12
@@ -942,31 +943,21 @@ def _warn_iterations(iterations: int | None, what: str) -> None:
     if iterations is not None:
         warnings.warn(
             f"{what}(iterations=...) is deprecated and has no effect: the "
-            "Laplace fill is now solved exactly by functax.project.fill_gaps. "
-            "Drop the argument.",
+            "Laplace fill is an exact solve. Drop the argument.",
             DeprecationWarning,
             stacklevel=3,
         )
 
 
 def _fill_gaps(
-    arr: Num[np.ndarray, "*batch h w"], method: str, feature: str
+    arr: Num[np.ndarray, "*batch h w"], method: str
 ) -> Float[np.ndarray, "*batch h w"]:
-    """``functax.project.fill_gaps``, compiled once, on every 2-D plane with gaps."""
-    values = np.asarray(arr, dtype=float)
-    out = values.copy()
-    planes = [(i, p) for i, p in _iter_planes(values) if not np.isfinite(p).all()]
-    if not planes:
-        return out
-    for idx, plane in planes:
+    """`fill_gaps` on every 2-D plane that has a gap and a finite pixel."""
+    out = np.array(arr, dtype=float)
+    for idx, plane in _iter_planes(out):
         observed = np.isfinite(plane)
-        if not observed.any():
-            continue
-        filled = fill_gaps_plane(plane, observed, method=method, feature=feature)
-        if idx is None:
-            out = filled
-        else:
-            out[idx] = filled
+        if observed.any() and not observed.all():
+            out[... if idx is None else idx] = fill_gaps(plane, observed, method=method)
     return out
 
 
@@ -976,11 +967,10 @@ def gap_fill_laplacian(
     r"""Fill NaNs by solving a discrete Laplace equation.
 
     Solves :math:`\Delta u = 0` on the missing pixels with the finite
-    pixels as Dirichlet values, through ``functax.project.fill_gaps``
-    (the ``[interp]`` extra): the five-point Laplacian with edge-repeat
-    boundaries (the ghost pixel past the raster edge is the edge pixel), solved
-    by conjugate gradients to √ε. This is the limit the Jacobi sweeps of
-    earlier releases converged to.
+    pixels as Dirichlet values: the five-point Laplacian with edge-repeat
+    boundaries (the ghost pixel past the raster edge is the edge pixel). One
+    sparse direct solve over the missing pixels, so the cost follows the
+    gaps and not the size of the raster.
 
     Args:
         arr: Array of shape ``(..., H, W)``. Planes are processed
@@ -993,7 +983,7 @@ def gap_fill_laplacian(
         finite pixels are preserved exactly.
     """
     _warn_iterations(iterations, "gap_fill_laplacian")
-    return _fill_gaps(arr, "laplace", "gap_fill_laplacian")
+    return _fill_gaps(arr, "laplace")
 
 
 def gap_fill_biharmonic(
@@ -1002,9 +992,8 @@ def gap_fill_biharmonic(
     r"""Fill NaNs by biharmonic inpainting.
 
     Solves :math:`\Delta^2 u = 0` on the missing pixels with the finite
-    pixels as Dirichlet values, through ``functax.project.fill_gaps``
-    (the ``[interp]`` extra, same edge-repeat Laplacian as
-    :func:`gap_fill_laplacian`). Smoother across the mask boundary than the
+    pixels as Dirichlet values, with the edge-repeat Laplacian and the sparse
+    direct solve of :func:`gap_fill_laplacian`. Smoother across the mask boundary than the
     harmonic fill: the gradient is continuous there too.
 
     Args:
@@ -1015,7 +1004,7 @@ def gap_fill_biharmonic(
         Filled array with the same shape as ``arr``; the original
         finite pixels are preserved exactly.
     """
-    return _fill_gaps(arr, "biharmonic", "gap_fill_biharmonic")
+    return _fill_gaps(arr, "biharmonic")
 
 
 def outlier_mask(

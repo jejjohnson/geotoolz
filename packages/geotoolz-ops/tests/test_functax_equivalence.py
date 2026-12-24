@@ -336,27 +336,35 @@ def test_gap_fills_reproduce_a_linear_ramp(method: str) -> None:
     np.testing.assert_allclose(fill(arr), ramp, rtol=0, atol=1e-6)
 
 
-def test_fill_gaps_is_compiled_once_and_still_names_a_missing_extra(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """One cached jit per process; the extra is checked on every call anyway."""
-    import importlib
+@pytest.mark.parametrize("method", ["laplace", "biharmonic"])
+def test_gap_fills_solve_functax_fill_gaps_on_the_holes_alone(method: str) -> None:
+    """The whole-raster solve of functax is the referee: the same values.
 
-    from geoops._src import scattered
-    from geoops.restore import gap_fill_laplacian
+    Holes on an edge and in a corner, two holes 1 px apart (they couple in the
+    biharmonic fill), a stripe across the raster and random gaps.
+    """
+    import jax
+    from functax.project import fill_gaps as whole_raster
 
-    arr = _gappy(frac=0.2)
-    want = gap_fill_laplacian(arr)
-    assert scattered._compiled_fill_gaps() is scattered._compiled_fill_gaps()
-    np.testing.assert_array_equal(gap_fill_laplacian(arr), want)
+    from geoops.restore import gap_fill_biharmonic, gap_fill_laplacian
 
-    real_import_module = importlib.import_module
-
-    def without_functax(name: str, package: str | None = None):
-        if name.split(".")[0] == "functax":
-            raise ModuleNotFoundError(f"simulated missing {name}", name=name)
-        return real_import_module(name, package)
-
-    monkeypatch.setattr(importlib, "import_module", without_functax)
-    with pytest.raises(ImportError, match=r"pip install 'geotoolz-ops\[interp\]'"):
-        gap_fill_laplacian(arr)
+    fill = gap_fill_laplacian if method == "laplace" else gap_fill_biharmonic
+    yy, xx = np.mgrid[0:48, 0:56]
+    field = 100.0 * np.sin(yy / 7.0) * np.cos(xx / 5.0) + 2.0 * xx
+    gaps = {
+        "edge and corner": np.s_[
+            [0, 0, 1, 1, 47, 46, 47], [20, 21, 20, 21, 55, 55, 54]
+        ],
+        "one pixel apart": np.s_[10:16, [20, 21, 22, 24, 25, 26]],
+        "stripe": np.s_[30:33, :],
+        "random": np.random.default_rng(0).random(field.shape) < 0.3,
+    }
+    for name, gap in gaps.items():
+        arr = field.copy()
+        arr[gap] = np.nan
+        known = np.isfinite(arr)
+        with jax.enable_x64(True):
+            want = np.asarray(whole_raster(arr, mask=known, method=method))
+        got = fill(arr)
+        np.testing.assert_allclose(got, want, rtol=0, atol=1e-5, err_msg=name)
+        np.testing.assert_array_equal(got[known], arr[known], err_msg=name)

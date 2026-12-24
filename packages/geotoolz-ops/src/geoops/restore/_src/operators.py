@@ -718,8 +718,7 @@ class GapFillIDW(Operator):
 class GapFillInpaintBiharmonic(Operator):
     """Smoothly inpaint NaN gaps with a biharmonic fill (Δ²u = 0).
 
-    Wraps :func:`~geoops.restore._src.array.gap_fill_biharmonic`
-    (``functax.project.fill_gaps``, the ``[interp]`` extra), which solves
+    Wraps :func:`~geoops.restore._src.array.gap_fill_biharmonic`, which solves
     Δ²u = 0 in the holes and preserves the original finite pixels — the
     operator just round-trips carrier metadata.
     Nodata elements (fill value or non-finite) are the gaps: the output
@@ -741,8 +740,7 @@ class GapFillInpaintBiharmonic(Operator):
 class GapFillLaplacian(Operator):
     """Fill NaNs by solving a discrete Laplace equation.
 
-    Wraps :func:`~geoops.restore._src.array.gap_fill_laplacian`
-    (``functax.project.fill_gaps``, the ``[interp]`` extra). The
+    Wraps :func:`~geoops.restore._src.array.gap_fill_laplacian`. The
     harmonic interpolant, solved exactly — smooth, but linearly biased
     toward the mean of the boundary. Pair with :class:`GaussianDenoise`
     for a smoother transition near the mask edge.
@@ -766,8 +764,7 @@ class GapFillLaplacian(Operator):
         if iterations is not None:
             warnings.warn(
                 "GapFillLaplacian(iterations=...) is deprecated and has no "
-                "effect: the Laplace fill is now solved exactly by "
-                "functax.project.fill_gaps. Drop the argument.",
+                "effect: the Laplace fill is an exact solve. Drop the argument.",
                 DeprecationWarning,
                 stacklevel=2,
             )

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import time
+from typing import Any
+
 import numpy as np
 import pytest
 from _helpers import fill_pixel_mask, toy_geoarray
@@ -32,6 +35,7 @@ from geoops.restore import (
     despeckle_lee,
     despeckle_refined_lee,
     destripe_column,
+    gap_fill_biharmonic,
     gap_fill_idw,
     gap_fill_laplacian,
     gap_fill_nearest,
@@ -255,6 +259,35 @@ def test_gap_fill_biharmonic_does_not_double_apply() -> None:
     out = np.asarray(GapFillInpaintBiharmonic()(gt))
     finite_mask = np.isfinite(arr_with_nan)
     np.testing.assert_array_equal(out[finite_mask], arr_with_nan[finite_mask])
+
+
+@pytest.mark.parametrize("fill", [gap_fill_laplacian, gap_fill_biharmonic])
+def test_gap_fills_cost_the_holes_not_the_raster(fill: Any) -> None:
+    """One hole of radius 16 px: the same values in a small and a large raster.
+
+    The biharmonic fill took about 10 s on 1024² while it solved over every
+    pixel (#897); a tenth of a second is typical now.
+    """
+    row, col = np.mgrid[:1024, :1024]
+    field = 1000.0 * np.sin(row / 90.0) * np.cos(col / 70.0)
+    field[(row - 512) ** 2 + (col - 512) ** 2 < 16**2] = np.nan
+    start = time.perf_counter()
+    large = fill(field)
+    assert time.perf_counter() - start < 2.0
+    crop = np.s_[480:545, 480:545]
+    np.testing.assert_allclose(fill(field[crop]), large[crop], rtol=0, atol=1e-7)
+
+
+def test_gap_fills_treat_each_plane_of_a_stack_alone() -> None:
+    stack = np.random.default_rng(1).random((2, 3, 12, 14))
+    stack[0, 0, 3:6, 4:8] = np.nan
+    stack[1, 2, 0:2, 0:3] = np.nan
+    stack[1, 1] = np.nan  # nothing to fill from
+    for fill in (gap_fill_laplacian, gap_fill_biharmonic):
+        filled = fill(stack)
+        assert np.isnan(filled[1, 1]).all()
+        for index in ((0, 0), (0, 1), (1, 2)):
+            np.testing.assert_array_equal(filled[index], fill(stack[index]))
 
 
 def test_bilateral_preserves_strong_edge() -> None:
@@ -826,9 +859,9 @@ def test_gap_fill_laplacian_iterations_is_deprecated_and_ignored() -> None:
     arr = np.zeros((9, 9))
     arr[:, 7:] = 10.0
     arr[2:7, 2:7] = np.nan
-    with pytest.warns(DeprecationWarning, match="fill_gaps"):
+    with pytest.warns(DeprecationWarning, match="exact solve"):
         op = GapFillLaplacian(iterations=1)
-    with pytest.warns(DeprecationWarning, match="fill_gaps"):
+    with pytest.warns(DeprecationWarning, match="exact solve"):
         primitive = gap_fill_laplacian(arr, iterations=1)
     np.testing.assert_array_equal(np.asarray(op(arr)), gap_fill_laplacian(arr))
     np.testing.assert_array_equal(primitive, gap_fill_laplacian(arr))
