@@ -138,7 +138,7 @@ def test_resolved_scale_2d_returns_expected_wavelength_bounds() -> None:
 @pytest.mark.skipif(
     not _HAS_SKIMAGE, reason="requires scikit-image (the [image] extra)"
 )
-def test_resolved_scale_2d_handles_disconnected_segments_and_no_contour() -> None:
+def test_resolved_scale_2d_leaves_out_islands_and_handles_no_contour() -> None:
     disconnected = xr.DataArray(
         np.array(
             [
@@ -160,9 +160,10 @@ def test_resolved_scale_2d_handles_disconnected_segments_and_no_contour() -> Non
 
     summary = resolved_scale_2d(disconnected, level=0.5)
     assert summary["lambda_space_max"] == pytest.approx(1.0 / 1.5)
-    assert summary["lambda_space_min"] == pytest.approx(1.0 / 48.0)
+    # the island at 16 to 32 cycles is not joined to the largest scales
+    assert summary["lambda_space_min"] == pytest.approx(1.0 / 6.0)
     assert summary["lambda_time_max"] == pytest.approx(1.0 / 15.0)
-    assert summary["lambda_time_min"] == pytest.approx(1.0 / 480.0)
+    assert summary["lambda_time_min"] == pytest.approx(1.0 / 60.0)
 
     no_contour = resolved_scale_2d(
         xr.DataArray(

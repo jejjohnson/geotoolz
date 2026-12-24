@@ -32,6 +32,7 @@ import xarray as xr
 from diagnostix import skill, spectra
 from functax.filter import band_pass
 from geophysix.earth import SPHERE, meridian_degree_length
+from scipy import ndimage
 
 from xrops._src.operator import Operator
 from xrops.transforms._src.fourier import (
@@ -285,6 +286,11 @@ def resolved_scale_2d(
 ) -> dict[str, float]:
     """Summarize a 2-D contour crossing as min/max space-time wavelengths.
 
+    Only the part of the plane that connects to the largest and slowest scales
+    counts as resolved, so an island of high score at short wavelengths, which
+    is chance, does not shorten the result. ``find_intercept_2D`` returns every
+    contour.
+
     Args:
         score: 2-D score field, or a Dataset containing ``"score"``.
         level: Contour level to summarize.
@@ -303,7 +309,7 @@ def resolved_scale_2d(
     """
     score_da = score["score"] if isinstance(score, xr.Dataset) else score
     segments = find_intercept_2D(
-        score_da,
+        _without_islands(score_da.transpose(time_dim, space_dim), level),
         level=level,
         space_dim=space_dim,
         time_dim=time_dim,
@@ -344,6 +350,25 @@ def resolved_scale_2d(
             float(1.0 / np.min(time_freq)) if time_freq.size else float("nan")
         ),
     }
+
+
+def _without_islands(score: xr.DataArray, level: float) -> xr.DataArray:
+    """Lower to just below ``level`` the regions above it apart from the largest scales.
+
+    The region that stays holds the cell at or above ``level`` that is nearest
+    to the lowest frequencies, counted in bins. The first bins themselves can
+    be below it, as a detrended mean is.
+    """
+    values = np.asarray(score.values, dtype=float)
+    regions, count = ndimage.label(values >= level)
+    if count < 2:
+        return score
+    order = [np.argsort(np.argsort(score[dim].values)) for dim in score.dims]
+    bins = np.add.outer(*order)
+    first = np.argmin(np.where(regions > 0, bins, bins.max() + 1))
+    island = (regions > 0) & (regions != regions.flat[first])
+    # just below, so that no contour is drawn around it
+    return score.copy(data=np.where(island, np.nextafter(level, -np.inf), values))
 
 
 def wavelet_psd_score(
