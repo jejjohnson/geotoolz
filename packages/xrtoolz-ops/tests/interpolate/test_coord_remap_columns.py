@@ -7,14 +7,14 @@ import json
 import numpy as np
 import pytest
 import xarray as xr
+from gridax import analysis as ia
 
 from xrops.interpolate import remap_axis
 from xrops.interpolate.operators import RemapAxis, ToHeight
-from xrops.transforms._src import _coord_remap_kernels as ia
 
 
 # ---------------------------------------------------------------------------
-# Kernel — remap_axis_columns
+# gridax kernel — remap_axis_columns
 # ---------------------------------------------------------------------------
 
 
@@ -322,6 +322,31 @@ def test_remap_axis_source_coords_validation(ds_columns) -> None:
     z_bad[0, 1, 0, 0], z_bad[0, 2, 0, 0] = z_bad[0, 2, 0, 0], z_bad[0, 1, 0, 0]
     with pytest.raises(ValueError, match="monotone"):
         remap_axis(da, source_dim="level", target_coords=[50.0], source_coords=z_bad)
+
+
+@pytest.mark.parametrize("per_column", [False, True])
+@pytest.mark.parametrize(
+    ("dtype", "want"),
+    [("f4", "f4"), ("f8", "f8"), ("c8", "c8"), ("i2", "f8"), ("i8", "f8")],
+)
+def test_remap_axis_keeps_a_float_dtype_and_double_precision_coords(
+    per_column: bool, dtype: str, want: str
+) -> None:
+    """Steps of 1 s, 1.7e9 s after the epoch: float32 would merge the levels."""
+    seconds = 1.7e9 + np.arange(5.0)
+    da = xr.DataArray(
+        np.array([0, 10, 20, 30, 40], dtype=dtype),
+        dims="time",
+        coords={"time": seconds, "clock": ("time", seconds)},
+    )
+    out = remap_axis(
+        da,
+        source_dim="time",
+        target_coords=seconds[:-1] + 0.5,
+        source_coords="clock" if per_column else None,
+    )
+    assert out.dtype == np.dtype(want)
+    np.testing.assert_array_equal(out.values.real, [5.0, 15.0, 25.0, 35.0])
 
 
 @pytest.mark.dask

@@ -14,6 +14,7 @@ from typing import Any, Literal
 
 import numpy as np
 import xarray as xr
+from gridax.analysis import Extrapolate
 from pipekit_ops import Signature
 
 from xrops._src import signature as _sig
@@ -33,7 +34,6 @@ from xrops.transforms._src import (
     coord_remap as _coord_remap,
     morphology as _mask_ops,
 )
-from xrops.transforms._src._coord_remap_kernels import Extrapolate
 
 
 ResizeMode = Literal["reflect", "constant", "edge", "symmetric", "wrap"]
