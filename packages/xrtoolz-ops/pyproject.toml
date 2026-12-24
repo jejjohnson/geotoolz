@@ -27,7 +27,7 @@ dependencies = [
     "geophysix>=0.0.14",
     # The diagnostics under xrops.ocn: gridax has the collocated grids and the
     # calculus on them, diagnostix what is built on it. Neither brings JAX.
-    "gridax>=0.4.7",
+    "gridax>=0.4.8",
     "diagnostix>=0.0.14",
     # The 2-D Morlet transform, its scales and cone, and the 1-D mothers under
     # xrops.wavelets (functax.transform), and the smoothing, band-pass, FIR and

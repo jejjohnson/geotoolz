@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 import xarray as xr
+from gridax import analysis as ia
 
 from xrops.interpolate import remap_axis, to_phase
 from xrops.interpolate.operators import (
@@ -20,11 +21,10 @@ from xrops.transforms import (
     remap_axis as transforms_remap_axis,
     to_phase as transforms_to_phase,
 )
-from xrops.transforms._src import _coord_remap_kernels as ia
 
 
 # ---------------------------------------------------------------------------
-# Private kernels — remap_axis
+# gridax kernel — remap_axis
 # ---------------------------------------------------------------------------
 
 
@@ -111,6 +111,13 @@ def test_array_remap_non_monotonic_source_raises():
 # ---------------------------------------------------------------------------
 # Layer 0 — Dataset wrappers
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.filterwarnings("error")
+def test_remap_axis_of_a_single_level_keeps_it_and_gives_nan_elsewhere() -> None:
+    da = xr.DataArray([3.0], dims="depth", coords={"depth": [10.0]})
+    out = remap_axis(da, source_dim="depth", target_coords=np.array([5.0, 10.0]))
+    np.testing.assert_array_equal(out.values, [np.nan, 3.0])
 
 
 @pytest.fixture

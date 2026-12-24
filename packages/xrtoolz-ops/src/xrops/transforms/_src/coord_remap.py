@@ -18,17 +18,32 @@ averaging.
 
 from __future__ import annotations
 
-from typing import cast
+from typing import cast, get_args
 
 import numpy as np
 import xarray as xr
+from gridax import analysis
+from gridax.analysis import Extrapolate
 
-from xrops.transforms._src import _coord_remap_kernels as _kernels
-from xrops.transforms._src._coord_remap_kernels import Extrapolate
 from xrops.utils._src.finite import _finite_mask
 
 
 _TARGET_TMP_DIM = "__remap_axis_target__"
+
+
+def _working_dtype(dtype: np.dtype) -> np.dtype:
+    """Double precision for the interpolation: complex128 or float64.
+
+    gridax's kernels put the coordinates in the values' precision, and
+    float32 cannot tell fine steps on a large coordinate apart (seconds
+    since an epoch, metres on a map).
+    """
+    return np.result_type(dtype, np.float64)
+
+
+def _output_dtype(dtype: np.dtype) -> np.dtype:
+    """A float or complex field keeps its dtype; an integer one gives float64."""
+    return dtype if np.issubdtype(dtype, np.inexact) else np.dtype(np.float64)
 
 
 def remap_axis(
@@ -52,6 +67,9 @@ def remap_axis(
     The Layer-1 ``RemapAxis`` operator handles Dataset selection /
     per-variable looping.
 
+    The interpolation is gridax's (:func:`gridax.analysis.remap_axis` and
+    :func:`gridax.analysis.remap_axis_columns`), run in double precision.
+
     Args:
         da: Numeric DataArray carrying ``source_dim``.
         source_dim: Name of the dimension being replaced.
@@ -72,7 +90,8 @@ def remap_axis(
     Returns:
         ``da`` with ``source_dim`` replaced by the target axis. When
         ``source_coords`` is given, chunked (dask) inputs stay lazy as
-        long as ``source_dim`` sits in a single chunk.
+        long as ``source_dim`` sits in a single chunk. A float or complex
+        field keeps its dtype; an integer one gives float64.
 
     Raises:
         ValueError: If ``source_dim`` is missing, ``source_coords`` does
@@ -115,10 +134,10 @@ def remap_axis(
         raise ValueError(
             f"source_dim {source_dim!r} not in DataArray dims {tuple(da.dims)}"
         )
-    if extrapolate not in _kernels._EXTRAPOLATE_MODES:
+    if extrapolate not in get_args(Extrapolate):
         raise ValueError(
             f"unknown extrapolate {extrapolate!r}; expected one of "
-            f"{_kernels._EXTRAPOLATE_MODES!r}"
+            f"{get_args(Extrapolate)!r}"
         )
     if source_coords is None and source_dim not in da.coords:
         raise ValueError(
@@ -152,13 +171,16 @@ def remap_axis(
     src = np.asarray(da[source_dim].values, dtype=float)
 
     axis = da.get_axis_num(source_dim)
-    new_values = _kernels.remap_axis(
-        da.values,
-        axis=axis,
-        source_coords=src,
-        target_coords=tgt,
-        method=method,
-    )
+    # an axis of one level has no bracket: gridax divides 0 by 0, then drops it
+    with np.errstate(invalid="ignore"):
+        new_values = analysis.remap_axis(
+            da.values.astype(_working_dtype(da.dtype), copy=False),
+            axis=axis,
+            source_coords=src,
+            target_coords=tgt,
+            method=method,
+        )
+    new_values = new_values.astype(_output_dtype(da.dtype), copy=False)
     new_dims = tuple(new_name if d == source_dim else d for d in da.dims)
     new_coords = {
         cname: c
@@ -216,18 +238,18 @@ def _remap_axis_columns(
     src_in = src_da.drop_vars(
         [c for c in src_da.coords if c != src_da.name and source_dim in src_da[c].dims]
     )
-    out_dtype = np.complex128 if np.iscomplexobj(da.data) else np.float64
+    out_dtype = _output_dtype(da.dtype)
 
     def _kernel(values: np.ndarray, coords: np.ndarray) -> np.ndarray:
         values, coords = np.broadcast_arrays(values, coords)
-        return _kernels.remap_axis_columns(
-            values,
+        return analysis.remap_axis_columns(
+            values.astype(_working_dtype(values.dtype), copy=False),
             axis=-1,
             source_coords=coords,
             target_coords=tgt,
             method=method,
             extrapolate=extrapolate,
-        )
+        ).astype(out_dtype, copy=False)
 
     out = xr.apply_ufunc(
         _kernel,
