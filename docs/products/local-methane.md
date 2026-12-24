@@ -43,6 +43,26 @@ timestamp. Several scenes take one lookup table each via
 
 `sensitivity_path` and `uncertainty_path` add `ch4_sensitivity` (unitless) and `ch4_uncertainty` (ppm m) from the product's separate `EMIT_L2B_CH4SENS` and `EMIT_L2B_CH4UNCERT` files. Each companion holds the registry name or a single `(y, x)` variable, and must have the enhancement's `(y, x)` shape and the same `lon` / `lat` / `x` / `y` to 1e-6 wherever both files carry them; otherwise `ProductGridError` names the file, and nothing is resampled. With a lookup table, the companions go through the same table as the enhancement. The enhancement is returned as stored (the matched-filter score, never divided by the sensitivity), and all three rasters are floats with the products' -9999 no-data value as `NaN` (recorded as `source_fill_value`). The uncertainty carries `uncertainty_of = "truth"`, meaning the standard deviation of the enhancement divided by the sensitivity, which is how JPL's SPIIRE uses it; the user guides do not say, so treat it as unverified.
 
+**EMIT's mask.** `open_emit_l2a_mask(path)` reads the L2A MASK file of the same scene: `mask` on `(band, y, x)` (cloud, cirrus, water and the other flags) and, when present, `band_mask` on `(packed, y, x)`, in swath geometry. The flags' meaning belongs to `geoops.qa.EMITL2AMask` and `geoops.qa.EMITBandMask`. The second takes a minimum along each detector column, so it runs on the swath, and `orthorectify` then sends its result to the grid of the enhancement:
+
+```python
+# Shapes: Y × X swath pixels; H × W orthorectified cells
+import xarray as xr
+from geoops.qa import EMITBandMask, EMITL2AMask
+from geoproducts.local import open_emit_l2a_mask, orthorectify
+
+swath = open_emit_l2a_mask("EMIT_L2A_MASK.nc")
+# cloud ∨ cirrus ∨ water                      (8, Y, X) → (Y, X)
+obscured = EMITL2AMask()(swath["mask"].values)
+# saturation, grown by 10 pixels              (36, Y, X) → (Y, X)
+saturated = EMITBandMask()(swath["band_mask"].values)
+flags = xr.Dataset({"obscured": (("y", "x"), obscured), "saturated": (("y", "x"), saturated)})
+# NaN where the lookup table has no pixel     (Y, X) → (H, W)
+flags = orthorectify(flags, "EMIT_GLT.nc")
+```
+
+`open_emit_l2a_mask(path, glt_path=...)` orthorectifies the raw flags instead, which is enough when only `mask` is needed.
+
 **AVIRIS-3.** `open_av3_ch4_l2b` reads the AVIRIS-3 L2B greenhouse-gas scenes (ORNL DAAC, doi:10.3334/ORNLDAAC/2358: `*_CH4_ORT`, `*_CH4_SNS_ORT` and `*_CH4_UNC_ORT`, orthocorrected in UTM) converted to NetCDF, and returns the EMIT opener's variables, dims and units. It has no lookup table, squeezes a length-1 `band` axis, sets the companions' flare marker -1 to `NaN` (`flare_value`), and takes the scene time from the file or else from the `AV3YYYYMMDDthhmmss` flight prefix of the file name.
 
 **Plume complexes.** `open_ch4_plume_complexes(path)` reads a plume-complex GeoJSON (the EMIT DAAC `EMIT_L2B_CH4PLMMETA_*.json`, or JPL's multi-plume lists) into a Dataset on `plume`, indexed by `"Plume ID"`, with `time` (`"UTC Time Observed"`), `scene_ids` (`"Scene FIDs"` or `"fids"`, comma-joined), the pseudo-origin `origin_lon` / `origin_lat` (`"Psuedo-Origin"`, `NaN` when absent, as in the DAAC files) and the exterior rings as a CF contiguous ragged array (`vertex_count` on `plume`, `outline_lon` / `outline_lat` on `vertex`). `plume_outline(plumes, plume_id)` returns one ring as `(lon, lat)` rows. `Point` features are skipped, a multi-polygon keeps its largest polygon (`attrs["dropped_polygons"]`), and a feature without an identifier or a geometry raises `MissingPropertyError`. See the [methane plume products recipe](../xarray/recipes/methane_plume_products.md).
