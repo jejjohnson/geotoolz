@@ -32,6 +32,11 @@ __all__ = ["coordinate_plan", "target_coordinates", "warp"]
 # 0.14 m after 64, where the exact Laplace fill gives 0.16 m.
 _EXTENSION_SWEEPS = 64
 
+# Targets planned and read at once by `warp`, in whole rows. A plan and its
+# read-out take some 260 + 25 S + 16 B S bytes a target, with S taps (1 to 16) and
+# B bands: about 110 MB a block for 16 taps and 4 bands.
+_BLOCK_TARGETS = 2**16
+
 
 def target_coordinates(target: Grid, source_crs: pyproj.CRS | None) -> np.ndarray:
     """X_* = φ(c): the target pixel centres in the source CRS, ``(M, 2)``.
@@ -72,6 +77,11 @@ def warp(
     source grid. A float input keeps its dtype; an integer
     one keeps it under ``nearest`` and becomes float64 otherwise.
 
+    The coefficients c = 𝒮(y) are fitted once over the source; the target is
+    then planned and read in blocks of rows, so the working memory follows the
+    block (`_BLOCK_TARGETS`) and not the target. The values do not depend on the
+    blocks.
+
     Args:
         gt: The source carrier ``(..., H, W)``, NumPy or JAX.
         target: The target grid.
@@ -80,18 +90,15 @@ def warp(
         coordinates: X_*, ``(H′·W′, 2)`` in ``gt``'s CRS (`target_coordinates`).
 
     Returns:
-        The values ``(..., H′, W′)`` on JAX, and the output fill value.
+        The values ``(..., H′, W′)``, and the output fill value.
     """
+    import jax
     import jax.numpy as jnp
     from functax.interp import Identity, Nearest
+    from jax.core import Tracer
 
-    row, col = _source_indices(gt, coordinates)
-    plan = coordinate_plan(
-        (gt.height, gt.width), row, col, scheme=scheme, boundary=boundary
-    )
     data = jnp.asarray(gt.data)
-    # y: every frame and band flattened once, (..., H, W) -> (..., N)
-    flat = data.reshape(*data.shape[:-2], gt.height * gt.width)
+    shape = (gt.height, gt.width)
     # a pixel is nodata when any of its bands is (valid_mask's rule); frames
     # (time) stay apart, so each frame reads its own valid pixels
     mask = gt.valid_mask(keep_time=True)
@@ -99,35 +106,83 @@ def warp(
     for axis, dim in enumerate(gt.dims[:-2]):
         if dim != "time":
             valid_pixels = jnp.expand_dims(valid_pixels, axis)
-    pixels = valid_pixels.reshape(*valid_pixels.shape[:-2], gt.height * gt.width)
-    usable = jnp.broadcast_to(pixels, flat.shape)
-    clean = jnp.where(usable, flat, jnp.zeros((), flat.dtype))
+    clean = jnp.where(valid_pixels, data, jnp.zeros((), data.dtype))
+
+    def plan_at(centres: Any) -> Any:
+        row, col = _source_indices(gt, centres)
+        return coordinate_plan(shape, row, col, scheme=scheme, boundary=boundary)
+
+    # --- c = 𝒮(y), once ---
+    # 𝒮 depends on the source grid and the scheme alone: any target's plan has it
+    fit = plan_at(coordinates[:1]).fit
     # 𝒮 is the identity but for a B-spline, whose prefilter mixes every pixel of
     # a line into its neighbours: a hole of zeros would reach the valid targets.
     # A host mask with no hole (one that is not a tracer) needs no extension
     whole = isinstance(mask, np.ndarray) and bool(mask.all())
-    if not isinstance(plan.fit, Identity) and not whole:
-        extended = _extend_valid(clean.reshape(data.shape), valid_pixels)
-        clean = extended.reshape(flat.shape)
-    # f̂ = H 𝒮(y) for every frame and band at once
-    values = plan(clean)
-    taps = plan.read.indices
-    # a nodata tap with weight > 0 leaves the target pixel unsupported
-    supported = jnp.all(usable[..., taps] | (plan.read.weights == 0), axis=-1)
-    valid = supported & plan.valid
-    floating = flat.dtype.kind in "fc"
-    if floating or isinstance(scheme, Nearest):
-        # a float input keeps its dtype; nearest copies values, so any dtype
-        values = values.astype(flat.dtype)
+    if not isinstance(fit, Identity) and not whole:
+        clean = _extend_valid(clean, valid_pixels)
+    # every frame and band flattened once, (..., H, W) -> (..., N)
+    coefficients = fit.apply(clean.reshape(*data.shape[:-2], -1))
+    # per pixel, not per band: (..., 1, N) broadcasts over the bands
+    usable = valid_pixels.reshape(*valid_pixels.shape[:-2], -1)
+
+    # --- the output's dtype and fill ---
+    floating = data.dtype.kind in "fc"
+    # a float input keeps its dtype; nearest copies values, so any dtype
+    keeps_dtype = floating or isinstance(scheme, Nearest)
+    dtype = data.dtype if keeps_dtype else jnp.result_type(float)
     fill = gt.fill_value
-    if values.dtype.kind in "fc":
+    if dtype.kind in "fc":
         fill = fill if floating and fill is not None else float("nan")
     # an integer carrier without a fill cannot mark nodata, and 0 may be data:
     # unsupported targets read 0 (as the GDAL engine writes them) and no value
     # is declared nodata
-    written = 0 if fill is None else fill
-    out = jnp.where(valid, values, jnp.asarray(written, dtype=values.dtype))
-    return out.reshape(*data.shape[:-2], *target.shape), fill
+    written = jnp.asarray(0 if fill is None else fill, dtype=dtype)
+
+    # --- f̂ = H c, a block of target rows at a time ---
+    def read(centres: Any) -> Any:
+        """The targets at ``centres``, ``(R, 2) -> (..., R)``."""
+        plan = plan_at(centres)
+        values = plan.read.apply(coefficients)
+        # a nodata tap with weight > 0 leaves the target pixel unsupported
+        taps = usable[..., plan.read.indices]
+        supported = jnp.all(taps | (plan.read.weights == 0), axis=-1)
+        return jnp.where(supported & plan.valid, values.astype(dtype), written)
+
+    n_targets = coordinates.shape[0]
+    size = max(1, _BLOCK_TARGETS // target.width) * target.width
+    out_shape = (*data.shape[:-2], *target.shape)
+    if n_targets <= size:
+        return read(coordinates).reshape(out_shape), fill
+    starts = range(0, n_targets, size)
+    if gt.backend == "numpy":
+        out = np.empty((*data.shape[:-2], n_targets), dtype=dtype)
+        for start in starts:
+            # np.asarray waits for the block, so one at a time is in memory
+            block = read(_block(coordinates, start, size))
+            out[..., start : start + size] = np.asarray(block)[..., : n_targets - start]
+        return out.reshape(out_shape), fill
+    if isinstance(data, Tracer):
+        # one trace of ``read``, whatever the number of blocks
+        blocks = np.stack([_block(coordinates, start, size) for start in starts])
+        values = jnp.moveaxis(jax.lax.map(read, jnp.asarray(blocks)), 0, -2)
+        values = values.reshape(*data.shape[:-2], -1)
+    else:
+        parts = [
+            read(_block(coordinates, start, size)).block_until_ready()
+            for start in starts
+        ]
+        values = jnp.concatenate(parts, axis=-1)
+    return values[..., :n_targets].reshape(out_shape), fill
+
+
+def _block(coordinates: np.ndarray, start: int, size: int) -> np.ndarray:
+    """``size`` centres from ``start``, the last one repeated past the end.
+
+    Equal blocks compile once, and stack for ``lax.map``.
+    """
+    block = coordinates[start : start + size]
+    return np.pad(block, ((0, size - len(block)), (0, 0)), mode="edge")
 
 
 def coordinate_plan(
