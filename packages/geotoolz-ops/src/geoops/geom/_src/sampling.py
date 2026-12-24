@@ -61,6 +61,13 @@ def interp_at(
     JAX points read a NumPy grid on JAX (a constant under ``jit``), so the
     values can be differentiated with respect to the positions.
 
+    Inside the grid this equals `scipy.ndimage.map_coordinates` at the same
+    fractional pixel positions, with ``order=1`` for ``"bilinear"`` and
+    ``order=0`` for ``"nearest"`` (``mode="nearest"``), up to round-off
+    (geostack CS-F10). Two differences are deliberate: outside the grid,
+    where SciPy extends the edge, the value is NaN; and a nearest-neighbour
+    tie goes to the lower pixel, where SciPy takes the upper one.
+
     Args:
         grid: A carrier ``(..., y, x)``; its leading dims stay, before ``obs``.
         points: Where to read, in ``grid``'s CRS.
