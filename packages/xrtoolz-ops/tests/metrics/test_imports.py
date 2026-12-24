@@ -225,27 +225,10 @@ def test_metrics_operators_submodule_imports():
     _ = (MAE, MSE, NRMSE, PSDScore, Bias, Correlation, R2Score)
 
 
-@pytest.mark.parametrize(
-    "submodule",
-    [
-        "lagrangian",
-    ],
-)
-def test_metrics_view_stub_submodules_are_importable(submodule):
-    """Importing any V1–V5 stub submodule must succeed even before its
-    epic lands its bodies — this is what unblocks the additive merge order.
-    The stub must also expose no public names today; the V epic that
-    fills it in is responsible for the public surface.
+def test_metrics_lagrangian_submodule_imports():
+    from xrops.metrics.lagrangian import drifter_separation
 
-    ``object`` is excluded: F1.3 pre-reserves the canonical long-form
-    V5 class names there. See ``test_metrics_object_reserved_names``.
-    ``physical`` is excluded: V4.1 has landed its public surface.
-    """
-    mod = importlib.import_module(f"xrops.metrics.{submodule}")
-    public_names = [n for n in dir(mod) if not n.startswith("_")]
-    assert public_names == [], (
-        f"xrops.metrics.{submodule} unexpectedly exports public names: {public_names}"
-    )
+    assert callable(drifter_separation)
 
 
 def test_metrics_physical_submodule_imports():

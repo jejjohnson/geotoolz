@@ -16,6 +16,13 @@ from scipy.stats import binned_statistic_2d
 from xrops._src.operator import Operator
 
 
+def bin_of(values: np.ndarray, edges: np.ndarray) -> np.ndarray:
+    """The bin of each value, −1 outside. The last bin holds its upper edge."""
+    found = np.searchsorted(edges, values, side="right") - 1
+    found = np.where(values == edges[-1], edges.size - 2, found)
+    return np.where(found < edges.size - 1, found, -1)
+
+
 def bin_residuals_2d(
     ds_track: xr.Dataset,
     *,

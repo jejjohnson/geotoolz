@@ -34,13 +34,17 @@ def _coord_values_from_da(
     return values
 
 
+def gap_indices(times: np.ndarray, max_gap: Any) -> NDArray[np.integer]:
+    """The samples after which a track has a step longer than ``max_gap``."""
+    return np.flatnonzero(np.diff(times) > max_gap)
+
+
 def _gap_indices_from_da(
     time_da: xr.DataArray, *, dim: str, max_gap: Any
 ) -> NDArray[np.integer]:
     if max_gap is None:
         return np.empty(0, dtype=int)
-    values = np.asarray(time_da.transpose(dim).values)
-    return np.flatnonzero(np.diff(values) > max_gap)
+    return gap_indices(np.asarray(time_da.transpose(dim).values), max_gap)
 
 
 def _segment_bounds(

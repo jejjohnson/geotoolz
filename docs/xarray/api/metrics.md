@@ -22,7 +22,7 @@ map](../design/api/validation.md).
 | `metrics.probabilistic` | Ensemble calibration | partial |
 | `metrics.object` | Event / object verification (POD, FAR, IoU) | partial |
 | `metrics.forecast` | Lead-time skill | stub |
-| `metrics.lagrangian` | Trajectory / transport metrics | stub |
+| [`metrics.lagrangian`](#lagrangian-separation-from-drifters) | Separation of simulated buoys from observed ones | partial |
 
 ## Tags for evaluation
 
@@ -97,6 +97,35 @@ Stratify skill by geographic region or by frequency band.
 ::: xrops.metrics.operators.BandLimitedRMSE
 
 ::: xrops.metrics.operators.SkillByLeadTime
+
+## Mapping challenges
+
+The scores of the ocean data challenges, which compare maps of sea-surface
+height. `map_scores` takes a simulated truth on the grid of the map, and
+`along_track_scores` takes the passes of an altimeter that the map was not
+given; `map_score_row` is the first one as plain floats, one row of a
+leaderboard.
+
+```python
+from xrops.interpolate import along_track
+from xrops.metrics import along_track_scores, map_scores
+
+# maps and truth on the same days and grid, in metres
+scores = map_scores(ssh_map, ssh_truth)
+scores["mu"], scores["sigma"]                     # error over time: mean, spread
+scores["lambda_x"], scores["lambda_t"]            # shortest scales resolved
+
+sampled = along_track(ssh_map, track)             # the map at the altimeter's points
+along_track_scores(sampled, track["ssh"])["lambda_x"]   # km
+```
+
+::: xrops.metrics.map_scores
+
+::: xrops.metrics.map_score_row
+
+::: xrops.metrics.along_track_scores
+
+::: xrops.metrics.current_scores
 
 ## Physical — balance residuals
 
@@ -179,6 +208,15 @@ Distance between predicted and reference distributions.
 
 ::: xrops.metrics.operators.MaskIoU
 
+## Lagrangian — separation from drifters
+
+How far a buoy that moves with the current of a map drifts from the real one
+released at the same place and time.
+
+::: xrops.metrics.drifter_separation
+
 ## Forecast comparison
 
 ::: xrops.metrics.operators.DieboldMariano
+
+::: xrops.metrics.compare_methods_by_box

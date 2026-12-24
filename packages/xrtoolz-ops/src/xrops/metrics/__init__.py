@@ -9,15 +9,24 @@
   distribution, and masked-domain scores
 - :mod:`xrops.metrics.physical` — physical-consistency diagnostics
 - :mod:`xrops.metrics.object` — object-based verification
-- :mod:`xrops.metrics.lagrangian` — reserved namespace (no content yet)
+- :mod:`xrops.metrics.lagrangian` — particles in a map's currents against
+  drifting buoys
 
 Families without a facade module (Diebold–Mariano, instance matching,
-residual binning, composite skill scores) are exported flat
+residual binning, composite skill scores and the score rows of the sea-level
+mapping challenges) are exported flat
 from this package. Layer-1 ``Operator`` wrappers are re-exported flat
 from this package and from :mod:`xrops.metrics.operators`.
 """
 
-from xrops.metrics._src.composite import psd_score_spacetime, rmse_skill_scores
+from xrops.metrics._src.along_track import along_track_scores
+from xrops.metrics._src.composite import (
+    current_scores,
+    map_score_row,
+    map_scores,
+    psd_score_spacetime,
+    rmse_skill_scores,
+)
 from xrops.metrics._src.distributional import (
     CRPS,
     EnergyDistance,
@@ -28,7 +37,7 @@ from xrops.metrics._src.distributional import (
     threshold_weighted_crps_ensemble,
     wasserstein_1,
 )
-from xrops.metrics._src.dm import DieboldMariano, dm_test
+from xrops.metrics._src.dm import DieboldMariano, compare_methods_by_box, dm_test
 from xrops.metrics._src.forecast import SkillByLeadTime, skill_by_lead_time
 from xrops.metrics._src.instance import (
     AveragePrecisionMatched,
@@ -40,6 +49,7 @@ from xrops.metrics._src.instance import (
     mask_iou_matrix,
     match_instances,
 )
+from xrops.metrics._src.lagrangian import drifter_separation
 from xrops.metrics._src.masked import MaskedMetric, masked_metric
 from xrops.metrics._src.multiscale import (
     EvaluateByRegion,
@@ -106,6 +116,7 @@ from xrops.metrics._src.spectral import (
     evaluate_by_frequency_band,
     find_intercept_2D,
     psd_error,
+    psd_ratio,
     psd_score,
     resolved_scale,
     resolved_scale_2d,
@@ -166,16 +177,20 @@ __all__ = [
     "Wasserstein1",
     "WaveletPSDScore",
     "along_track_psd_score",
+    "along_track_scores",
     "average_precision_matched",
     "band_limited_rmse",
     "bias",
     "bin_residuals_2d",
     "centroid_displacement",
+    "compare_methods_by_box",
     "correlation",
     "crps_ensemble",
+    "current_scores",
     "density_inversion_fraction",
     "divergence_error",
     "dm_test",
+    "drifter_separation",
     "energy_distance",
     "ensemble_coverage",
     "evaluate_by_frequency_band",
@@ -186,6 +201,8 @@ __all__ = [
     "gradient_difference",
     "instance_f1_at_iou",
     "mae",
+    "map_score_row",
+    "map_scores",
     "mask_iou_matrix",
     "masked_metric",
     "match_instances",
@@ -195,6 +212,7 @@ __all__ = [
     "nrmse_score",
     "phase_shift_error",
     "psd_error",
+    "psd_ratio",
     "psd_score",
     "psd_score_by_region",
     "psd_score_spacetime",
