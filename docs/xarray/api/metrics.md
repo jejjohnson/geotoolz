@@ -127,6 +127,22 @@ along_track_scores(sampled, track["ssh"])["lambda_x"]   # km
 
 ::: xrops.metrics.current_scores
 
+### The error bars of a map
+
+A map from optimal interpolation or a Gaussian process comes with an error map.
+`gaussian_map_scores` says whether those error bars are honest. The noise of the
+altimeter has to be given, since an honest map looks overconfident without it.
+
+```python
+from xrops.metrics import gaussian_map_scores
+
+honesty = gaussian_map_scores(map_at_track, std_at_track, track["ssh"], noise_std=0.03)
+honesty["spread_ratio"]                # 1 = the right size, below 1 = overconfident
+honesty["coverage"].sel(level=0.9)     # 0.9 when honest
+```
+
+::: xrops.metrics.gaussian_map_scores
+
 ### The globe, by regime
 
 The global challenge of 2023 scores a map against a satellite that was left out,

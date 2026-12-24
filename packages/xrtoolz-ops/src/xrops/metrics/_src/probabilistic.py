@@ -14,10 +14,14 @@ Operators:
   interval of the ensemble
 - :class:`ReliabilityCurve` — observed event frequency vs forecast
   probability bin
+
+:func:`gaussian_map_scores` scores a map with its error map, a Gaussian forecast,
+in place of an ensemble.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Sequence
 from typing import Any, ClassVar
 
@@ -27,6 +31,7 @@ from diagnostix import skill
 from jaxtyping import Float
 
 from xrops._src.operator import Operator
+from xrops.metrics._src.pixel import _normalize_dim
 
 
 def _check_ensemble_dim(da: xr.DataArray, dim: str) -> None:
@@ -225,6 +230,179 @@ def reliability_curve(
     )
 
 
+#: A squared unit: ``m2``, ``cm^2``, ``m**2``, ``m²``, ``(m)^2``, ``metre2``.
+_SQUARED_UNIT = re.compile(r"\s*\(?[a-z]+\)?\s*((\^|\*\*)?\s*2|²)\s*", re.IGNORECASE)
+
+
+def _check_std(std: xr.DataArray, name: str) -> None:
+    units = str(std.attrs.get("units", ""))
+    if _SQUARED_UNIT.fullmatch(units):
+        raise ValueError(
+            f"{name!r} has units {units!r}, a variance; pass its square root."
+        )
+    if bool((std < 0.0).any()):
+        raise ValueError(f"{name!r} has negative values; pass standard deviations.")
+
+
+def gaussian_map_scores(
+    mean: xr.DataArray,
+    std: xr.DataArray,
+    ref: xr.DataArray,
+    *,
+    noise_std: float | xr.DataArray,
+    levels: Sequence[float] = (0.5, 0.9),
+    dim: str | Sequence[str] | None = None,
+    pit_bins: int = 10,
+) -> xr.Dataset:
+    """Whether the error bars of a map are honest, against observations of it.
+
+    Optimal interpolation, a Gaussian process or a Kalman filter gives a map μ and
+    a map of its standard deviation σ_map. Its forecast of an observation y with
+    noise σ_noise is Gaussian, with mean μ and spread
+
+        σ = √(σ_map² + σ_noise²)
+
+    and the scores compare y with that forecast
+    (``diagnostix.skill.crps_gaussian``, ``coverage_gaussian``, ``pit_gaussian``).
+
+    Points along a satellite pass are not independent, so a coverage is less
+    certain than its ``count`` suggests, and none comes with an error bar.
+
+    Args:
+        mean: The map μ at the observations, for example from
+            :func:`xrops.interpolate.along_track`.
+        std: The standard deviation σ_map of the map, in the unit of ``mean``. Some
+            products hold the variance: take its square root first.
+        ref: The observations y, in the unit of ``mean``. The maps have its dims, and
+            can have more, such as one row per method.
+        noise_std: The standard deviation σ_noise of the observations, in the unit
+            of ``mean``. It has no default, because an honest map looks
+            overconfident against a noisy track whose noise is left out. It is 0
+            against a simulated truth.
+        levels: The probabilities of the central intervals, each in ``(0, 1]``.
+        dim: Dims to pool over. ``None`` pools over every dim.
+        pit_bins: Number of equal bins of the histogram over ``[0, 1]``.
+
+    Returns:
+        Dataset, without the pooled dims, with:
+
+        - ``crps``: the mean continuous ranked probability score, in the unit of
+          ``mean``, 0 for a perfect forecast. It rewards accuracy and honesty.
+        - ``coverage`` (level): the share of y inside the central interval of each
+          level. It is the level for honest error bars and less for ones that are
+          too small.
+        - ``spread_ratio``: ``RMS(σ) / RMS(y - μ)``, 1 for honest error bars and
+          less than 1 for ones that are too small.
+        - ``pit_histogram`` (pit_bin): the share of p = Φ((y - μ) / σ) in each bin,
+          on the bin centres. It is flat for honest error bars and U-shaped for
+          ones that are too small.
+        - ``count``: how many observations were scored.
+
+        A point where any input is NaN or infinite is left out of every score. The
+        scores of no points are NaN. Dask arrays are computed.
+
+    Raises:
+        ValueError: If a standard deviation is negative or has the unit of a variance
+            (``m2``, ``m^2``), if the coordinates differ, if a map lacks a dim of
+            ``ref``, if ``dim`` is not a dim of the inputs, if a level is not in ``(0,
+            1]``, or if ``pit_bins`` is less than 1.
+
+    References:
+        Gneiting and Raftery (2007), Strictly proper scoring rules, prediction, and
+        estimation, Journal of the American Statistical Association 102, 359-378.
+        https://doi.org/10.1198/016214506000001437
+
+    Examples:
+        >>> import numpy as np
+        >>> import xarray as xr
+        >>> rng = np.random.default_rng(0)
+        >>> truth = xr.DataArray(rng.normal(size=20_000), dims="points")
+        >>> error = xr.DataArray(rng.normal(0.0, 0.1, size=20_000), dims="points")
+        >>> std = xr.full_like(truth, 0.05)  # half the size of the errors
+        >>> out = gaussian_map_scores(truth + error, std, truth, noise_std=0.0)
+        >>> round(float(out["spread_ratio"]), 1)
+        0.5
+        >>> round(float(out["coverage"].sel(level=0.9)), 1)  # not 0.9
+        0.6
+    """
+    if pit_bins < 1:
+        raise ValueError(f"'pit_bins' must be at least 1, got {pit_bins}.")
+    inputs = (mean, std, ref, xr.DataArray(noise_std))
+    fields = xr.align(*(field.compute() for field in inputs), join="exact")
+    for name, field in (("mean", fields[0]), ("std", fields[1])):
+        if not set(fields[2].dims) <= set(field.dims):
+            raise ValueError(
+                f"{name!r} has dims {field.dims}, without those of 'ref', "
+                f"{fields[2].dims}."
+            )
+    if not set(fields[3].dims) <= {*fields[0].dims, *fields[1].dims}:
+        raise ValueError(f"'noise_std' has dims {fields[3].dims} that no map has.")
+    mu, sigma_map, y, sigma_noise = xr.broadcast(*fields)
+    _check_std(sigma_map, "std")
+    _check_std(sigma_noise, "noise_std")
+    dims = list(mu.dims) if dim is None else _normalize_dim(dim)
+    if missing := [d for d in dims if d not in mu.dims]:
+        raise ValueError(f"'dim' {missing} not in the inputs' dims {tuple(mu.dims)}.")
+
+    error = y - mu
+    spread = (sigma_map**2 + sigma_noise**2) ** 0.5
+    valid = np.isfinite(error) & np.isfinite(spread)
+    count = valid.sum(dims)
+
+    def pooled(kernel: Callable[..., Any], *names: str) -> xr.DataArray:
+        return xr.apply_ufunc(
+            kernel,
+            mu.where(valid, 0.0),
+            spread.where(valid, 1.0),
+            y.where(valid, 0.0),
+            valid,
+            input_core_dims=[dims] * 4,
+            output_core_dims=[names],
+        )
+
+    axis = tuple(range(-len(dims), 0))
+
+    def coverage(m: Any, s: Any, o: Any, ok: Any) -> Any:
+        return np.stack(
+            [
+                skill.coverage_gaussian(m, s, o, level=p, valid=ok, axis=axis)
+                for p in levels
+            ],
+            axis=-1,
+        )
+
+    def histogram(m: Any, s: Any, o: Any, ok: Any) -> Any:
+        pit = skill.pit_gaussian(m, s, o)
+        # p = 1 belongs to the last bin
+        bins = np.minimum((pit * pit_bins).astype(int), pit_bins - 1)
+        return np.stack(
+            [((bins == b) & ok).sum(axis=axis) for b in range(pit_bins)], axis=-1
+        )
+
+    crps = pooled(
+        lambda m, s, o, ok: np.where(ok, skill.crps_gaussian(m, s, o), 0.0).sum(axis)
+    )
+    n = count.where(count > 0)
+    out = xr.Dataset(
+        {
+            "crps": crps / n,
+            "coverage": pooled(coverage, "level"),
+            "spread_ratio": np.sqrt(
+                (spread**2).where(valid).mean(dims) / (error**2).where(valid).mean(dims)
+            ),
+            "pit_histogram": pooled(histogram, "pit_bin") / n,
+            "count": count,
+        },
+        coords={
+            "level": np.asarray(levels, dtype=float),
+            "pit_bin": (np.arange(pit_bins) + 0.5) / pit_bins,
+        },
+    )
+    if "units" in mean.attrs:
+        out["crps"].attrs["units"] = mean.attrs["units"]
+    return out
+
+
 # ---------- Layer-1 -------------------------------------------------------
 
 
@@ -359,6 +537,7 @@ __all__ = [
     "ReliabilityCurve",
     "SpreadSkillRatio",
     "ensemble_coverage",
+    "gaussian_map_scores",
     "rank_histogram",
     "reliability_curve",
     "spread_skill_ratio",
