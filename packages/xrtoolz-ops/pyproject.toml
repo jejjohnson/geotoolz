@@ -135,8 +135,7 @@ vector = [
 
 # ``pip install xrtoolz-ops[sklearn]`` — scikit-learn for :mod:`xrops.learn`,
 # the decomposition presets in :mod:`xrops.transforms` (PCA, EOF, ICA, NMF,
-# KMeans) and the neighbour trees and KDE in :mod:`xrops.interpolate`
-# (knn, kde_to_grid). Imported when used, so the base install stays without
+# KMeans) and the KDE in :mod:`xrops.interpolate` (kde_to_grid). Imported when used, so the base install stays without
 # it (geostack gate B1).
 sklearn = [
     "pipekit-array[sklearn]>=0.2.0",
@@ -157,7 +156,7 @@ dev = [
     "pyarrow>=24.0.0",
     "zarr>=3.1.6",
     "loguru>=0.7.3",
-    # For the tests of the [sklearn] extra (xrops.learn, presets, knn/KDE).
+    # For the tests of the [sklearn] extra (xrops.learn, presets, KDE).
     "scikit-learn>=1.4",
     # For the tests of the [functax] extra (the gap fills and IDW).
     "functax[jax,scipy]>=0.0.16",

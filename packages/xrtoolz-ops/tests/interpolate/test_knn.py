@@ -1,4 +1,4 @@
-"""Tests for sklearn-backed kNN / IDW interpolation."""
+"""Tests for kNN / IDW interpolation."""
 
 from __future__ import annotations
 

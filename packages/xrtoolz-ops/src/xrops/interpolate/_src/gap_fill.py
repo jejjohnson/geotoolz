@@ -4,9 +4,8 @@ Spatial NaN filling uses :func:`scipy.interpolate.griddata` (linear,
 nearest, or cubic). Temporal NaN filling delegates to xarray's native
 ``interpolate_na``. ``fillnan_laplacian`` and ``fillnan_biharmonic`` solve
 Δu = 0 and Δ²u = 0 in the holes with ``functax.project.fill_gaps`` (the
-``[functax]`` extra); ``boundary="wrap"`` keeps the NumPy red/black SOR
-until functax has a periodic fill. ``fillnan_rbf`` uses functax's ``RBF``
-plan for a global polyharmonic interpolant and
+``[functax]`` extra). ``fillnan_rbf`` uses functax's ``RBF`` plan for a
+global polyharmonic interpolant and
 :class:`scipy.interpolate.RBFInterpolator` for a local one (``neighbors``)
 or any other kernel.
 
@@ -21,7 +20,6 @@ from typing import Any, Literal
 
 import numpy as np
 import xarray as xr
-from jaxtyping import Float
 from scipy.interpolate import RBFInterpolator, griddata
 
 from xrops._src.calendar import day_of_year
@@ -205,67 +203,6 @@ def _validate_laplacian_args(
         raise ValueError(f"boundary must be 'reflect' or 'wrap', got {boundary!r}")
 
 
-def _laplacian_neighbor_average(
-    u: Float[np.ndarray, "h w"], boundary: str
-) -> Float[np.ndarray, "h w"]:
-    up = np.empty_like(u)
-    down = np.empty_like(u)
-    up[1:, :] = u[:-1, :]
-    up[0, :] = u[0, :]
-    down[:-1, :] = u[1:, :]
-    down[-1, :] = u[-1, :]
-
-    if boundary == "wrap":
-        left = np.roll(u, 1, axis=1)
-        right = np.roll(u, -1, axis=1)
-    else:
-        left = np.empty_like(u)
-        right = np.empty_like(u)
-        left[:, 1:] = u[:, :-1]
-        left[:, 0] = u[:, 0]
-        right[:, :-1] = u[:, 1:]
-        right[:, -1] = u[:, -1]
-
-    return 0.25 * (up + down + left + right)
-
-
-def _fillnan_laplacian_slice(
-    arr: np.ndarray,
-    *,
-    max_iter: int,
-    tol: float,
-    relaxation: float,
-    boundary: str,
-) -> tuple[np.ndarray, int]:
-    """Red/black SOR for ∇²u = 0 in the holes; the ``boundary="wrap"`` path."""
-    finite = np.isfinite(arr)
-    if finite.all() or not finite.any():
-        return arr, 0
-
-    u = arr.astype(float, copy=True)
-    missing = ~finite
-    # `np.nanmean` skips NaN but not ±inf, so seed the initial guess from
-    # the finite mask explicitly to avoid inf propagating into the fill.
-    u[missing] = float(np.mean(u[finite]))
-
-    rows, cols = np.indices(u.shape)
-    red = missing & ((rows + cols) % 2 == 0)
-    black = missing & ~red
-
-    iterations = 0
-    for step in range(1, max_iter + 1):
-        iterations = step
-        old = u[missing].copy() if tol > 0 else None
-        for color in (red, black):
-            if color.any():
-                avg = _laplacian_neighbor_average(u, boundary)
-                u[color] += relaxation * (avg[color] - u[color])
-        if old is not None and float(np.max(np.abs(u[missing] - old))) < tol:
-            break
-
-    return u, iterations
-
-
 def fillnan_laplacian(
     da: xr.DataArray,
     *,
@@ -278,24 +215,19 @@ def fillnan_laplacian(
 ) -> xr.DataArray:
     """Fill non-finite cells with the harmonic field: ∇²u = 0 in the holes.
 
-    The finite cells are Dirichlet values and the edges mirror (Neumann).
-    With ``boundary="reflect"`` the five-point system is solved by
+    The finite cells are Dirichlet values. The latitude edges mirror
+    (Neumann); the longitude edges mirror too, or join under
+    ``boundary="wrap"``. The five-point system is solved by
     ``functax.project.fill_gaps(method="laplace")`` (conjugate gradients to
     √ε in float64, the ``[functax]`` extra), so ``max_iter``, ``tol`` and
-    ``relaxation`` are validated but do not enter the solve. With
-    ``boundary="wrap"`` the longitude axis is periodic, which functax's fill
-    does not offer yet, so red/black SOR on NumPy runs instead: it stops
-    when the largest update over the holes is below ``tol`` or after
-    ``max_iter`` sweeps. All-NaN and all-finite slices pass through
-    unchanged.
+    ``relaxation`` are validated but do not enter the solve. All-NaN and
+    all-finite slices pass through unchanged.
 
     Args:
         da: Input DataArray with at least ``lat`` and ``lon`` dims.
-        max_iter: Maximum red/black Gauss-Seidel sweeps (``"wrap"`` only).
-        tol: Absolute convergence tolerance for missing-cell updates
-            (``"wrap"`` only).
-        relaxation: SOR relaxation factor. ``1.0`` is Gauss-Seidel
-            (``"wrap"`` only).
+        max_iter: No effect: kept from the iterative solver functax replaced.
+        tol: No effect, as ``max_iter``.
+        relaxation: No effect, as ``max_iter``.
         boundary: ``"reflect"`` for Neumann edges, or ``"wrap"`` to wrap
             longitude edges while reflecting latitude edges.
         lon: Name of the longitude dimension.
@@ -306,25 +238,21 @@ def fillnan_laplacian(
         leading dimensions.
 
     Raises:
-        ImportError: If ``boundary="reflect"`` and the ``[functax]`` extra
-            is missing.
+        ImportError: If the ``[functax]`` extra is missing.
     """
     _validate_laplacian_args(max_iter, tol, relaxation, boundary)
 
     def _fill_slice(arr: np.ndarray) -> np.ndarray:
-        if boundary == "reflect":
-            finite = np.isfinite(arr)
-            if finite.all() or not finite.any():
-                return arr
-            return fill_gaps_slice(arr, finite, "laplace", feature="fillnan_laplacian")
-        filled, _ = _fillnan_laplacian_slice(
+        finite = np.isfinite(arr)
+        if finite.all() or not finite.any():
+            return arr
+        return fill_gaps_slice(
             arr,
-            max_iter=max_iter,
-            tol=tol,
-            relaxation=relaxation,
-            boundary=boundary,
+            finite,
+            "laplace",
+            feature="fillnan_laplacian",
+            periodic=(False, boundary == "wrap"),
         )
-        return filled
 
     return xr.apply_ufunc(
         _fill_slice,
@@ -435,8 +363,8 @@ def fillnan_rbf(
     ``"cubic"``, ``"quintic"``) the global interpolant is functax's ``RBF``
     plan (the ``[functax]`` extra), with SciPy's default polynomial tail.
     A local interpolant (``neighbors`` set) or any other kernel uses
-    :class:`scipy.interpolate.RBFInterpolator`, until functax has a local
-    RBF.
+    :class:`scipy.interpolate.RBFInterpolator`, which is faster there than
+    functax's plan.
 
     Args:
         da: Input DataArray with at least ``lon`` and ``lat`` dims.

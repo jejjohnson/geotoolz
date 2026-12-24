@@ -146,9 +146,9 @@ class FillNaNLaplacian(Operator):
     """Wrap :func:`xrops.interpolate.fillnan_laplacian`.
 
     Args:
-        max_iter: Maximum red/black Gauss-Seidel sweeps.
-        tol: Absolute convergence tolerance for missing-cell updates.
-        relaxation: SOR relaxation factor. ``1.0`` is Gauss-Seidel.
+        max_iter: No effect: kept from the iterative solver functax replaced.
+        tol: No effect, as ``max_iter``.
+        relaxation: No effect, as ``max_iter``.
         boundary: ``"reflect"`` for Neumann edges, or ``"wrap"`` to wrap
             longitude edges while reflecting latitude edges.
         lon: Name of the longitude dimension.
@@ -272,7 +272,7 @@ class FillNaNIDW(Operator):
             values.
         max_distance: Optional neighbour cutoff (radians for
             ``"haversine"``, index units for ``"euclidean"``).
-        eps: Small non-negative offset for non-exact distance weights.
+        eps: Small non-negative distance floor, in the metric's units.
     """
 
     def __init__(

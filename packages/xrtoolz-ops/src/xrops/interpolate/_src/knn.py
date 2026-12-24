@@ -1,15 +1,11 @@
 """k-nearest-neighbour inverse-distance interpolation.
 
-The Euclidean metric runs on functax's ``InverseDistance`` plan (the
-``[functax]`` extra). The haversine metric stays on a scikit-learn
-``BallTree`` (the ``[sklearn]`` extra) until functax weighs neighbours by
-great-circle distance: its ``"chord"`` metric finds the same neighbours but
-weighs them by the chord 2 sin(θ/2) rather than the angle θ.
+Both metrics run on functax's ``InverseDistance`` plan (the ``[functax]``
+extra): ``"euclidean"`` on the coordinates as given, ``"haversine"`` on the
+great-circle angle between longitudes and latitudes.
 """
 
 from __future__ import annotations
-
-from typing import Any, Literal
 
 import numpy as np
 import xarray as xr
@@ -17,62 +13,13 @@ from jaxtyping import Float
 
 from xrops.interpolate._src._functax import inverse_distance
 from xrops.interpolate._src.binning import Grid
-from xrops.interpolate._src.spatial import _build_tree, _to_metric_xy
+from xrops.interpolate._src.spatial import Metric
 from xrops.utils._src.finite import (
     _finite_filter,
     _finite_mask,
     _floating_output_dtype,
 )
 from xrops.utils._src.validation import _validate_idw_args
-
-
-Metric = Literal["euclidean", "haversine"]
-
-
-def _idw_kernel(
-    tree: Any,
-    src_values: Float[np.ndarray, "src"],
-    queries: Float[np.ndarray, "query two"],
-    k: int,
-    power: float,
-    max_distance: float | None,
-    eps: float,
-) -> Float[np.ndarray, "query"]:
-    """Evaluate the inverse-distance weighted mean at query coordinates.
-
-    The scikit-learn kernel behind ``metric="haversine"``; the Euclidean
-    metric runs on functax (:func:`inverse_distance`).
-    """
-    if queries.size == 0:
-        return np.empty(0, dtype=float)
-
-    k_eff = min(k, len(src_values))
-    distances, indices = tree.query(queries, k=k_eff)
-    if distances.ndim == 1:
-        distances = distances[:, None]
-        indices = indices[:, None]
-
-    valid = (
-        distances <= max_distance
-        if max_distance is not None
-        else np.ones_like(distances, dtype=bool)
-    )
-    values = src_values[indices]
-    exact = (distances == 0.0) & valid
-
-    safe_distances = np.where(valid, distances + eps, 1.0)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        weights = np.where(valid, 1.0 / safe_distances**power, 0.0)
-        numerator = np.sum(weights * values, axis=1)
-        denominator = np.sum(weights, axis=1)
-        out = np.where(denominator > 0.0, numerator / denominator, np.nan)
-
-    if exact.any():
-        first_exact = exact.argmax(axis=1)
-        rows = np.arange(values.shape[0])
-        out = np.where(exact.any(axis=1), values[rows, first_exact], out)
-
-    return out
 
 
 def _prepare_sources(
@@ -121,17 +68,15 @@ def idw_to_points(
             for great-circle distances.
         max_distance: Optional neighbour cutoff. For ``metric="haversine"``,
             this is interpreted in radians (approximately ``km / 6371``).
-        eps: Small non-negative distance floor: under the Euclidean metric
-            the weights are ``1 / max(d, eps) ** power``, under the haversine
-            metric ``1 / (d + eps) ** power``.
+        eps: Small non-negative distance floor, in the metric's units: the
+            weights are ``1 / max(d, eps) ** power``.
 
     Returns:
         NumPy array matching the broadcast shape of ``dst_lons`` and
         ``dst_lats``.
 
     Raises:
-        ImportError: If the ``[functax]`` extra (Euclidean) or the
-            ``[sklearn]`` extra (haversine) is missing.
+        ImportError: If the ``[functax]`` extra is missing.
     """
     _validate_idw_args(k, power, metric, max_distance, eps)
     src_lon, src_lat, src_value = _prepare_sources(src_lons, src_lats, src_values)
@@ -145,28 +90,15 @@ def idw_to_points(
     if not finite_queries.any():
         return out
 
-    src_xy = _to_metric_xy(src_lon, src_lat, metric)
-    query_xy = _to_metric_xy(dst_lon[finite_queries], dst_lat[finite_queries], metric)
-    if metric == "euclidean":
-        out[finite_queries] = inverse_distance(
-            src_xy,
-            src_value,
-            query_xy,
-            k=k,
-            power=power,
-            max_distance=max_distance,
-            eps=eps,
-        )
-        return out
-    tree = _build_tree(src_xy, metric)
-    out[finite_queries] = _idw_kernel(
-        tree,
+    out[finite_queries] = inverse_distance(
+        np.column_stack([src_lon, src_lat]),
         src_value,
-        query_xy,
-        k,
-        power,
-        max_distance,
-        eps,
+        np.column_stack([dst_lon[finite_queries], dst_lat[finite_queries]]),
+        k=k,
+        power=power,
+        max_distance=max_distance,
+        eps=eps,
+        metric=metric,
     )
     return out
 
@@ -244,9 +176,8 @@ def fillnan_idw(
     space (column/row positions), not coordinate-value space.
     This differs from :func:`idw_to_points` and :func:`idw_to_grid`, whose
     Euclidean mode uses source and target lon/lat coordinate values directly.
-    The Euclidean metric runs on functax's ``InverseDistance`` plan (the
-    ``[functax]`` extra), the haversine metric on scikit-learn (the
-    ``[sklearn]`` extra).
+    Both metrics run on functax's ``InverseDistance`` plan (the
+    ``[functax]`` extra).
 
     Args:
         da: Input DataArray with ``lat`` and ``lon`` dimensions.
@@ -269,43 +200,27 @@ def fillnan_idw(
     lon_coord = np.asarray(da.coords[lon].values, dtype=float)
     lat_coord = np.asarray(da.coords[lat].values, dtype=float)
 
+    # the coordinates distances are measured in, one value per cell
     if metric == "haversine":
-        lon_grid, lat_grid = np.meshgrid(lon_coord, lat_coord, indexing="xy")
+        x, y = np.meshgrid(lon_coord, lat_coord, indexing="xy")
     else:
-        rows, cols = np.indices((lat_coord.size, lon_coord.size))
+        y, x = np.indices((lat_coord.size, lon_coord.size))
 
     def _fill_slice(arr: np.ndarray) -> np.ndarray:
         finite = _finite_mask(arr)
         if finite.all() or not finite.any():
             return arr
 
-        if metric == "haversine":
-            src_xy = _to_metric_xy(lon_grid[finite], lat_grid[finite], "haversine")
-            query_xy = _to_metric_xy(
-                lon_grid[~finite],
-                lat_grid[~finite],
-                "haversine",
-            )
-            tree = _build_tree(src_xy, "haversine")
-            filled = _idw_kernel(
-                tree,
-                arr[finite].astype(float, copy=False),
-                query_xy,
-                k,
-                power,
-                max_distance,
-                eps,
-            )
-        else:
-            filled = inverse_distance(
-                np.column_stack([cols[finite], rows[finite]]),
-                arr[finite],
-                np.column_stack([cols[~finite], rows[~finite]]),
-                k=k,
-                power=power,
-                max_distance=max_distance,
-                eps=eps,
-            )
+        filled = inverse_distance(
+            np.column_stack([x[finite], y[finite]]),
+            arr[finite],
+            np.column_stack([x[~finite], y[~finite]]),
+            k=k,
+            power=power,
+            max_distance=max_distance,
+            eps=eps,
+            metric=metric,
+        )
         out = arr.copy()
         out[~finite] = filled
         return out

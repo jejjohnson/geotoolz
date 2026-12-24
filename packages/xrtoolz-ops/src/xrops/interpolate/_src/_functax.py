@@ -21,6 +21,7 @@ from typing import Any
 import numpy as np
 from jaxtyping import Bool, Float
 
+from xrops.interpolate._src.spatial import Metric
 from xrops.utils._src.optional_imports import _require_optional
 
 
@@ -59,7 +60,7 @@ def _compiled_fill_gaps() -> Any:
         "jax", extra="functax", feature="fill_gaps", package="functax[jax,scipy]"
     )
     project = _require_functax("project", "fill_gaps")
-    return jax.jit(project.fill_gaps, static_argnames=("method",))
+    return jax.jit(project.fill_gaps, static_argnames=("method", "periodic"))
 
 
 def fill_gaps_slice(
@@ -68,8 +69,12 @@ def fill_gaps_slice(
     method: str,
     *,
     feature: str,
+    periodic: tuple[bool, bool] = (False, False),
 ) -> Float[np.ndarray, "lat lon"]:
-    """``functax.project.fill_gaps`` on one float64 slice, back as writable NumPy."""
+    """``functax.project.fill_gaps`` on one float64 slice, back as writable NumPy.
+
+    ``periodic`` says whether the latitude and the longitude axis wrap.
+    """
     # checked on every call, so a missing extra still names itself once the
     # compiled solve is cached
     _require_functax("project", feature)
@@ -78,6 +83,7 @@ def fill_gaps_slice(
             np.asarray(image, dtype=np.float64),
             mask=np.asarray(observed, dtype=bool),
             method=method,
+            periodic=periodic,
         )
         # a writable copy: callers patch cells back into it
         return np.array(filled)
@@ -92,8 +98,13 @@ def inverse_distance(
     power: float,
     max_distance: float | None,
     eps: float,
+    metric: Metric = "euclidean",
 ) -> Float[np.ndarray, "query"]:
-    """Euclidean IDW of the ``k`` nearest sources by ``functax.interp.InverseDistance``.
+    """IDW of the ``k`` nearest sources by ``functax.interp.InverseDistance``.
+
+    ``metric="haversine"`` is functax's ``"geodesic"``: ``src_xy`` and
+    ``query_xy`` are longitudes and latitudes in degrees, and distances
+    (``max_distance`` and ``eps`` too) are great-circle angles in radians.
 
     xrops keeps a neighbour at ``d <= max_distance`` while functax keeps one
     at ``d < radius``, so the radius is the next float above
@@ -105,13 +116,16 @@ def inverse_distance(
     geometry = _require_functax("geometry", feature)
     radius = None if max_distance is None else float(np.nextafter(max_distance, np.inf))
     floor = float(eps) if eps > 0 else float(np.finfo(np.float64).tiny)
+    sites = "geodesic" if metric == "haversine" else "euclidean"
+    unit = {"unit": "degrees"} if metric == "haversine" else {}
     with _x64(feature):
         scheme = interp.InverseDistance(
             k=int(k), power=float(power), radius=radius, floor=floor
         )
         plan = scheme.plan(
-            geometry.Points(np.asarray(src_xy, dtype=np.float64)),
-            geometry.Points(np.asarray(query_xy, dtype=np.float64)),
+            geometry.Points(np.asarray(src_xy, dtype=np.float64), metric=sites),
+            geometry.Points(np.asarray(query_xy, dtype=np.float64), metric=sites),
+            **unit,
         )
         return np.asarray(plan(np.asarray(src_values, dtype=np.float64)))
 
