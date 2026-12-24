@@ -1,23 +1,24 @@
 """k-nearest-neighbour inverse-distance interpolation.
 
 The Euclidean metric runs on functax's ``InverseDistance`` plan (the
-``[functax]`` extra). The haversine metric stays on a scikit-learn
-``BallTree`` (the ``[sklearn]`` extra) until functax weighs neighbours by
-great-circle distance: its ``"chord"`` metric finds the same neighbours but
-weighs them by the chord 2 sin(θ/2) rather than the angle θ.
+``[functax]`` extra). The haversine metric runs on SciPy in the base install:
+a k-d tree on unit vectors finds the neighbours, since the chord 2 sin(θ/2)
+grows with the great-circle angle θ, and they are weighed by θ.
 """
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Literal
 
 import numpy as np
 import xarray as xr
+from geophysix.earth import geodetic_to_ecef, sphere
 from jaxtyping import Float
+from scipy.spatial import KDTree
 
 from xrops.interpolate._src._functax import inverse_distance
 from xrops.interpolate._src.binning import Grid
-from xrops.interpolate._src.spatial import _build_tree, _to_metric_xy
+from xrops.interpolate._src.spatial import _to_metric_xy
 from xrops.utils._src.finite import (
     _finite_filter,
     _finite_mask,
@@ -29,25 +30,39 @@ from xrops.utils._src.validation import _validate_idw_args
 Metric = Literal["euclidean", "haversine"]
 
 
-def _idw_kernel(
-    tree: Any,
+def _unit_vectors(
+    lat_lon: Float[np.ndarray, "n two"],
+) -> Float[np.ndarray, "n three"]:
+    """Points on the unit sphere from ``(lat, lon)`` in radians."""
+    lat, lon = lat_lon[:, 0], lat_lon[:, 1]
+    return np.column_stack(geodetic_to_ecef(lon, lat, earth=sphere(1.0), degrees=False))
+
+
+def _haversine_idw(
+    sources: Float[np.ndarray, "src two"],
     src_values: Float[np.ndarray, "src"],
     queries: Float[np.ndarray, "query two"],
+    *,
     k: int,
     power: float,
     max_distance: float | None,
     eps: float,
 ) -> Float[np.ndarray, "query"]:
-    """Evaluate the inverse-distance weighted mean at query coordinates.
+    """Mean of the ``k`` nearest sources, weighed by great-circle distance.
 
-    The scikit-learn kernel behind ``metric="haversine"``; the Euclidean
-    metric runs on functax (:func:`inverse_distance`).
+    ``sources`` and ``queries`` are ``(lat, lon)`` in radians, and so are the
+    distances behind ``max_distance`` and ``eps``. The Euclidean metric runs
+    on functax (:func:`inverse_distance`).
     """
     if queries.size == 0:
         return np.empty(0, dtype=float)
 
     k_eff = min(k, len(src_values))
-    distances, indices = tree.query(queries, k=k_eff)
+    chords, indices = KDTree(_unit_vectors(sources)).query(
+        _unit_vectors(queries), k=k_eff
+    )
+    # θ = 2 arcsin(chord / 2); round-off can put an antipode's chord past 2
+    distances = 2.0 * np.arcsin(np.minimum(chords / 2.0, 1.0))
     if distances.ndim == 1:
         distances = distances[:, None]
         indices = indices[:, None]
@@ -130,8 +145,8 @@ def idw_to_points(
         ``dst_lats``.
 
     Raises:
-        ImportError: If the ``[functax]`` extra (Euclidean) or the
-            ``[sklearn]`` extra (haversine) is missing.
+        ImportError: If ``metric="euclidean"`` and the ``[functax]`` extra
+            is missing.
     """
     _validate_idw_args(k, power, metric, max_distance, eps)
     src_lon, src_lat, src_value = _prepare_sources(src_lons, src_lats, src_values)
@@ -158,15 +173,14 @@ def idw_to_points(
             eps=eps,
         )
         return out
-    tree = _build_tree(src_xy, metric)
-    out[finite_queries] = _idw_kernel(
-        tree,
+    out[finite_queries] = _haversine_idw(
+        src_xy,
         src_value,
         query_xy,
-        k,
-        power,
-        max_distance,
-        eps,
+        k=k,
+        power=power,
+        max_distance=max_distance,
+        eps=eps,
     )
     return out
 
@@ -245,8 +259,7 @@ def fillnan_idw(
     This differs from :func:`idw_to_points` and :func:`idw_to_grid`, whose
     Euclidean mode uses source and target lon/lat coordinate values directly.
     The Euclidean metric runs on functax's ``InverseDistance`` plan (the
-    ``[functax]`` extra), the haversine metric on scikit-learn (the
-    ``[sklearn]`` extra).
+    ``[functax]`` extra), the haversine metric on SciPy, in the base install.
 
     Args:
         da: Input DataArray with ``lat`` and ``lon`` dimensions.
@@ -286,15 +299,14 @@ def fillnan_idw(
                 lat_grid[~finite],
                 "haversine",
             )
-            tree = _build_tree(src_xy, "haversine")
-            filled = _idw_kernel(
-                tree,
+            filled = _haversine_idw(
+                src_xy,
                 arr[finite].astype(float, copy=False),
                 query_xy,
-                k,
-                power,
-                max_distance,
-                eps,
+                k=k,
+                power=power,
+                max_distance=max_distance,
+                eps=eps,
             )
         else:
             filled = inverse_distance(
