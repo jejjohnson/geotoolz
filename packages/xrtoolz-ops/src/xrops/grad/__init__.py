@@ -19,9 +19,8 @@ by the ``geometry=`` keyword every operator shares:
       \frac{\partial}{\partial y} =
       \frac{1}{R} \frac{\partial}{\partial \varphi},
 
-  and the vector operators add the curvature corrections
-  (``∓ tan φ / R`` terms) so results match the equivalent
-  ``metpy.calc`` operators on lon/lat fields.
+  and the vector operators take the flux form of gridax's collocated
+  operators, such as ``∂(v cos φ)/∂φ / (R cos φ)`` in the divergence.
 
 The stencils are gridax's (:func:`gridax.analysis.difference` and
 :func:`gridax.analysis.adaptive_difference`), which follow finitediffx's rules

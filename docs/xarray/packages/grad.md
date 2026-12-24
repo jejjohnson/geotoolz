@@ -42,8 +42,8 @@ div = grad.divergence(
 )
 ```
 
-The `-(F_y \tan\varphi)/R` curvature term is applied when **both** the
-longitude and latitude axes are spherical. Marking only one of them (or
+The metric of the sphere is applied when **both** the longitude and
+latitude axes are spherical. Marking only one of them (or
 marking the vertical axis spherical) raises — the metric couples the
 pair, so neither is meaningful alone. Geometry-specific keywords are
 routed only to the backends that accept them, so `radius=` may
@@ -69,32 +69,44 @@ difference. Strictly descending coordinates are fine, as are scalar
 coordinates on axes a given derivative does not use (a `lat` derivative
 still works after `da.sel(lon=...)`).
 
-## Curvature corrections
+## Divergence, curl and Laplacian on the sphere
 
-On the sphere, divergence and curl are not plain sums of partials —
-the unit vectors themselves rotate with longitude. `xrops.grad` adds the
-curvature terms so results match the equivalent `metpy.calc` operators
-on lon/lat fields:
+On the sphere, divergence and curl are not plain sums of partials: a
+parallel gets shorter towards the pole, so the flux across it needs its
+length. `xrops.grad` differences that flux, the form of
+`gridax.divergence` and `gridax.curl`, so a diagnostic agrees with the
+same term in a model on that grid (and with `xrops.ocn`):
 
 $$
 \nabla\cdot\mathbf{F}
-  = \frac{1}{R\cos\varphi}\frac{\partial F_x}{\partial\lambda}
-  + \frac{1}{R}\frac{\partial F_y}{\partial\varphi}
-  - \frac{F_y\tan\varphi}{R},
+  = \frac{1}{R\cos\varphi}\left[
+    \frac{\partial F_x}{\partial\lambda}
+  + \frac{\partial (F_y\cos\varphi)}{\partial\varphi}\right],
 $$
 
 $$
 \zeta
-  = \frac{1}{R\cos\varphi}\frac{\partial v}{\partial\lambda}
-  - \frac{1}{R}\frac{\partial u}{\partial\varphi}
-  + \frac{u\tan\varphi}{R}.
+  = \frac{1}{R\cos\varphi}\left[
+    \frac{\partial v}{\partial\lambda}
+  - \frac{\partial (u\cos\varphi)}{\partial\varphi}\right].
 $$
 
-On spherical and rectilinear geometries the Laplacian is composed as
-$\Delta f = \nabla\cdot\nabla f$, so it inherits the corrections
-automatically. Only on Cartesian grids, where there is no curvature term
-to inherit, does `laplacian` instead sum direct second-derivative
-stencils $\sum_d \partial^2 f/\partial d^2$ — see below.
+The other common way to write them expands the second term into
+$\partial F_y/\partial y - F_y\tan\varphi/R$. The two are the same
+function and differ on a grid by the error of the stencil, about
+$10^{-3}$ relative at 1–2°.
+
+The Laplacian is that of `gridax.laplacian`, from second-derivative
+stencils:
+
+$$
+\Delta f
+  = \frac{1}{R^2\cos^2\varphi}\frac{\partial^2 f}{\partial\lambda^2}
+  + \frac{1}{R^2\cos\varphi}\frac{\partial}{\partial\varphi}
+    \left(\cos\varphi\,\frac{\partial f}{\partial\varphi}\right).
+$$
+
+A pole itself is NaN in all three, since $1/\cos\varphi$ is singular there.
 
 ## Accuracy and stencils
 
@@ -110,12 +122,11 @@ one-sided differences of the same order. Two practical notes:
   passes. It is available on Cartesian grids (and on rectilinear ones
   whose coordinate turns out to be uniform); spherical geometry and
   genuinely non-uniform coordinates raise `NotImplementedError`.
-- `laplacian` sums `order=2` stencils **only** for
-  `geometry="cartesian"`, so there it is already exact for quadratic
+- `laplacian` uses `order=2` stencils for `geometry="cartesian"` and
+  `"spherical"`, so on a Cartesian grid it is already exact for quadratic
   fields at the default `accuracy=1` and degrades only a single boundary
-  ring. Every other geometry — spherical, and *all* rectilinear grids,
-  including ones whose coordinate is uniform enough that each partial
-  delegates to the Cartesian backend — still composes two
+  ring. A rectilinear grid, also one whose coordinate is uniform enough
+  that each partial delegates to the Cartesian backend, composes two
   first-derivative stencils, so pass `accuracy=2` (or higher) there when
   the interior must reproduce quadratic fields exactly.
 - `divergence`, `curl`, and `laplacian` accept a per-dim `accuracy`
@@ -234,7 +245,7 @@ Two things to take from that:
   monotone in `accuracy` and only the local error order varies. The same
   descent applies when the whole axis is shorter than the stencil. A
   single isolated cell still has no neighbour to difference against and
-  stays NaN.
+  stays NaN. A second derivative (`laplacian`) needs three cells in a row.
 - **Cost is up to `3 * accuracy` stencil passes** on the requested axes,
   against one for `propagate`. The sweep exits as soon as no valid cell
   is unresolved, so an unmasked field costs a single pass and an ordinary
@@ -252,7 +263,9 @@ consumed by `xrops.budgets` from a Dataset's lon/lat (and optional
 depth) coordinates. A coordinate that names its cell edges the CF way
 (`lat.attrs["bounds"] = "lat_bnds"`) gets exact widths from them;
 `use_bounds=False` keeps to the spacing of the centres, and
-`attrs["width_source"]` says which was used. The physical constants `EARTH_RADIUS`, `GRAVITY`,
+`attrs["width_source"]` says which was used. On a sphere `cell_area` is the
+exact $R^2\,\Delta\lambda\,|\sin\varphi_2 - \sin\varphi_1|$, so the cells of a
+global grid add up to $4\pi R^2$. The physical constants `EARTH_RADIUS`, `GRAVITY`,
 and `OMEGA` are exported at the top level and replace the equivalent
 `metpy.constants` lookups.
 

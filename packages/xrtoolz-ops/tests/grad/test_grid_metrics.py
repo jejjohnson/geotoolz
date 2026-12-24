@@ -133,3 +133,29 @@ def test_two_dimensional_coordinates_raise() -> None:
     )
     with pytest.raises(ValueError, match="1-D coordinates only"):
         grid_metrics_from_coords(ds)
+
+
+@pytest.mark.parametrize("bounds", [True, False])
+def test_cells_of_a_sphere_add_up_to_its_area(bounds: bool) -> None:
+    """The area of a lon/lat cell is exact, at any resolution (#748)."""
+    edges = np.linspace(-90.0, 90.0, 19)
+    ds = xr.Dataset(
+        coords={"lat": 0.5 * (edges[1:] + edges[:-1]), "lon": np.arange(5.0, 360.0, 10)}
+    )
+    if bounds:
+        ds["lat"].attrs["bounds"] = "lat_bnds"
+        ds["lat_bnds"] = (("lat", "nv"), np.stack([edges[:-1], edges[1:]], axis=1))
+    vol, _ = grid_metrics_from_coords(ds)
+    total = float(vol["cell_area"].sum())
+    np.testing.assert_allclose(total, 4 * np.pi * EARTH_RADIUS**2, rtol=1e-13)
+
+
+def test_areas_of_a_stretched_latitude_come_from_its_edges() -> None:
+    """A centre away from the middle of its cell does not change the area."""
+    edges = np.array([0.0, 10.0, 40.0, 90.0])
+    ds = xr.Dataset(coords={"lat": [4.0, 20.0, 60.0], "lon": [45.0, 135.0]})
+    ds["lat"].attrs["bounds"] = "lat_bnds"
+    ds["lat_bnds"] = (("lat", "nv"), np.stack([edges[:-1], edges[1:]], axis=1))
+    vol, _ = grid_metrics_from_coords(ds)
+    want = EARTH_RADIUS**2 * np.pi / 2 * np.diff(np.sin(np.deg2rad(edges)))
+    np.testing.assert_allclose(vol["cell_area"].sel(lon=45.0), want, rtol=1e-13)

@@ -38,13 +38,12 @@ def test_mixed_geometry_matches_two_step_composition():
     composed = divergence(
         ds, ("u", "v"), dims=("lon", "lat"), geometry="spherical"
     ) + partial(ds["w"], "depth", geometry="rectilinear")
-    # Not bit-identical: the curvature term is now summed last, so the
-    # difference is pure float associativity.
+    # The terms are summed in the same order, up to float associativity.
     np.testing.assert_allclose(mixed.values, composed.values, rtol=1e-12, atol=1e-15)
 
 
-def test_mixed_geometry_includes_curvature_term():
-    """The -(v tan φ)/R metric term survives the per-dim dispatch."""
+def test_mixed_geometry_includes_the_metric_of_the_sphere():
+    """A uniform v diverges by -(v tan φ)/R, times sin Δφ / Δφ of the stencil."""
     ds = _ocean_box()
     const = ds.copy()
     const["u"] = xr.zeros_like(ds["u"])
@@ -57,8 +56,11 @@ def test_mixed_geometry_includes_curvature_term():
         geometry=("spherical", "spherical", "rectilinear"),
     )
     phi = np.deg2rad(ds["lat"].values)
-    expected = np.broadcast_to((-np.tan(phi) / EARTH_RADIUS)[None, :, None], got.shape)
-    np.testing.assert_allclose(got.values, expected, atol=1e-18)
+    step = phi[1] - phi[0]
+    expected = -np.tan(phi) / EARTH_RADIUS * np.sin(step) / step
+    expected = np.broadcast_to(expected[None, :, None], got.shape)
+    # the first and last parallels take one-sided differences
+    np.testing.assert_allclose(got[:, 1:-1], expected[:, 1:-1], rtol=1e-10)
 
 
 def test_scalar_geometry_is_unchanged():
@@ -167,7 +169,7 @@ def test_unknown_kwarg_still_raises():
         )
 
 
-def test_custom_lon_lat_names_route_the_curvature_term():
+def test_custom_lon_lat_names_route_the_metric():
     ds = _ocean_box().rename({"lon": "longitude", "lat": "latitude"})
     got = divergence(
         ds,
