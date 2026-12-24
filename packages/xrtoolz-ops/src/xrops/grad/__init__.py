@@ -23,9 +23,9 @@ by the ``geometry=`` keyword every operator shares:
   (``∓ tan φ / R`` terms) so results match the equivalent
   ``metpy.calc`` operators on lon/lat fields.
 
-The stencils are geoops's diagnostic difference kernel
-(:func:`geoops.geom.difference`, geostack OP-O7), which follows
-finitediffx's rules on NumPy; this module adds the xarray layer (dims by
+The stencils are gridax's (:func:`gridax.analysis.difference` and
+:func:`gridax.analysis.adaptive_difference`), which follow finitediffx's rules
+on NumPy; this module adds the xarray layer (dims by
 name, steps from coordinates, the three geometries). Physical constants used by
 the spherical metric and downstream physics are exported as
 :data:`EARTH_RADIUS`, :data:`GRAVITY`, and :data:`OMEGA`.

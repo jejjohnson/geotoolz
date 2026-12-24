@@ -25,8 +25,9 @@ dependencies = [
     "numpy>=1.26",
     # Constants, Coriolis, the dry-air column, great-circle spacing, and the formulas that take DataArrays (JAX stays optional in geophysix).
     "geophysix>=0.0.14",
-    # The diagnostics under xrops.ocn: gridax has the collocated grids and the
-    # calculus on them, diagnostix what is built on it. Neither brings JAX.
+    # The diagnostics under xrops.ocn, the stencils of xrops.grad and the
+    # vertical remap: gridax has the collocated grids and the calculus on
+    # them, diagnostix what is built on it. Neither brings JAX.
     "gridax>=0.4.8",
     "diagnostix>=0.0.14",
     # The 2-D Morlet transform, its scales and cone, and the 1-D mothers under
@@ -58,8 +59,8 @@ dependencies = [
     # the DataArray adapter. xrops.learn builds on pipekit_array.Estimator;
     # its scikit-learn is the [sklearn] extra.
     "pipekit-array[xarray]>=0.2.0",
-    # The diagnostic difference kernels under xrops.grad (geostack OP-O7):
-    # the slim geoops base (numpy, scipy, pandas, pyproj, einx; no GDAL).
+    # The geometry operators xrops.lift applies (geostack OP-O4): the slim
+    # geoops base (numpy, scipy, pandas, pyproj, einx; no GDAL).
     "geotoolz-ops>=0.18.1",
     # GeoArray per item for xrops.lift (geostack OP-O4); geoops brings it too.
     "geotoolz-array>=0.4.1",

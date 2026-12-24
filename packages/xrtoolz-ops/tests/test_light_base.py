@@ -1,6 +1,6 @@
 """The base install stays without JAX and scikit-learn (geostack gate B1).
 
-einx is allowed: geoops's difference kernels under xrops.grad bring it.
+einx is allowed: geoops, whose operators xrops.lift applies, brings it.
 """
 
 from __future__ import annotations

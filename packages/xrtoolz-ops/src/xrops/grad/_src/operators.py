@@ -149,7 +149,7 @@ def partial(
             see Raises for the other geometries.
         geometry: One of ``"cartesian"`` (uniform grid), ``"rectilinear"``
             (non-uniform 1-D coords), ``"spherical"`` (lon/lat in degrees).
-        accuracy: Accuracy order forwarded to :func:`geoops.geom.difference`.
+        accuracy: Accuracy order forwarded to :func:`gridax.analysis.difference`.
         method: ``"central"`` (default), ``"forward"``, or ``"backward"``.
         periodic: Treat ``dim`` as wrapping, so the first and last points
             are differentiated against each other rather than falling
@@ -254,7 +254,7 @@ def gradient(
         dims: Dimensions to differentiate against (defaults to ``da.dims``).
         geometry: ``"cartesian"`` | ``"rectilinear"`` | ``"spherical"``.
         accuracy: Scalar or per-dim tuple.
-        method: Forwarded to :func:`geoops.geom.difference`.
+        method: Forwarded to :func:`gridax.analysis.difference`.
         periodic: Dimension name, or sequence of names, to treat as
             wrapping. Must be among the differentiated dims.
         nan_policy: ``"propagate"`` or ``"adaptive"``; see
@@ -528,13 +528,13 @@ def curl(
         dims: ``(x_dim, y_dim)`` paired with the components.
         geometry: ``"cartesian"`` | ``"rectilinear"`` | ``"spherical"``.
         accuracy: Scalar (applied to both dims) or a 2-tuple pairing with
-            ``dims``, forwarded to :func:`geoops.geom.difference`.
+            ``dims``, forwarded to :func:`gridax.analysis.difference`.
         periodic: Dimension name, or sequence of names, to treat as
             wrapping. Must be among ``dims``.
         nan_policy: ``"propagate"`` or ``"adaptive"``; see
             :func:`partial`.
         method: Stencil family (e.g. ``"central"``), forwarded to
-            :func:`geoops.geom.difference`.
+            :func:`gridax.analysis.difference`.
         **geom_kw: Forwarded to :func:`partial`.
 
     Returns:
@@ -651,7 +651,7 @@ def laplacian(
         geometry: ``"cartesian"`` | ``"rectilinear"`` | ``"spherical"``.
         accuracy: Scalar (applied to every dim) or per-dim tuple matching
             the length of ``dims``.
-        method: Forwarded to :func:`geoops.geom.difference`.
+        method: Forwarded to :func:`gridax.analysis.difference`.
         periodic: Dimension name, or sequence of names, to treat as
             wrapping. Must be among the differentiated dims.
         nan_policy: ``"propagate"`` or ``"adaptive"``; see

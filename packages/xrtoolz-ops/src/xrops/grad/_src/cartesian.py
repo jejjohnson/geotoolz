@@ -1,8 +1,8 @@
 """Finite-difference operators on uniform Cartesian grids.
 
-All operators delegate the stencils to :func:`geoops.geom.difference` (the
-diagnostic difference kernel of geostack OP-O7) and only handle the xarray
-↔ raw-array plumbing plus the uniform-spacing check.
+All operators delegate the stencils to :func:`gridax.analysis.difference` and
+:func:`gridax.analysis.adaptive_difference`, and only handle the xarray
+↔ raw-array plumbing, the dask halos and the uniform-spacing check.
 Coordinates are read directly from the :class:`xr.DataArray`; the only
 requirement is that each differentiation dimension carries a 1-D
 coordinate with constant spacing (within ``uniform_rtol``).
@@ -16,7 +16,8 @@ from typing import Any, Literal, cast
 
 import numpy as np
 import xarray as xr
-from geoops.geom import difference as _geoops_difference, difference_offsets
+from gridax.analysis import adaptive_difference, difference
+from gridax.stencils import difference_offsets
 from jaxtyping import Float
 
 
@@ -24,26 +25,30 @@ def _difference(
     values: Float[np.ndarray, "*shape"],
     *,
     axis: int,
-    step_size: float,
     accuracy: int,
     method: str,
-    derivative: int = 1,
+    nan_policy: str,
+    **geometry: Any,
 ) -> Float[np.ndarray, "*shape"]:
-    """The geoops stencil (:func:`geoops.geom.difference`), in the input's dtype.
+    """gridax's stencil for ``nan_policy``, on a NumPy array.
 
-    geoops's stencils follow finitediffx's (centred inside, one-sided of
-    order ``accuracy`` on the edges), so the numbers are xrgrad's.
+    ``geometry`` is what the two kernels share: ``step`` or ``coords``,
+    ``derivative`` and ``periodic``.
     """
-    arr = np.asarray(values)
-    out = _geoops_difference(
-        arr,
+    if nan_policy == "adaptive":
+        return adaptive_difference(values, axis=axis, accuracy=accuracy, **geometry)
+    return difference(
+        values,
         axis=axis,
-        step=step_size,
-        derivative=derivative,
         accuracy=accuracy,
         method=cast("Literal['central', 'forward', 'backward']", method),
+        **geometry,
     )
-    return np.asarray(out, dtype=np.result_type(arr.dtype, np.float32))
+
+
+def _output_dtype(dtype: np.dtype) -> np.dtype:
+    """A derivative keeps the field's dtype, at least float32."""
+    return np.result_type(dtype, np.float32)
 
 
 def _is_dask(x: Any) -> bool:
@@ -59,12 +64,12 @@ def _reach(*, derivative: int, accuracy: int) -> int:
     the whole array.
     """
     return max(
-        abs(offset)
+        abs(int(offset))  # collocated stencils: whole cells
         for method in ("central", "forward", "backward")
         for offset in difference_offsets(
             derivative=derivative,
             accuracy=accuracy,
-            method=method,  # type: ignore[arg-type]
+            method=method,
         )
     )
 
@@ -76,7 +81,6 @@ def _blockwise(
     depth: int,
     periodic: bool = False,
     whole_axis: Callable[..., Any] | None = None,
-    dtype: Any = None,
 ) -> Any:
     """``kernel(*arrays)``, per chunk with a ``depth``-cell halo on ``axis`` for dask.
 
@@ -90,18 +94,13 @@ def _blockwise(
     chunk and ``whole_axis`` (``kernel`` by default) runs on each block as
     on the whole array, so a short axis keeps its in-memory behaviour (the
     adaptive descent to a stencil that fits, a periodic wrap).
-
-    ``dtype`` is the kernel's output dtype, for a kernel that promotes past
-    its first input's (``result_type(first, float32)`` by default).
     """
     if not _is_dask(arrays[0]):
         return kernel(*(np.asarray(a) for a in arrays))
     import dask.array as dsa
 
     first = arrays[0]
-    dtype = (
-        np.result_type(first.dtype, np.float32) if dtype is None else np.dtype(dtype)
-    )
+    dtype = _output_dtype(first.dtype)
     if first.shape[axis] <= depth:
         arrays = tuple(a.rechunk({axis: -1}) for a in arrays)
         return dsa.map_blocks(
@@ -128,21 +127,6 @@ def _blockwise(
         dtype=dtype,
         meta=np.empty((0,) * first.ndim, dtype=dtype),
     )
-
-
-def _stencil_halo(*, derivative: int, accuracy: int) -> int:
-    """Upper bound on the half-width of the interior (central) stencil.
-
-    ``finitediffx`` builds its interior stencil from
-    ``_generate_central_offsets(derivative, accuracy + 1)``, whose widest
-    offset is ``ceil((derivative + accuracy) / 2)``. We pad by the looser
-    ``derivative + accuracy`` so we never under-pad if that internal rule
-    changes; over-padding only costs a few extra columns, whereas
-    under-padding would silently leave one-sided values at the seam.
-    ``test_periodic.py`` pins the behaviour across accuracies so an
-    insufficient halo fails loudly.
-    """
-    return derivative + accuracy
 
 
 def _warn_duplicate_endpoint(
@@ -186,65 +170,6 @@ def _warn_duplicate_endpoint(
     )
 
 
-def _difference_periodic(
-    values: Float[np.ndarray, "*shape"],
-    *,
-    axis: int,
-    step_size: float,
-    accuracy: int,
-    method: str,
-    derivative: int = 1,
-) -> Float[np.ndarray, "*shape"]:
-    """Finite difference with a periodic wrap along ``axis``.
-
-    Pads the axis by a full stencil halo taken from the opposite edge,
-    differentiates, then trims the padding away. Every original point
-    therefore sees a centred stencil — including the first and last,
-    which would otherwise fall back to one-sided differences and leave a
-    visible seam (e.g. at the dateline on a global longitude axis).
-    """
-    size = values.shape[axis]
-    halo = _stencil_halo(derivative=derivative, accuracy=accuracy)
-    idx = np.arange(-halo, size + halo) % size
-    padded = np.take(values, idx, axis=axis)
-    raw = _difference(
-        padded,
-        axis=axis,
-        step_size=step_size,
-        accuracy=accuracy,
-        method=method,
-        derivative=derivative,
-    )
-    return np.take(raw, np.arange(halo, halo + size), axis=axis)
-
-
-def _difference_maybe_periodic(
-    values: Float[np.ndarray, "*shape"],
-    *,
-    axis: int,
-    step_size: float,
-    accuracy: int,
-    method: str,
-    derivative: int = 1,
-    periodic: bool = False,
-) -> Float[np.ndarray, "*shape"]:
-    """Dispatch to the periodic or the plain stencil."""
-    kernel = _difference_periodic if periodic else _difference
-    return kernel(
-        values,
-        axis=axis,
-        step_size=step_size,
-        accuracy=accuracy,
-        method=method,
-        derivative=derivative,
-    )
-
-
-# Order matters: the widest stencil first, so a point keeps the centred
-# estimate whenever its support is entirely valid.
-_ADAPTIVE_METHODS = ("central", "forward", "backward")
-
-
 def _validate_nan_policy(nan_policy: str, method: str) -> None:
     """Guard the NaN policy and its interaction with ``method``.
 
@@ -264,113 +189,6 @@ def _validate_nan_policy(nan_policy: str, method: str) -> None:
             "'central' (adaptive falls back to forward/backward itself), or "
             "use nan_policy='propagate' to force one method everywhere."
         )
-
-
-def _difference_adaptive(
-    values: Float[np.ndarray, "*shape"],
-    *,
-    axis: int,
-    step_size: float,
-    accuracy: int,
-    derivative: int = 1,
-    periodic: bool = False,
-) -> Float[np.ndarray, "*shape"]:
-    """Differentiate with the widest stencil that fits on finite data.
-
-    Near a land mask a centred stencil reaches into NaN and the result is
-    lost, taking a strip of valid water with it. This runs the same
-    kernel once per candidate stencil and keeps, per point, the first
-    result that came back finite.
-
-    No mask arithmetic is needed because NaN is its own support detector:
-    a stencil that reads a NaN yields NaN, including through a zero
-    centre coefficient, since ``0 * nan`` is ``nan``. That also means the
-    fallback never has to know how wide ``finitediffx`` built its
-    stencil — an internal rule this package deliberately does not
-    duplicate.
-
-    The input mask is re-imposed at the end. Land is NaN because there is
-    no data there, which is a property of the answer rather than of the
-    arithmetic that happened to produce it.
-    """
-
-    def candidate(method: str, acc: int) -> Float[np.ndarray, "*shape"]:
-        return _difference_maybe_periodic(
-            values,
-            axis=axis,
-            step_size=step_size,
-            accuracy=acc,
-            method=method,
-            derivative=derivative,
-            periodic=periodic,
-        )
-
-    return _select_by_finiteness(candidate, values, accuracy=accuracy)
-
-
-def _select_by_finiteness(
-    candidate: Callable[[str, int], Float[np.ndarray, "*shape"]],
-    values: Float[np.ndarray, "*shape"],
-    *,
-    accuracy: int,
-) -> Float[np.ndarray, "*shape"]:
-    """Keep, per point, the first candidate stencil that came back finite.
-
-    Candidates are tried widest-first: every method in
-    :data:`_ADAPTIVE_METHODS` at the requested ``accuracy``, then the same
-    sweep at each lower accuracy down to 1. Dropping the accuracy matters
-    for valid regions narrower than the requested one-sided stencil — a
-    two-cell channel between two masked cells supports a first-order
-    difference but nothing wider, and without the descent it would vanish
-    precisely when the caller asked for *more* accuracy.
-
-    ``candidate`` is called lazily, so a field the centred stencil already
-    covers still costs exactly one kernel evaluation, and the extra
-    accuracies are only reached while finite input cells remain
-    unresolved.
-
-    A gap that sits on the input mask can never be filled — no stencil
-    reaches data there — so only gaps that coincide with finite input
-    keep the search going.
-
-    A stencil wider than the axis itself is skipped rather than fatal, so
-    a short axis descends the same way an embedded narrow strip does:
-    without that, two samples with ``accuracy=2`` would raise while the
-    same two samples embedded in a longer masked axis resolved fine. If
-    no accuracy fits at all the rejection is re-raised, so a genuinely
-    undifferentiable axis still reports itself.
-
-    Args:
-        candidate: Builds the differenced array for a method and accuracy.
-        values: The input field, supplying the mask to re-impose.
-        accuracy: Highest stencil accuracy to try.
-
-    Returns:
-        The combined result, NaN wherever ``values`` is not finite.
-
-    Raises:
-        ValueError: If no accuracy down to 1 fits the axis. ``finitediffx``
-            also surfaces this as a :exc:`TypeError` from JAX's slicing at
-            some sizes, which is re-raised unchanged.
-    """
-    finite_input = np.isfinite(values)
-    out: Float[np.ndarray, "*shape"] | None = None
-    too_short: Exception | None = None
-    for acc in range(accuracy, 0, -1):
-        for method in _ADAPTIVE_METHODS:
-            try:
-                result = candidate(method, acc)
-            except (ValueError, TypeError) as exc:
-                # This stencil is wider than the axis; a narrower one may fit.
-                too_short = exc
-                continue
-            out = result if out is None else np.where(~np.isfinite(out), result, out)
-            if not (~np.isfinite(out) & finite_input).any():
-                return np.where(finite_input, out, np.nan)
-    if out is None:
-        assert too_short is not None  # the only way every candidate was skipped
-        raise too_short
-    return np.where(finite_input, out, np.nan)
 
 
 def _difference_dispatch(
@@ -409,24 +227,18 @@ def _difference_dispatch(
             periodic=periodic,
             whole_axis=lambda block: kernel(block, wrap=periodic),
         )
-    if nan_policy == "adaptive":
-        return _difference_adaptive(
-            values,
-            axis=axis,
-            step_size=step_size,
-            accuracy=accuracy,
-            derivative=derivative,
-            periodic=periodic,
-        )
-    return _difference_maybe_periodic(
-        values,
+    arr = np.asarray(values)
+    out = _difference(
+        arr,
         axis=axis,
-        step_size=step_size,
         accuracy=accuracy,
         method=method,
+        nan_policy=nan_policy,
+        step=step_size,
         derivative=derivative,
         periodic=periodic,
     )
+    return np.asarray(out, dtype=_output_dtype(arr.dtype))
 
 
 def _validate_order(order: int) -> None:
@@ -735,7 +547,7 @@ def cartesian_gradient(
         dims: Dimensions to differentiate against. Defaults to ``da.dims``.
         accuracy: Scalar (applied to every dim) or per-dim tuple matching
             the length of ``dims``.
-        method: Forwarded to :func:`geoops.geom.difference`.
+        method: Forwarded to :func:`gridax.analysis.difference`.
         periodic: Set of dimension names to treat as wrapping.
         nan_policy: ``"propagate"`` or ``"adaptive"``; see
             :func:`cartesian_partial`.
