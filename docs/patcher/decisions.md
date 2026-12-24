@@ -149,9 +149,10 @@ patchers (`MatchedSpatialPatcher`, `MatchedTemporalPatcher`,
 - The matched patchers turn that dict into the sibling carriers
   `MatchedPatch` / `MatchedTemporalPatch` / `MatchedSpatioTemporalPatch`
   (not subclasses of `Patch`): one member patch per source under
-  `members[name]`, a per-source `valid_mask` (False where a member
-  equals its carrier's nodata — `fill_value_default` / `rio.nodata` —
-  or, for floats, is NaN / ±inf) and per-source `weights`.
+  `members[name]`, a per-source `valid_mask` (a `GeoArray`'s own
+  `valid_mask(keep_time=True)`, one value per pixel; for other arrays,
+  False where an element equals `rio.nodata` or, for floats, is
+  NaN / ±inf) and per-source `weights`.
 - `merge` is per source: each patcher returns `dict[str, output]`,
   every value the source's raw aggregation output on the **primary's**
   grid (a bare `np.ndarray` for the dense aggregations, ADR-007);

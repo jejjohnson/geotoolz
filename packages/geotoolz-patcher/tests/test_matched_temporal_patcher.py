@@ -320,7 +320,9 @@ class TestMatchedTemporalPatchInvariants:
 # ---------------------------------------------------------------------------
 
 
-def _raster_series(values: np.ndarray, fill: Any = np.nan) -> Any:
+def _raster_series(
+    values: np.ndarray, fill: Any = np.nan, dims: str = "band y x"
+) -> Any:
     import rasterio
     from geoarray import GeoArray
 
@@ -332,7 +334,7 @@ def _raster_series(values: np.ndarray, fill: Any = np.nan) -> Any:
             transform=rasterio.Affine(10.0, 0.0, 500_000.0, 0.0, -10.0, 4_000_000.0),
             crs="EPSG:32629",
             fill_value=fill,
-            dims="band y x",
+            dims=dims,
         )
     )
 
@@ -424,6 +426,20 @@ def test_valid_mask_uses_source_nodata() -> None:
     assert mask.shape == (5, 2, 2)
     assert not mask[-1].any()
     assert mask[:-1].all()
+
+
+def test_valid_mask_of_a_multiband_series_is_per_pixel_and_step() -> None:
+    values = np.ones((15, 3, 2, 2), dtype=np.int16)
+    values[10, 1, 0, 1] = 0
+    mf = MatchedField(primary=_raster_series(values, fill=0, dims="time band y x"))
+    mtp = MatchedTemporalPatcher(primary=_make_patcher())
+
+    _, mp = list(mtp.split(mf))  # anchor 10: steps 6..10
+
+    assert mp.valid_mask is not None
+    mask = mp.valid_mask[PRIMARY_KEY]
+    assert mask.shape == (5, 2, 2)
+    assert np.argwhere(~mask).tolist() == [[4, 0, 1]]
 
 
 class _RecordingHook:
