@@ -15,6 +15,28 @@ A trajectory Dataset has the dims `particle` and `time`. Simulated tracks and ob
 
 The Dataset carries `featureType="trajectory"`.
 
+## Observed drifters
+
+`from_gdp` reads the Global Drifter Program and `from_cmems_drifter` the files of the Copernicus Marine in-situ centre. Both return the Dataset above, on every time at which one of the drifters reports, so a real track can go wherever a simulated one does.
+
+```python
+from geocontracts import BBox, TimeRange
+from xrops.lagrangian import from_gdp
+
+drifters = from_gdp(
+    "https://noaa-oar-hourly-gdp-pds.s3.amazonaws.com/latest/gdp-v2.01.1.zarr",
+    time=TimeRange.parse("2019-06-01", "2019-06-30"),
+    bbox=BBox(-70, -50, 30, 45),
+)
+with_drogue = drifters[["lon", "lat"]].where(drifters.drogue_status == 1)
+```
+
+- **The box picks drifters.** It does not cut their tracks: a track that ends at the edge of a box cannot be compared with one that crosses it.
+- **The drogue matters.** A drifter that has lost its drogue slips with the wind. GDP says so in `drogue_status` (1 with, 0 without), Copernicus in `DROGUE_TEST` (1 with, 3 without, 0 unknown).
+- **What is known of each drifter** stays with it on `particle`, such as `WMO` and `deploy_date` for GDP and `platform_code` for Copernicus.
+
+Reading a Zarr store needs `zarr`, and one behind a URL `fsspec` and `aiohttp` as well.
+
 ## From a velocity to transport
 
 ```text
@@ -40,7 +62,7 @@ where = connectivity_matrix(tracks, regions=basins)
 barriers = ftle(ds, seeds, integration_time="10D", u_var="uo", v_var="vo")
 ```
 
-Advection, residence, connectivity and FTLE are computed by [tracerax](https://github.com/jejjohnson/tracerax) on JAX: install the `lagrangian` extra. The schema, the seeding and the pair dispersion (diagnostix) need no extra.
+Advection, residence, connectivity and FTLE are computed by [tracerax](https://github.com/jejjohnson/tracerax) on JAX: install the `lagrangian` extra. The schema, the readers, the seeding and the pair dispersion (diagnostix) need no extra.
 
 - **On the sphere.** Positions move as unit vectors, so a pole or the date line is no special place.
 - **At the coast.** A missing velocity is left out of the bilinear mean, so a particle still moves in the last half cell of water. Where all four neighbours are missing, it stops: NaN from then on.
@@ -51,6 +73,8 @@ Advection, residence, connectivity and FTLE are computed by [tracerax](https://g
       members:
         - validate_trajectory
         - make_trajectory
+        - from_gdp
+        - from_cmems_drifter
         - seed_particles
         - SeedParticles
         - advect_particles
