@@ -14,8 +14,10 @@ from geoproducts import CATALOG, DatasetKind, describe
 from geoproducts.local import (
     LocalL2Source,
     open_emit_ch4_l2b,
+    open_emit_l2a_mask,
     open_ghgsat_ch4_l2,
     open_tropomi_ch4_l2,
+    orthorectify,
 )
 
 
@@ -359,6 +361,83 @@ def test_open_emit_glt_without_geolocation_raises(tmp_path: Path):
     glt.to_netcdf(tmp_path / "g2.nc")
     with pytest.raises(ValueError, match="geotransform"):
         open_emit_ch4_l2b(raster, glt_path=tmp_path / "g2.nc")
+
+
+# ---- EMIT L2A mask --------------------------------------------------------
+
+
+@pytest.fixture
+def emit_mask_files(tmp_path: Path) -> tuple[Path, Path]:
+    """A 5 by 4 swath of 8 flags and 36 packed bytes, and a 3 by 3 GLT."""
+    flags = np.zeros((5, 4, 8), dtype=np.float32)
+    flags[1, 2, 0] = 1.0  # cloud
+    flags[3, 0, 2] = 1.0  # water
+    packed = np.zeros((5, 4, 36), dtype=np.uint8)
+    packed[2, 3, 7] = 255
+    xr.Dataset(
+        {
+            "mask": (("downtrack", "crosstrack", "bands"), flags),
+            "band_mask": (("downtrack", "crosstrack", "packed_bands"), packed),
+        }
+    ).to_netcdf(tmp_path / "mask.nc", encoding={"band_mask": {"_FillValue": 255}})
+    # 1-based (column, row) of the swath pixel of each map cell, 0 = no data
+    glt_x = np.array([[3, 1, 0], [2, 4, 1], [1, 3, 2]], dtype=np.int32)
+    glt_y = np.array([[2, 4, 0], [1, 3, 5], [3, 4, 2]], dtype=np.int32)
+    xr.Dataset(
+        {
+            "glt_x": (("ortho_y", "ortho_x"), glt_x),
+            "glt_y": (("ortho_y", "ortho_x"), glt_y),
+        },
+        attrs={"geotransform": [0.0, 1.0, 0.0, 0.0, 0.0, -1.0]},
+    ).to_netcdf(tmp_path / "glt.nc")
+    return tmp_path / "mask.nc", tmp_path / "glt.nc"
+
+
+def test_open_emit_l2a_mask_keeps_the_swath(emit_mask_files: tuple[Path, Path]):
+    ds = open_emit_l2a_mask(emit_mask_files[0])
+    assert ds["mask"].dims == ("band", "y", "x")
+    assert ds["mask"].shape == (8, 5, 4)
+    assert ds["mask"].values[0, 1, 2] == 1.0
+    assert ds["mask"].values[2, 3, 0] == 1.0
+    assert ds["mask"].values.sum() == 2.0
+    # every byte value can be data: a declared fill value is not decoded
+    assert ds["band_mask"].dims == ("packed", "y", "x")
+    assert ds["band_mask"].dtype == np.uint8
+    assert ds["band_mask"].values[7, 2, 3] == 255
+
+
+def test_open_emit_l2a_mask_orthorectifies(emit_mask_files: tuple[Path, Path]):
+    path, glt = emit_mask_files
+    ds = open_emit_l2a_mask(path, glt_path=glt)
+    nan = np.nan
+    cloud = [[1, 0, nan], [0, 0, 0], [0, 0, 0]]
+    water = [[0, 1, nan], [0, 0, 0], [0, 0, 0]]
+    np.testing.assert_array_equal(ds["mask"].values[0], cloud)
+    np.testing.assert_array_equal(ds["mask"].values[2], water)
+    saturated = [[0, 0, nan], [0, 255, 0], [0, 0, 0]]
+    np.testing.assert_array_equal(ds["band_mask"].values[7], saturated)
+    np.testing.assert_allclose(ds["lon"].values[0], [0.5, 1.5, 2.5])
+
+
+def test_orthorectify_takes_a_path_or_a_dataset(emit_mask_files: tuple[Path, Path]):
+    _, glt = emit_mask_files
+    index = np.arange(20).reshape(5, 4)
+    swath = xr.Dataset({"i": (("downtrack", "crosstrack"), index), "scalar": 1.0})
+    out = orthorectify(swath, glt)
+    # the cell (i, j) holds the swath pixel (glt_y - 1, glt_x - 1)
+    want = [[6, 12, np.nan], [1, 11, 16], [8, 14, 5]]
+    np.testing.assert_array_equal(out["i"].values, want)
+    assert set(out.data_vars) == {"i"}
+    xr.testing.assert_identical(out, orthorectify(swath, xr.open_dataset(glt)))
+
+
+def test_open_emit_l2a_mask_rejects_other_files(tmp_path: Path):
+    xr.Dataset({"other": (("y", "x"), np.zeros((2, 2)))}).to_netcdf(tmp_path / "a.nc")
+    with pytest.raises(KeyError, match="mask"):
+        open_emit_l2a_mask(tmp_path / "a.nc")
+    xr.Dataset({"mask": (("y", "x"), np.zeros((2, 2)))}).to_netcdf(tmp_path / "b.nc")
+    with pytest.raises(ValueError, match="one more"):
+        open_emit_l2a_mask(tmp_path / "b.nc")
 
 
 def test_open_emit_missing_variable_raises(tmp_path: Path):

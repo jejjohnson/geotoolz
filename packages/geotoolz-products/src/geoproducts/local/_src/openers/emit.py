@@ -1,6 +1,6 @@
-"""EMIT L2B methane-enhancement opener.
+"""EMIT openers: the L2B methane enhancement and the L2A mask.
 
-Assumes the NetCDF container (the raster on ``(y, x)`` with the plume
+The L2B opener assumes the NetCDF container (the raster on ``(y, x)`` with the plume
 enhancement and, optionally, its uncertainty). The distributed
 ``EMIT_L2B_CH4ENH`` GeoTIFFs and their ``EMIT_L2B_CH4SENS`` /
 ``EMIT_L2B_CH4UNCERT`` companions are not read here — ``rioxarray`` is
@@ -10,6 +10,7 @@ with ``rioxarray.open_rasterio(...).to_netcdf``).
 
 from __future__ import annotations
 
+from collections.abc import Hashable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -33,6 +34,8 @@ if TYPE_CHECKING:
 # Name of the enhancement raster in the distributed EMIT_L2B_CH4ENH files;
 # the registry alias (``ch4_enhancement``) is accepted as well.
 _PLUME_COMPLEX = "methane_plume_complex"
+# Variables of the L2A MASK file, with the name their flag axis gets.
+_MASK_AXES = {"mask": "band", "band_mask": "packed"}
 
 
 def open_emit_ch4_l2b(
@@ -119,28 +122,139 @@ def open_emit_ch4_l2b(
         ds, sensitivity_path=sensitivity_path, uncertainty_path=uncertainty_path
     )
     if glt_path is not None:
-        ds = _orthorectify(ds, xr.open_dataset(glt_path))
+        ds = orthorectify(ds, glt_path)
     ds = promote_lonlat(ds)
     ds = finish_rasters(ds)
     return attach_scene_time(ds)
 
 
-def _orthorectify(ds: xr.Dataset, glt: xr.Dataset) -> xr.Dataset:
-    """Resample every ``(y, x)`` variable of ``ds`` onto the GLT grid."""
+def open_emit_l2a_mask(
+    path: str | Path,
+    *,
+    glt_path: str | Path | None = None,
+) -> xr.Dataset:
+    """Open an EMIT L2A MASK file as a flat Dataset.
+
+    ``mask`` holds one flag or auxiliary quantity per ``band`` (cloud,
+    cirrus, water, …) and ``band_mask``, when the file has it, one bit per
+    spectral band packed into bytes along ``packed``. Both come back with
+    that axis first, the layout `geoops.qa.EMITL2AMask` and
+    `geoops.qa.EMITBandMask` read. Nothing is decoded into a single flag
+    here, and the bytes of ``band_mask`` are returned as stored, since
+    every byte value can be data.
+
+    Without ``glt_path`` the Dataset is on the swath, where
+    `geoops.qa.EMITBandMask` has to run: it takes a minimum along each
+    detector column, and an orthorectified column is no longer one
+    detector element. Send its result through :func:`orthorectify`. With
+    ``glt_path`` both variables are orthorectified as they are, on the
+    grid of :func:`open_emit_ch4_l2b` with the same table.
+
+    Args:
+        path: NetCDF file with ``mask`` and optionally ``band_mask`` on
+            EMIT's ``downtrack`` / ``crosstrack`` dims (or ``y`` / ``x``)
+            and one more, whatever its name and position.
+        glt_path: Optional geometric lookup table NetCDF.
+
+    Returns:
+        Dataset with ``mask`` on ``(band, y, x)`` and, if present,
+        ``band_mask`` on ``(packed, y, x)``. Orthorectified, both are
+        floats with ``NaN`` where the table has no pixel.
+
+    Raises:
+        KeyError: If the file has no ``mask`` variable.
+        ValueError: If a variable is not on ``(y, x)`` and one more dim,
+            or the GLT exposes neither ``lon``/``lat`` nor a
+            ``geotransform``.
+
+    Example:
+        >>> swath = open_emit_l2a_mask("scene_MASK.nc")  # doctest: +SKIP
+        >>> swath["mask"].dims  # doctest: +SKIP
+        ('band', 'y', 'x')
+    """
     xr = require("xarray", "geoproducts.local", "local")
+    ds = xr.open_dataset(path, mask_and_scale={"band_mask": False})
+    ds = ds.rename({k: v for k, v in RASTER_DIMS.items() if k in ds.dims})
+    if "mask" not in ds.data_vars:
+        raise KeyError(f"{path!s} has no 'mask' variable")
+    flags = {}
+    for name, axis in _MASK_AXES.items():
+        if name not in ds.data_vars:
+            continue
+        da = ds[name]
+        extra = [dim for dim in da.dims if dim not in ("y", "x")]
+        if da.ndim != 3 or len(extra) != 1:
+            raise ValueError(
+                f"{path!s}: {name!r} is on {da.dims!r}, expected (y, x) and one more"
+            )
+        # (y, x, bands) → (band, y, x)
+        flags[name] = xr.Variable(
+            (axis, "y", "x"), da.transpose(extra[0], "y", "x").values, da.attrs
+        )
+    promoted = promote_lonlat(ds)
+    lonlat = {n: promoted[n] for n in ("lon", "lat") if n in promoted.coords}
+    out = xr.Dataset(flags, coords=lonlat, attrs=ds.attrs)
+    return out if glt_path is None else orthorectify(out, glt_path)
+
+
+def orthorectify(ds: xr.Dataset, glt: xr.Dataset | str | Path) -> xr.Dataset:
+    """Send every variable of an EMIT swath through its lookup table.
+
+    out(…, i, j) = ds(…, glt_y(i, j) − 1, glt_x(i, j) − 1) where both
+    indices are positive, and ``NaN`` where the table holds ``0`` (no data).
+    It is a gather: no value is interpolated.
+
+    The 2-D ``lon`` / ``lat`` of the result come from the table's own
+    ``lon`` / ``lat`` or, failing that, its GDAL ``geotransform`` attribute
+    (all six coefficients). A scalar ``time`` on ``ds`` is kept.
+
+    Args:
+        ds: Swath Dataset on ``(y, x)`` (or EMIT's ``downtrack`` /
+            ``crosstrack``). Leading dims are kept, and a variable without
+            both raster dims is dropped.
+        glt: The geometric lookup table, as a Dataset or a NetCDF path,
+            with the 1-based column ``glt_x`` and row ``glt_y``.
+
+    Returns:
+        Dataset on the table's ``(y, x)``, every variable a float.
+
+    Raises:
+        ValueError: If the GLT exposes neither ``lon``/``lat`` nor a
+            ``geotransform``.
+
+    Example:
+        >>> import numpy as np
+        >>> import xarray as xr
+        >>> swath = xr.Dataset({"flag": (("y", "x"), np.array([[0, 1]]))})
+        >>> glt = xr.Dataset(
+        ...     {
+        ...         "glt_x": (("ortho_y", "ortho_x"), np.array([[2, 1, 0]])),
+        ...         "glt_y": (("ortho_y", "ortho_x"), np.array([[1, 1, 0]])),
+        ...     },
+        ...     attrs={"geotransform": [0.0, 1.0, 0.0, 0.0, 0.0, -1.0]},
+        ... )
+        >>> orthorectify(swath, glt)["flag"].values
+        array([[ 1.,  0., nan]])
+    """
+    xr = require("xarray", "geoproducts.local", "local")
+    if not isinstance(glt, xr.Dataset):
+        glt = xr.open_dataset(glt)
+    ds = ds.rename({k: v for k, v in RASTER_DIMS.items() if k in ds.dims})
     glt = glt.rename({k: v for k, v in RASTER_DIMS.items() if k in glt.dims})
     gx = glt["glt_x"].values.astype(np.int64)
     gy = glt["glt_y"].values.astype(np.int64)
     valid = (gx > 0) & (gy > 0)
     iy = np.where(valid, gy - 1, 0)
     ix = np.where(valid, gx - 1, 0)
-    out: dict[str, tuple[tuple[str, str], np.ndarray, dict]] = {}
+    out: dict[str, tuple[tuple[Hashable, ...], np.ndarray, dict]] = {}
     for name, da in ds.data_vars.items():
-        if set(da.dims) != {"y", "x"}:
+        if not {"y", "x"} <= set(da.dims):
             continue
-        arr = da.transpose("y", "x").values[iy, ix].astype(float)
-        arr[~valid] = np.nan
-        out[str(name)] = (("y", "x"), arr, dict(da.attrs))
+        da = da.transpose(..., "y", "x")
+        # (…, Y, X) → (…, H, W)
+        arr = da.values[..., iy, ix].astype(float)
+        arr[..., ~valid] = np.nan
+        out[str(name)] = (da.dims, arr, dict(da.attrs))
     if "lon" in glt.variables and "lat" in glt.variables:
         lon = glt["lon"].values
         lat = glt["lat"].values
