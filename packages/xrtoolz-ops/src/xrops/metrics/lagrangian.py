@@ -1,9 +1,49 @@
-"""Lagrangian evaluation metrics — public re-export (reserved).
+"""Scores of trajectories — re-exports from ``_src.trajectories``.
 
-The implementation module :mod:`xrops.metrics._src.lagrangian` is
-still an empty stub reserved for the V3 view epic, so this facade
-exports no names yet. It ships now so downstream code can import the
-path without a package layout change once the implementation lands.
+Each takes two trajectory Datasets (see :mod:`xrops.lagrangian`), the one to score
+and its reference, which can be the drifters that ``xrops.lagrangian.from_gdp``
+reads.
 """
 
-__all__: list[str] = []
+from xrops.metrics._src.trajectories import (
+    ConnectivityError,
+    CumulativeSeparation,
+    DispersionError,
+    EndpointError,
+    EndpointErrorMap,
+    ResidenceTimeError,
+    SeparationDistance,
+    TrajectoryRMSE,
+    TrajectorySkill,
+    connectivity_error,
+    cumulative_separation,
+    dispersion_error,
+    endpoint_error,
+    endpoint_error_map,
+    residence_time_error,
+    separation_distance,
+    trajectory_rmse,
+    trajectory_skill,
+)
+
+
+__all__ = [
+    "ConnectivityError",
+    "CumulativeSeparation",
+    "DispersionError",
+    "EndpointError",
+    "EndpointErrorMap",
+    "ResidenceTimeError",
+    "SeparationDistance",
+    "TrajectoryRMSE",
+    "TrajectorySkill",
+    "connectivity_error",
+    "cumulative_separation",
+    "dispersion_error",
+    "endpoint_error",
+    "endpoint_error_map",
+    "residence_time_error",
+    "separation_distance",
+    "trajectory_rmse",
+    "trajectory_skill",
+]

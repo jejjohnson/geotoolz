@@ -22,11 +22,11 @@ map](../design/api/validation.md).
 | `metrics.probabilistic` | Ensemble calibration | partial |
 | `metrics.object` | Event / object verification (POD, FAR, IoU) | partial |
 | `metrics.forecast` | Lead-time skill | stub |
-| `metrics.lagrangian` | Trajectory / transport metrics | stub |
+| [`metrics.lagrangian`](#trajectories-against-drifters) | Trajectories and transport against a reference | shipped |
 
 ## Tags for evaluation
 
-Each metric operator says what it scores and what failure it can see, as the class attributes `unit` and `lens`. The values are plain strings in the `Unit x Lens` vocabulary of pipekit-evaluate, whose `tags_of` reads them, so `MetricScorer(CRPS("t"))` is filed as a probabilistic score without being told. A pixel metric is `("field", "pointwise")`, a spectral or structural one `("field", "spectral")` or `("field", "structural")`, an ensemble score `("field", "probabilistic")`, a distance between two samples `("statistic", "probabilistic")`, a balance residual `("field", "physical")`, and an instance or object metric `("event", "detection")`. `MaskedMetric` and `EvaluateByRegion` take the tags of the metric they wrap. `DieboldMariano`, `SkillByLeadTime`, `BinnedResiduals2D` and `RegionScores` have none, because each returns a test or a table rather than one score. xrops does not import pipekit-evaluate.
+Each metric operator says what it scores and what failure it can see, as the class attributes `unit` and `lens`. The values are plain strings in the `Unit x Lens` vocabulary of pipekit-evaluate, whose `tags_of` reads them, so `MetricScorer(CRPS("t"))` is filed as a probabilistic score without being told. A pixel metric is `("field", "pointwise")`, a spectral or structural one `("field", "spectral")` or `("field", "structural")`, an ensemble score `("field", "probabilistic")`, a distance between two samples `("statistic", "probabilistic")`, a balance residual `("field", "physical")`, an instance or object metric `("event", "detection")`, and a trajectory score `("trajectory", "pointwise")` or, for the transport, `("trajectory", "physical")`. `MaskedMetric` and `EvaluateByRegion` take the tags of the metric they wrap. `DieboldMariano`, `SkillByLeadTime`, `BinnedResiduals2D`, `RegionScores` and `EndpointErrorMap` have none, because each returns a test or a table rather than one score. xrops does not import pipekit-evaluate.
 
 !!! tip "Ergonomic re-exports"
     The Layer-1 operators are re-exported flat from the package root, and a
@@ -178,6 +178,74 @@ Distance between predicted and reference distributions.
 ::: xrops.metrics.operators.CentroidDisplacement
 
 ::: xrops.metrics.operators.MaskIoU
+
+## Trajectories — against drifters
+
+How far simulated particles end up from a reference, which can be real drifters or the particles of another run. Both are trajectory Datasets (see [Lagrangian](lagrangian.md)); particles are matched by `particle_id`, and only the times that both have count.
+
+```python
+import numpy as np
+from xrops.lagrangian import advect_particles
+from xrops.metrics import separation_distance, trajectory_rmse, trajectory_skill
+
+# drifters: from xrops.lagrangian.from_gdp, all known at the first time
+seeds = drifters.isel(time=[0])                       # keeps their particle_id
+tracks = advect_particles(currents, seeds, u_var="uo", v_var="vo", dt="1h")
+
+km = separation_distance(tracks, drifters) / 1e3      # (particle, time)
+km.sel(time=km.time[0] + np.timedelta64(3, "D"))      # after three days
+trajectory_rmse(tracks, drifters, dims="particle")    # a curve over time [m]
+trajectory_skill(tracks, drifters)                    # Liu and Weisberg (2011)
+```
+
+| Question | Operator | Result |
+|---|---|---|
+| How far off is each particle, and when? | `SeparationDistance` | m, `(particle, time)` |
+| How far off are they on average? | `TrajectoryRMSE` | m, over `dims` |
+| Where do they end up? | `EndpointError` | m, `(particle)` |
+| Where on the map is it worst? | `EndpointErrorMap` | m, `(horizon, lat_bin, lon_bin)` |
+| How large is the error for the distance travelled? | `CumulativeSeparation`, `TrajectorySkill` | 1, `(particle)` |
+| Do particles spread too fast? | `DispersionError` | m², a scalar |
+| Do they stay too long somewhere? | `ResidenceTimeError` | s, `(region)` |
+| Do they reach the right places? | `ConnectivityError` | 1, a scalar |
+
+Distances are great-circle ones. `ResidenceTimeError` and `ConnectivityError` need the `lagrangian` extra, as the diagnostics they compare do; the others need none.
+
+::: xrops.metrics.operators.ConnectivityError
+
+::: xrops.metrics.operators.CumulativeSeparation
+
+::: xrops.metrics.operators.DispersionError
+
+::: xrops.metrics.operators.EndpointError
+
+::: xrops.metrics.operators.EndpointErrorMap
+
+::: xrops.metrics.operators.ResidenceTimeError
+
+::: xrops.metrics.operators.SeparationDistance
+
+::: xrops.metrics.operators.TrajectoryRMSE
+
+::: xrops.metrics.operators.TrajectorySkill
+
+::: xrops.metrics.connectivity_error
+
+::: xrops.metrics.cumulative_separation
+
+::: xrops.metrics.dispersion_error
+
+::: xrops.metrics.endpoint_error
+
+::: xrops.metrics.endpoint_error_map
+
+::: xrops.metrics.residence_time_error
+
+::: xrops.metrics.separation_distance
+
+::: xrops.metrics.trajectory_rmse
+
+::: xrops.metrics.trajectory_skill
 
 ## Forecast comparison
 
