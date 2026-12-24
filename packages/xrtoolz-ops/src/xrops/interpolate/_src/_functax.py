@@ -1,4 +1,4 @@
-"""Private bridge to the functax plans behind the gap fills and IDW.
+"""Private bridge to the functax plans behind the global RBF fill and IDW.
 
 functax (the ``[functax]`` extra) runs on JAX, which the base install of
 xrops does not carry, so it is imported when a fill runs, never at module
@@ -6,20 +6,14 @@ import. Every call runs under ``jax.enable_x64`` so the plans work in
 float64, as the NumPy kernels they replace did; the setting is thread-local
 and scoped to the call, so it neither leaks into the caller's JAX session
 nor races between dask threads.
-
-xrops is the outermost caller of these plans (its callers hand it xarray,
-not JAX arrays), so it is where ``fill_gaps`` is compiled: one ``jax.jit``
-per method and slice shape. Eager, ``fill_gaps`` re-traces its conjugate
-gradient solve on every call, about a second per slice.
 """
 
 from __future__ import annotations
 
-import functools
 from typing import Any
 
 import numpy as np
-from jaxtyping import Bool, Float
+from jaxtyping import Float
 
 from xrops.utils._src.optional_imports import _require_optional
 
@@ -50,37 +44,6 @@ def _x64(feature: str) -> Any:
         "jax", extra="functax", feature=feature, package="functax[jax,scipy]"
     )
     return jax.enable_x64(True)
-
-
-@functools.cache
-def _compiled_fill_gaps() -> Any:
-    """``jax.jit(functax.project.fill_gaps)``, built once per process."""
-    jax = _require_optional(
-        "jax", extra="functax", feature="fill_gaps", package="functax[jax,scipy]"
-    )
-    project = _require_functax("project", "fill_gaps")
-    return jax.jit(project.fill_gaps, static_argnames=("method",))
-
-
-def fill_gaps_slice(
-    image: Float[np.ndarray, "lat lon"],
-    observed: Bool[np.ndarray, "lat lon"],
-    method: str,
-    *,
-    feature: str,
-) -> Float[np.ndarray, "lat lon"]:
-    """``functax.project.fill_gaps`` on one float64 slice, back as writable NumPy."""
-    # checked on every call, so a missing extra still names itself once the
-    # compiled solve is cached
-    _require_functax("project", feature)
-    with _x64(feature):
-        filled = _compiled_fill_gaps()(
-            np.asarray(image, dtype=np.float64),
-            mask=np.asarray(observed, dtype=bool),
-            method=method,
-        )
-        # a writable copy: callers patch cells back into it
-        return np.array(filled)
 
 
 def inverse_distance(
@@ -137,7 +100,6 @@ def polyharmonic_rbf(
 
 __all__ = [
     "POLYHARMONIC_ORDERS",
-    "fill_gaps_slice",
     "inverse_distance",
     "polyharmonic_rbf",
 ]

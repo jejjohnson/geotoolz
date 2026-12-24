@@ -4,7 +4,7 @@
 NumPy/SciPy/scikit-learn/scikit-image implementations at ``b3855d7``
 (``fixtures/make_gap_fill_fixtures.py``). Each case replays the inputs and
 compares at the tolerance the issue sets: 1e-10 for IDW and RBF, ``10 · tol``
-for the Laplace fill (SOR stopped at ``tol``; functax solves to √ε).
+for the Laplace fill (SOR stopped at ``tol``; functax solves directly).
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from xrops.interpolate import (
 )
 
 
-pytest.importorskip("functax.project")
+pytest.importorskip("functax.interp")
 
 FIXTURES = np.load(Path(__file__).parent / "fixtures" / "gap_fill_b3855d7.npz")
 
@@ -60,11 +60,11 @@ CUBE_CASES = {
         {"max_iter": 20000, "tol": 1e-9, "relaxation": 1.5},
         1e-8,
     ),
-    # still SOR on NumPy (functax has no periodic fill), so exact
+    # SOR stopped at tol = 1e-9, now a direct solve; measured 2.0e-9
     "laplace_wrap": (
         fillnan_laplacian,
         {"max_iter": 20000, "tol": 1e-9, "relaxation": 1.5, "boundary": "wrap"},
-        0.0,
+        1e-8,
     ),
     # scikit-image's solve of the same system; measured 2.1e-10
     "biharmonic_split": (fillnan_biharmonic, {}, 1e-9),
@@ -78,16 +78,9 @@ CUBE_CASES = {
         {"kernel": "quintic", "neighbors": None},
         1e-8,
     ),
-    # still SciPy (functax has no local RBF): the same code, so only the
-    # round-off of another SciPy release (measured 2.4e-15)
+    # SciPy's own local RBF: the same code, so only the round-off of another
+    # SciPy release (measured 2.4e-15)
     "rbf_tps_local": (fillnan_rbf, {"neighbors": 16}, 1e-12),
-    # still scikit-learn (functax weighs by chord, not great-circle angle):
-    # only the round-off of another release
-    "idw_haversine": (
-        fillnan_idw,
-        {"k": 6, "metric": "haversine", "max_distance": float(np.deg2rad(12.0))},
-        1e-12,
-    ),
 }
 
 
@@ -100,30 +93,63 @@ def test_cube_fill_matches_b3855d7(case: str) -> None:
     _assert_close(out.values, FIXTURES[case], atol)
 
 
-@pytest.mark.parametrize(
-    ("case", "k", "kwargs"),
-    [
-        ("idw_euclidean", 8, {}),
-        ("idw_euclidean_cutoff", 6, {"k": 6, "power": 1.0, "max_distance": 2.5}),
-    ],
-)
-def test_fillnan_idw_euclidean_matches_b3855d7_off_ties(
-    case: str, k: int, kwargs: dict
-) -> None:
-    # On the integer index grid many holes have a tie at the k-th neighbour
-    # distance; scikit-learn's KDTree (b3855d7) and SciPy's cKDTree (inside
-    # functax) break it differently. Off the ties the weights must agree.
+def _index_xy(rows: np.ndarray, cols: np.ndarray) -> np.ndarray:
+    return np.column_stack([cols, rows]).astype(float)
+
+
+def _lonlat(rows: np.ndarray, cols: np.ndarray) -> np.ndarray:
+    lon, lat = FIXTURES["cube_lon"], FIXTURES["cube_lat"]
+    return np.column_stack([lon[cols], lat[rows]])
+
+
+def _unit_vectors(rows: np.ndarray, cols: np.ndarray) -> np.ndarray:
+    # the chord between unit vectors grows with the great-circle angle, so it
+    # ranks and ties neighbours as haversine does
+    lon, lat = np.deg2rad(_lonlat(rows, cols)).T
+    return np.column_stack(
+        [np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)]
+    )
+
+
+HAVERSINE_CUTOFF = float(np.deg2rad(12.0))
+
+#: case -> (function, keyword arguments, k, where distances are measured,
+#: the cutoff there)
+NEIGHBOUR_CASES = {
+    "idw_euclidean": (fillnan_idw, {}, 8, _index_xy, np.inf),
+    "idw_euclidean_cutoff": (
+        fillnan_idw,
+        {"k": 6, "power": 1.0, "max_distance": 2.5},
+        6,
+        _index_xy,
+        2.5,
+    ),
+    "idw_haversine": (
+        fillnan_idw,
+        {"k": 6, "metric": "haversine", "max_distance": HAVERSINE_CUTOFF},
+        6,
+        _unit_vectors,
+        2 * np.sin(HAVERSINE_CUTOFF / 2),
+    ),
+}
+
+
+@pytest.mark.parametrize("case", sorted(NEIGHBOUR_CASES))
+def test_a_fill_from_k_neighbours_matches_b3855d7_off_ties(case: str) -> None:
+    # On a regular grid many holes have a tie at the k-th neighbour distance,
+    # and scikit-learn's trees (b3855d7) and SciPy's cKDTree (today, also inside
+    # functax) break it differently. Off the ties the fills must agree.
+    function, kwargs, k, position, cutoff = NEIGHBOUR_CASES[case]
     cube = _cube()
-    out = fillnan_idw(cube, **kwargs).values
+    out = function(cube, **kwargs).values
     rows, cols = np.indices(cube.shape[1:])
     compared = 0
     for t, field in enumerate(cube.values):
         finite = np.isfinite(field)
-        sources = np.column_stack([cols[finite], rows[finite]])
-        holes = np.column_stack([cols[~finite], rows[~finite]])
+        sources = position(rows[finite], cols[finite])
+        holes = position(rows[~finite], cols[~finite])
         distances = np.sort(cdist(holes, sources), axis=1)
         # a tie beyond the cutoff picks no neighbour, so it does not count
-        cutoff = kwargs.get("max_distance", np.inf)
         tied = np.isclose(distances[:, k - 1], distances[:, k]) & (
             distances[:, k - 1] <= cutoff
         )
@@ -144,8 +170,7 @@ def test_fillnan_idw_euclidean_matches_b3855d7_off_ties(
         ("points_euclidean", {}, 1e-10),
         ("points_cutoff", {"k": 5, "power": 1.0, "max_distance": 1.5}, 1e-10),
         ("points_exact", {"k": 4, "eps": 0.0}, 1e-10),
-        # still scikit-learn: only the round-off of another release
-        ("points_haversine", {"k": 6, "metric": "haversine"}, 1e-12),
+        ("points_haversine", {"k": 6, "metric": "haversine"}, 1e-10),
     ],
 )
 def test_idw_to_points_matches_b3855d7(case: str, kwargs: dict, atol: float) -> None:
@@ -185,14 +210,10 @@ def test_dask_cube_fills_slice_by_slice(case: str) -> None:
     _assert_close(out.compute().values, FIXTURES[case], atol)
 
 
-@pytest.mark.parametrize("module", ["functax.project", "functax.interp"])
-def test_a_missing_functax_names_the_extra(monkeypatch, module) -> None:
-    monkeypatch.setitem(sys.modules, module, None)
+def test_a_missing_functax_names_the_extra(monkeypatch) -> None:
+    monkeypatch.setitem(sys.modules, "functax.interp", None)
     with pytest.raises(ImportError, match=r"xrtoolz-ops\[functax\]"):
-        if module == "functax.project":
-            fillnan_laplacian(_cube())
-        else:
-            fillnan_idw(_cube())
+        fillnan_idw(_cube())
 
 
 def test_biharmonic_without_a_finite_pixel_outside_the_mask_raises() -> None:

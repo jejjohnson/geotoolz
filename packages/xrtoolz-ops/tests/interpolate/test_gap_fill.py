@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
+import sys
 
 import numpy as np
 import pytest
 import xarray as xr
 
-from xrops.interpolate import fillnan_laplacian
-from xrops.interpolate._src.gap_fill import _fillnan_laplacian_slice
+from xrops.interpolate import fillnan_biharmonic, fillnan_laplacian
 from xrops.interpolate.operators import FillNaNLaplacian
 
 
@@ -38,51 +38,6 @@ def test_fillnan_laplacian_preserves_all_nan_and_all_finite_slices() -> None:
     all_nan = finite.copy(data=np.full(finite.shape, np.nan))
     out = fillnan_laplacian(all_nan)
     assert np.isnan(out.values).all()
-
-
-def test_fillnan_laplacian_sor_converges_faster_than_gauss_seidel() -> None:
-    masked = _harmonic_da().values
-    masked[7:14, 9:16] = np.nan
-
-    _, gs_iters = _fillnan_laplacian_slice(
-        masked,
-        max_iter=5000,
-        tol=1e-6,
-        relaxation=1.0,
-        boundary="reflect",
-    )
-    _, sor_iters = _fillnan_laplacian_slice(
-        masked,
-        max_iter=5000,
-        tol=1e-6,
-        relaxation=1.5,
-        boundary="reflect",
-    )
-
-    assert sor_iters < gs_iters
-
-
-def test_fillnan_laplacian_honours_max_iter_and_tol() -> None:
-    masked = _harmonic_da().values
-    masked[8:13, 10:15] = np.nan
-
-    _, capped_iters = _fillnan_laplacian_slice(
-        masked,
-        max_iter=2,
-        tol=0.0,
-        relaxation=1.0,
-        boundary="reflect",
-    )
-    _, early_iters = _fillnan_laplacian_slice(
-        masked,
-        max_iter=100,
-        tol=10.0,
-        relaxation=1.0,
-        boundary="reflect",
-    )
-
-    assert capped_iters == 2
-    assert early_iters == 1
 
 
 def test_fillnan_laplacian_reflect_boundary_fills_corner_from_two_neighbors() -> None:
@@ -119,6 +74,43 @@ def test_fillnan_laplacian_wrap_boundary_uses_longitude_seam() -> None:
     filled = fillnan_laplacian(da, max_iter=1000, tol=1e-10, boundary="wrap")
 
     assert float(filled.isel(lat=1, lon=0)) == pytest.approx(6.0, abs=1e-8)
+
+
+def test_fillnan_laplacian_wrap_solves_the_five_point_system_in_the_holes() -> None:
+    # holes on the seam, at a latitude edge, and wide enough to couple
+    rng = np.random.default_rng(0)
+    values = rng.normal(size=(12, 16))
+    hole = rng.random(values.shape) < 0.3
+    hole[0:4, -3:] = True
+    hole[0:4, :3] = True
+    da = xr.DataArray(np.where(hole, np.nan, values), dims=("lat", "lon"))
+
+    filled = fillnan_laplacian(da, boundary="wrap").values
+
+    # a mirrored latitude edge, a periodic longitude
+    padded = np.pad(filled, ((1, 1), (0, 0)), mode="edge")
+    laplacian = (
+        padded[:-2]
+        + padded[2:]
+        + np.roll(filled, 1, axis=1)
+        + np.roll(filled, -1, axis=1)
+        - 4 * filled
+    )
+    np.testing.assert_allclose(laplacian[hole], 0.0, atol=1e-12)
+    np.testing.assert_array_equal(filled[~hole], values[~hole])
+
+
+def test_the_laplace_and_biharmonic_fills_need_no_extra(monkeypatch) -> None:
+    monkeypatch.setitem(sys.modules, "jax", None)
+    masked = _harmonic_da()
+    masked.values[8:13, 10:15] = np.nan
+
+    for filled in (
+        fillnan_laplacian(masked),
+        fillnan_laplacian(masked, boundary="wrap"),
+        fillnan_biharmonic(masked),
+    ):
+        assert np.isfinite(filled.values).all()
 
 
 def test_fillnan_laplacian_fills_each_leading_slice_independently() -> None:

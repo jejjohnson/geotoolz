@@ -43,6 +43,12 @@ overrides = [
 ]
 
 [[manifest.dependency-metadata]]
+name = "diagnostix"
+version = "0.0.14"
+requires-dist = ["numpy>=2.0", "jaxtyping>=0.3", "gridax>=0.4.3", "geophysix>=0.0.12", "pipekit-array[numpy,compat]>=0.2.0", "pipekit-ops>=0.3.0", "functax>=0.0.16", "jax>=0.4.38 ; extra == 'jax'", "xarray>=2024.10 ; extra == 'xarray'"]
+provides-extras = ["jax", "xarray"]
+
+[[manifest.dependency-metadata]]
 name = "integrix"
 version = "0.0.13"
 requires-dist = ["jax>=0.10", "jaxlib>=0.10", "equinox>=0.13.8", "jaxtyping>=0.3", "einx>=0.4.3", "lineax>=0.1.1", "optimistix>=0.1.0", "diffrax>=0.7.2,<0.8", "functax[jax]>=0.0.15", "gaussx @ git+https://github.com/jejjohnson/gaussx@v0.6.12"]
@@ -1483,8 +1489,8 @@ wheels = [
 
 [[package]]
 name = "functax"
-version = "0.0.16"
-source = { git = "https://github.com/jejjohnson/functax?tag=v0.0.16#eb05ca85ebd4cbbb1a7c375a0fd42b30ad1f97f0" }
+version = "0.0.20"
+source = { git = "https://github.com/jejjohnson/functax?tag=v0.0.20#1b5fab53827bdeff04157effc446bb6354c739ef" }
 dependencies = [
     { name = "numpy" },
 ]
@@ -1692,7 +1698,7 @@ typecheck = [
 [package.metadata]
 requires-dist = [
     { name = "affine", specifier = ">=2.4" },
-    { name = "functax", git = "https://github.com/jejjohnson/functax?tag=v0.0.16" },
+    { name = "functax", git = "https://github.com/jejjohnson/functax?tag=v0.0.20" },
     { name = "georeader-spaceml", marker = "extra == 'georeader'", specifier = ">=2.1" },
     { name = "jax", marker = "extra == 'jax'", specifier = ">=0.4.30" },
     { name = "numpy", specifier = ">=1.26" },
@@ -2095,7 +2101,7 @@ typecheck = [
 [package.metadata.requires-dev]
 dev = [
     { name = "cyclopts", specifier = ">=3" },
-    { name = "functax", extras = ["jax", "scipy"], git = "https://github.com/jejjohnson/functax?tag=v0.0.16" },
+    { name = "functax", extras = ["jax", "scipy"], git = "https://github.com/jejjohnson/functax?tag=v0.0.20" },
     { name = "geopandas", specifier = ">=1.1.3" },
     { name = "georeader-spaceml", specifier = ">=2.3" },
     { name = "geotoolz-array", extras = ["jax", "vector", "georeader", "xarray"], editable = "packages/geotoolz-array" },
@@ -2159,7 +2165,7 @@ source = { editable = "packages/geotoolz-ops" }
 dependencies = [
     { name = "affine" },
     { name = "einx" },
-    { name = "functax" },
+    { name = "functax", extra = ["scipy"] },
     { name = "geophysix" },
     { name = "geotoolz-array" },
     { name = "gridax" },
@@ -2271,8 +2277,8 @@ typecheck = [
 requires-dist = [
     { name = "affine", specifier = ">=2.4" },
     { name = "einx", specifier = ">=0.4" },
-    { name = "functax", git = "https://github.com/jejjohnson/functax?tag=v0.0.16" },
-    { name = "functax", extras = ["jax", "scipy"], marker = "extra == 'interp'", git = "https://github.com/jejjohnson/functax?tag=v0.0.16" },
+    { name = "functax", extras = ["jax", "scipy"], marker = "extra == 'interp'", git = "https://github.com/jejjohnson/functax?tag=v0.0.20" },
+    { name = "functax", extras = ["scipy"], git = "https://github.com/jejjohnson/functax?tag=v0.0.20" },
     { name = "geopandas", marker = "extra == 'vector'", specifier = ">=0.14" },
     { name = "geophysix", git = "https://github.com/jejjohnson/geophysix?tag=v0.0.14" },
     { name = "georeader-spaceml", marker = "extra == 'sensors'", specifier = ">=2.1" },
@@ -7817,8 +7823,8 @@ requires-dist = [
     { name = "cartopy", marker = "extra == 'maps'", specifier = ">=0.22" },
     { name = "dask", extras = ["array"], specifier = ">=2024.10" },
     { name = "diagnostix", git = "https://github.com/jejjohnson/diagnostix?tag=v0.0.14" },
-    { name = "functax", extras = ["jax", "scipy"], marker = "extra == 'functax'", git = "https://github.com/jejjohnson/functax?tag=v0.0.16" },
-    { name = "functax", extras = ["scipy"], git = "https://github.com/jejjohnson/functax?tag=v0.0.16" },
+    { name = "functax", extras = ["jax", "scipy"], marker = "extra == 'functax'", git = "https://github.com/jejjohnson/functax?tag=v0.0.20" },
+    { name = "functax", extras = ["scipy"], git = "https://github.com/jejjohnson/functax?tag=v0.0.20" },
     { name = "geopandas", marker = "extra == 'vector'", specifier = ">=1.1.3" },
     { name = "geophysix", git = "https://github.com/jejjohnson/geophysix?tag=v0.0.14" },
     { name = "geotoolz-array", editable = "packages/geotoolz-array" },
@@ -7850,7 +7856,7 @@ provides-extras = ["wavelets", "image", "functax", "lagrangian", "maps", "vector
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "functax", extras = ["jax", "scipy"], git = "https://github.com/jejjohnson/functax?tag=v0.0.16" },
+    { name = "functax", extras = ["jax", "scipy"], git = "https://github.com/jejjohnson/functax?tag=v0.0.20" },
     { name = "geopandas", specifier = ">=1.1.3" },
     { name = "georeader-spaceml", specifier = ">=2.3" },
     { name = "httpx", specifier = ">=0.28.1" },
