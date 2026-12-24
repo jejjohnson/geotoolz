@@ -9,32 +9,6 @@ live in the ``coregister`` subnamespace (and at the top level) — see
 from __future__ import annotations
 
 from geoops.geom import coregister  # noqa: F401 — re-export subnamespace
-from geoops.geom._src.array import (
-    adaptive_curl_2d,
-    adaptive_curl_3d,
-    adaptive_difference,
-    adaptive_divergence_1d,
-    adaptive_divergence_2d,
-    adaptive_divergence_3d,
-    adaptive_gradient_1d,
-    adaptive_gradient_2d,
-    adaptive_gradient_3d,
-    adaptive_laplacian_1d,
-    adaptive_laplacian_2d,
-    adaptive_laplacian_3d,
-    curl_2d,
-    curl_3d,
-    difference,
-    divergence_1d,
-    divergence_2d,
-    divergence_3d,
-    gradient_1d,
-    gradient_2d,
-    gradient_3d,
-    laplacian_1d,
-    laplacian_2d,
-    laplacian_3d,
-)
 from geoops.geom._src.operators import (
     AntimeridianSplit,
     BowtieCorrection,
@@ -75,11 +49,6 @@ from geoops.geom._src.operators import (
     Vectorize,
 )
 from geoops.geom._src.sampling import interp_at
-from geoops.geom._src.stencils import (
-    difference_coeffs,
-    difference_offsets,
-    nonuniform_coeffs,
-)
 from geoops.geom._src.warp import coordinate_plan
 
 
@@ -121,33 +90,6 @@ __all__ = [
     "Tile",
     "ToEllipsoidal",
     "Vectorize",
-    "adaptive_curl_2d",
-    "adaptive_curl_3d",
-    "adaptive_difference",
-    "adaptive_divergence_1d",
-    "adaptive_divergence_2d",
-    "adaptive_divergence_3d",
-    "adaptive_gradient_1d",
-    "adaptive_gradient_2d",
-    "adaptive_gradient_3d",
-    "adaptive_laplacian_1d",
-    "adaptive_laplacian_2d",
-    "adaptive_laplacian_3d",
     "coordinate_plan",
-    "curl_2d",
-    "curl_3d",
-    "difference",
-    "difference_coeffs",
-    "difference_offsets",
-    "divergence_1d",
-    "divergence_2d",
-    "divergence_3d",
-    "gradient_1d",
-    "gradient_2d",
-    "gradient_3d",
     "interp_at",
-    "laplacian_1d",
-    "laplacian_2d",
-    "laplacian_3d",
-    "nonuniform_coeffs",
 ]

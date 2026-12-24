@@ -15,7 +15,7 @@ multi-source matchups live in the `geom.coregister` subnamespace
   `AntimeridianSplit`, `GeostationaryParallaxCorrect`
 - **Sampling at points:** `interp_at` (function, under `jit` / `grad`), `InterpAt` (operator): H(x), a grid read at `GeoPoints`; `coordinate_plan`: H at fractional (row, col) the caller gives, with its adjoint
 - **Registration:** `PhaseAlign` (phase cross-correlation), `OpticalFlowILK`, `OpticalFlowTVL1`
-- **Diagnostic calculus:** `Gradient1D` / `2D` / `3D`, `Divergence1D` / `2D` / `3D`, `Curl2D` / `3D`, `Laplacian1D` / `2D` / `3D` (operators); `gradient_1d`, `divergence_2d`, `curl_3d`, … and their `adaptive_*` twins (arrays); `difference`, `adaptive_difference`, `difference_offsets`, `difference_coeffs`, `nonuniform_coeffs` (stencils)
+- **Diagnostic calculus:** `Gradient1D` / `2D` / `3D`, `Divergence1D` / `2D` / `3D`, `Curl2D` / `3D`, `Laplacian1D` / `2D` / `3D` (operators, on [gridax](https://github.com/jejjohnson/gridax)'s stencils)
 
 ## Projection operator choices
 
@@ -51,10 +51,9 @@ assert ellipsoidal.attrs["vertical"].datum == "WGS84"
 
 ## Diagnostic calculus
 
-The calculus family has three levels, and each level is built from the one below.
 The operators read the geometry from the carrier: they map pixel derivatives to the CRS's axes through the transform, and on a geographic CRS they use the CRS ellipsoid's radii, so horizontal results are per CRS unit (per metre on a geographic CRS).
-The array primitives take the steps (`dz`, `dy`, `dx`) or the level positions (`z=`, `coords=`) instead, so the same maths runs on bare NumPy or JAX arrays inside a jitted cost.
-Both rest on `difference` and `adaptive_difference`, whose stencils come from `difference_offsets` and `difference_coeffs`, or from `nonuniform_coeffs` on an unevenly spaced axis.
+Their stencils are gridax's `gridax.analysis.difference` and `adaptive_difference`.
+For the same maths on bare NumPy or JAX arrays, inside a jitted cost for example, call gridax itself: those two functions along one axis (`step=`, or `coords=` for uneven levels), or `gridax.gradient`, `divergence`, `curl` and `laplacian` on a collocated grid such as `gridax.CartesianAGrid2D`.
 
 Each name carries its dimension:
 
@@ -66,15 +65,17 @@ A curl needs two dimensions, so there is no `Curl1D`.
 
 The calculus operators expect collocated fields, all on one grid of cell centres.
 Ocean and atmosphere models often write staggered (Arakawa C-grid) output, with `u` on x-faces and `v` on y-faces.
-Collocate such output in the model library before calling an operator here, for example with finitevolX's `Interpolation2D`, or use finitevolX's own C-grid operators when you need model-grade differences.
+Collocate such output in the model library before calling an operator here, for example with `gridax.interpolate`, or use gridax's own C-grid operators when you need model-grade differences.
 xrtoolz follows the same rule (its decision D14).
 
 Pick `nan_policy="adaptive"` when the field has a mask that matters, such as a coastline: each derivative then uses the widest stencil that fits on valid data, so the cells next to land keep a value and only the masked cells are `NaN`.
 The default, `"propagate"`, uses the plain stencil, and a masked cell costs a halo of about `accuracy` cells.
 
 ```python
+import gridax
 import numpy as np
 from geoarray import GeoArray
+from gridax.analysis import difference
 
 import geoops as gz
 
@@ -88,11 +89,12 @@ land[:, 4] = True
 
 zeta = gz.Curl2D(nan_policy="adaptive")(u, v, land)     # (7, 9), 2.0 off the wall
 div = gz.Divergence2D()(u, v)                           # (7, 9), 0.0 everywhere
-same = gz.geom.adaptive_curl_2d(-y, x, -10.0, 10.0, mask=land)  # (7, 9) ndarray
 
+# the same maths on bare arrays
+grid = gridax.CartesianAGrid2D.from_affine(transform, shape=(7, 9))
+same = gridax.curl(-y, x, grid)                       # (7, 9) ndarray, 2.0 everywhere
 depth = np.array([0.0, 5.0, 15.0, 30.0])              # (4,) uneven levels, m
-dtdz = gz.geom.gradient_1d(depth**2, coords=depth)    # (4,) per metre
-lap = gz.geom.laplacian_3d(np.zeros((4, 7, 9)), z=depth)  # (4, 7, 9) float64
+dtdz = difference(depth**2, coords=depth)             # (4,) per metre
 ```
 
 ## Sampling at points

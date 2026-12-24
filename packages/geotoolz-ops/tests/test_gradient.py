@@ -1,16 +1,9 @@
-"""The gradient stack (#539, OP-O7): stencils, array primitives, `Gradient2D`.
+"""`Gradient2D`: geometry from the carrier, ``nan_policy`` and a mask input (#539).
 
-Three layers, each usable on its own:
-
-- L0 `difference_offsets` / `difference_coeffs`: finitediffx's stencils;
-- L1 `difference` / `gradient_2d` (NaN propagates) and the mask-aware
-  `adaptive_difference` / `adaptive_gradient_2d`, on any backend;
-- L2 `Gradient2D`: geometry from the carrier, ``nan_policy`` and a mask input.
-
-The gates from the issue:
+The stencils are gridax's, whose tests check them against finitediffx (#748).
+The gates from #539:
 
 - a linear field's gradient is exact, interior and edges, on NumPy and JAX;
-- second-order convergence in the interior;
 - on a geographic grid the metric matches pyproj's geodesic to 1e-6;
 - under ``jax.jit`` two same-shape fields with different transforms trace once.
 """
@@ -22,16 +15,7 @@ import pytest
 from geoarray import GeoArray
 
 import geoops as gz
-from geoops.geom import (
-    Gradient2D,
-    adaptive_difference,
-    adaptive_gradient_2d,
-    difference,
-    difference_coeffs,
-    difference_offsets,
-    gradient_2d,
-    nonuniform_coeffs,
-)
+from geoops.geom import Gradient2D
 
 
 jax = pytest.importorskip("jax")
@@ -57,43 +41,6 @@ def _linear(transform: tuple[float, ...], crs: str = "EPSG:32613") -> GeoArray:
     x, y = _centres(transform, (7, 9))
     # f = a x + b y with a = 3, b = 2
     return GeoArray(3.0 * x + 2.0 * y, transform, crs, dims=("y", "x"))
-
-
-@pytest.mark.parametrize("backend", ["numpy", "jax"])
-def test_kernel_is_exact_on_a_linear_field(backend: str) -> None:
-    rows, cols = np.mgrid[0:5, 0:6].astype(float)
-    f = 2.0 * rows - 0.5 * cols
-    if backend == "jax":
-        f = jax.numpy.asarray(f)
-    d_y, d_x = gradient_2d(f, 4.0, -2.0)
-    np.testing.assert_allclose(np.asarray(d_y), 0.5)  # every row, edges too
-    np.testing.assert_allclose(np.asarray(d_x), 0.25)
-
-
-def test_kernel_converges_at_second_order_inside() -> None:
-    """f = sin(kx) cos(ly): halving the step quarters the interior error."""
-    k, ell = 1.3, 0.7
-
-    def interior_error(n: int) -> float:
-        h = 2.0 / n
-        y, x = np.mgrid[0 : n + 1, 0 : n + 1] * h
-        f = np.sin(k * x) * np.cos(ell * y)
-        d_y, d_x = gradient_2d(f, h, h)
-        want_x = k * np.cos(k * x) * np.cos(ell * y)
-        want_y = -ell * np.sin(k * x) * np.sin(ell * y)
-        inner = (slice(1, -1), slice(1, -1))
-        return max(np.abs(d_x - want_x)[inner].max(), np.abs(d_y - want_y)[inner].max())
-
-    ratio = interior_error(32) / interior_error(64)
-    assert 3.8 < ratio < 4.2
-
-
-def test_kernel_propagates_nan_to_neighbours() -> None:
-    f = np.zeros((5, 5))
-    f[2, 2] = np.nan
-    d_y, d_x = gradient_2d(f, 1.0, 1.0)
-    assert np.isnan(d_y[[1, 3], 2]).all() and np.isfinite(d_y[0, 0])
-    assert np.isnan(d_x[2, [1, 3]]).all()
 
 
 @pytest.mark.parametrize(
@@ -183,10 +130,29 @@ def test_plain_arrays_are_differentiated_in_pixel_units() -> None:
     np.testing.assert_allclose(out[1], 2.0)
 
 
+@pytest.mark.parametrize("dtype", ["float32", "float64"])
+def test_the_default_stencils_are_numpys_gradient(dtype: str) -> None:
+    """An oracle outside gridax: ``numpy.gradient``, edges included."""
+    f = np.random.default_rng(0).normal(size=(3, 7, 9)).astype(dtype)
+    for policy in ("propagate", "adaptive"):  # the same without a gap
+        out = Gradient2D(nan_policy=policy)(f)
+        assert out.dtype == f.dtype
+        want = np.stack(np.gradient(f, axis=(-2, -1)), axis=-3)
+        np.testing.assert_allclose(out, want, rtol=1e-6, atol=1e-6)
+
+
 def test_a_dataarray_is_refused_with_the_lift_hint() -> None:
     da = _linear(UTM).to_xarray()
     with pytest.raises(TypeError, match=r"xrops\.lift"):
         Gradient2D()(da)
+
+
+def test_a_geotensor_is_refused_with_the_bridge_named() -> None:
+    pytest.importorskip("georeader")
+    from geoarray.interop.georeader import to_georeader
+
+    with pytest.raises(TypeError, match="from_georeader"):
+        Gradient2D()(to_georeader(_linear(UTM)))
 
 
 def test_exported_at_the_top_level() -> None:
@@ -201,145 +167,7 @@ def test_exported_at_the_top_level() -> None:
 
 
 # ---------------------------------------------------------------------------
-# L0: stencils equal finitediffx's
-# ---------------------------------------------------------------------------
-
-CASES = [
-    (derivative, accuracy, method)
-    for derivative in (1, 2)
-    for accuracy in (1, 2, 3, 4)
-    for method in ("central", "forward", "backward")
-]
-
-
-@pytest.mark.parametrize(("derivative", "accuracy", "method"), CASES)
-def test_difference_equals_finitediffx(
-    derivative: int, accuracy: int, method: str
-) -> None:
-    fdx = pytest.importorskip("finitediffx")
-    rng = np.random.default_rng(derivative * 10 + accuracy)
-    f = rng.normal(size=(17, 13))
-    for axis, step in ((0, 0.3), (1, -2.0)):
-        want = fdx.difference(
-            jax.numpy.asarray(f),
-            axis=axis,
-            step_size=step,
-            derivative=derivative,
-            accuracy=accuracy,
-            method=method,
-        )
-        got = difference(
-            f,
-            axis=axis,
-            step=step,
-            derivative=derivative,
-            accuracy=accuracy,
-            method=method,
-        )
-        np.testing.assert_allclose(got, np.asarray(want), rtol=1e-9, atol=1e-9)
-
-
-def test_stencils_are_the_textbook_ones() -> None:
-    assert difference_offsets(derivative=1, accuracy=1, method="central") == (-1, 0, 1)
-    assert difference_coeffs((-1, 0, 1), 1) == (-0.5, 0.0, 0.5)
-    assert difference_coeffs((-2, -1, 0, 1, 2), 1) == pytest.approx(
-        (1 / 12, -2 / 3, 0.0, 2 / 3, -1 / 12)
-    )
-    assert difference_coeffs((-1, 0, 1), 2) == (1.0, -2.0, 1.0)
-    with pytest.raises(ValueError, match="cannot resolve"):
-        difference_coeffs((0, 1), 2)
-
-
-def test_periodic_difference_reads_across_the_seam() -> None:
-    lon = np.arange(36) * 10.0
-    f = np.sin(np.deg2rad(lon))
-    got = difference(f, step=np.deg2rad(10.0), accuracy=3, periodic=True)
-    np.testing.assert_allclose(got, np.cos(np.deg2rad(lon)), atol=1e-4)
-    assert abs(got[0] - 1.0) < 1e-4  # the seam is a centred stencil too
-
-
-# ---------------------------------------------------------------------------
-# L1: mask-aware differences
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("accuracy", [1, 2, 3])
-def test_adaptive_is_exact_on_a_linear_field_up_to_the_mask(accuracy: int) -> None:
-    rows, cols = np.mgrid[0:12, 0:15].astype(float)
-    f = 2.0 * rows - 0.5 * cols
-    land = (rows - 6) ** 2 + (cols - 7) ** 2 < 6  # an island
-    land[:, 12] = True  # and a wall; every valid run is at least two cells
-    for backend in ("numpy", "jax"):
-        field = jax.numpy.asarray(f) if backend == "jax" else f
-        d_y, d_x = adaptive_gradient_2d(field, mask=land, accuracy=accuracy)
-        for got, want in ((d_y, 2.0), (d_x, -0.5)):
-            got = np.asarray(got)
-            assert np.isnan(got[land]).all()
-            np.testing.assert_allclose(got[~land], want, rtol=1e-9)
-
-
-def test_propagate_spreads_one_halo_and_adaptive_none() -> None:
-    f = np.arange(9.0)
-    f[4] = np.nan
-    plain = difference(f, accuracy=2)
-    assert np.isnan(plain).sum() == 3  # the cell and both neighbours
-    recovered = adaptive_difference(f, accuracy=2)
-    assert np.isnan(recovered).sum() == 1
-    np.testing.assert_allclose(recovered[[3, 5]], 1.0)
-
-
-def test_adaptive_descends_accuracy_for_a_narrow_channel() -> None:
-    """A two-cell channel supports a first-order stencil and nothing wider."""
-    f = np.array([np.nan, np.nan, 3.0, 4.0, np.nan, np.nan])
-    got = adaptive_difference(f, accuracy=3)
-    np.testing.assert_allclose(got[2:4], 1.0)
-    assert np.isnan(got[[0, 1, 4, 5]]).all()
-
-
-def test_adaptive_jits_and_traces_once() -> None:
-    traces = []
-
-    @jax.jit
-    def step(f, mask):
-        traces.append(1)
-        return adaptive_difference(f, mask=mask, accuracy=2)
-
-    f = jax.numpy.arange(10.0)
-    step(f, jax.numpy.zeros(10, bool))
-    out = step(f, jax.numpy.arange(10) == 4)
-    assert len(traces) == 1
-    np.testing.assert_allclose(np.asarray(out)[[3, 5]], 1.0)
-
-
-def test_coastline_measurement() -> None:
-    """xrgrad's comparison: sin(2λ)cos(φ) on 121 x 91 with a synthetic coast.
-
-    Propagate loses the coastal strip; adaptive loses none of it and stays
-    within a small multiple of the interior error there.
-    """
-    lam = np.deg2rad(np.linspace(0.0, 120.0, 121))
-    phi = np.deg2rad(np.linspace(-45.0, 45.0, 91))
-    lam2, phi2 = np.meshgrid(lam, phi)
-    f = np.sin(2 * lam2) * np.cos(phi2)
-    want = 2 * np.cos(2 * lam2) * np.cos(phi2)
-    cols = np.arange(121)[None, :]
-    rows = np.arange(91)[:, None]
-    land = (cols < 10) | ((cols - 70) ** 2 + (rows - 45) ** 2 < 15**2)
-    step = lam[1] - lam[0]
-    padded = np.pad(land, ((0, 0), (1, 1)))
-    coast = ~land & (padded[:, :-2] | padded[:, 2:])  # water next to land along x
-    plain = difference(np.where(land, np.nan, f), step=step, accuracy=2)
-    adaptive = adaptive_difference(f, mask=land, step=step, accuracy=2)
-    assert np.isnan(plain[coast]).all()
-    assert np.isfinite(adaptive[~land]).all()
-    scale = np.abs(want[~land]).mean()
-    interior = ~land & ~coast
-    assert np.abs(adaptive - want)[coast].max() / scale < 1e-2
-    assert np.abs(adaptive - want)[interior].max() / scale < 1e-3
-
-
-# ---------------------------------------------------------------------------
-# L2: Gradient's mask input and policy
+# Gradient's mask input and policy
 # ---------------------------------------------------------------------------
 
 
@@ -405,48 +233,6 @@ def test_a_batched_carrier_is_refused_with_map_over() -> None:
         Gradient2D()(batch)
 
 
-@pytest.mark.parametrize("derivative", [1, 2])
-@pytest.mark.parametrize("accuracy", [1, 2, 3])
-def test_a_short_axis_is_differenced_where_finitediffx_does(
-    derivative: int, accuracy: int
-) -> None:
-    """The same values, and a refusal of the same lengths, from 2 to 8 samples."""
-    fdx = pytest.importorskip("finitediffx")
-    rng = np.random.default_rng(0)
-    for size in range(2, 9):
-        f = rng.normal(size=size)
-        kw = {"derivative": derivative, "accuracy": accuracy}
-        try:
-            want = np.asarray(fdx.difference(jax.numpy.asarray(f), **kw))
-        except (ValueError, TypeError):
-            with pytest.raises(ValueError, match="short"):
-                difference(f, **kw)
-        else:
-            np.testing.assert_allclose(difference(f, **kw), want, atol=1e-9)
-
-
-def test_two_samples_take_the_edge_stencils() -> None:
-    f = np.array([0.0, 1.0])
-    np.testing.assert_array_equal(difference(f, step=0.5), [2.0, 2.0])
-    np.testing.assert_allclose(difference(f, coords=np.array([3.0, 7.0])), 0.25)
-
-
-@pytest.mark.parametrize(
-    ("size", "accuracy", "method"),
-    [(3, 2, "forward"), (3, 2, "backward"), (5, 4, "central"), (2, 2, "central")],
-)
-def test_a_short_axis_raises_instead_of_reading_outside_it(
-    size: int, accuracy: int, method: str
-) -> None:
-    with pytest.raises(ValueError, match="short"):
-        difference(np.arange(float(size)), accuracy=accuracy, method=method)
-
-
-def test_adaptive_descends_on_a_short_axis() -> None:
-    got = adaptive_difference(np.arange(3.0), accuracy=4)
-    np.testing.assert_allclose(got, 1.0)
-
-
 def test_a_plain_jax_mask_under_jit() -> None:
     field = _linear(UTM)
     land = np.zeros(field.shape, bool)
@@ -483,32 +269,6 @@ def test_a_time_mask_is_aligned_by_dim_name() -> None:
         Gradient2D()(stack, bad)
 
 
-@pytest.mark.parametrize(
-    "call",
-    [
-        lambda t: difference(t),
-        lambda t: adaptive_difference(t),
-        lambda t: gradient_2d(t),
-        lambda t: adaptive_gradient_2d(t),
-        lambda t: adaptive_gradient_2d(np.ones((7, 9)), mask=t),
-    ],
-    ids=[
-        "difference",
-        "adaptive_difference",
-        "gradient_2d",
-        "adaptive_gradient_2d",
-        "mask",
-    ],
-)
-def test_the_primitives_refuse_a_geotensor(call) -> None:
-    pytest.importorskip("georeader")
-    from geoarray.interop.georeader import to_georeader
-
-    tensor = to_georeader(_linear(UTM))
-    with pytest.raises(TypeError, match="from_georeader"):
-        call(tensor)
-
-
 def test_a_geographic_crs_in_grads_uses_its_own_unit() -> None:
     """NTF Paris (EPSG:4807, grads) and NTF (EPSG:4275, degrees) share an ellipsoid."""
     deg = (0.25, 0.0, 2.0, 0.0, -0.25, 50.0)
@@ -518,70 +278,3 @@ def test_a_geographic_crs_in_grads_uses_its_own_unit() -> None:
     in_degrees = Gradient2D()(GeoArray(lat, deg, "EPSG:4275", dims=("y", "x")))
     in_grads = Gradient2D()(GeoArray(lat, grad, "EPSG:4807", dims=("y", "x")))
     np.testing.assert_allclose(np.asarray(in_grads), np.asarray(in_degrees), rtol=1e-9)
-
-
-# ---------------------------------------------------------------------------
-# Unevenly spaced axes: `coords=` and `nonuniform_coeffs`
-# ---------------------------------------------------------------------------
-
-LEVELS = np.array([0.0, 5.0, 15.0, 30.0, 50.0, 75.0, 105.0, 140.0, 180.0])
-
-
-@pytest.mark.parametrize(("derivative", "accuracy", "method"), CASES)
-def test_nonuniform_coeffs_reduce_to_the_uniform_stencil(
-    derivative: int, accuracy: int, method: str
-) -> None:
-    offsets = difference_offsets(
-        derivative=derivative, accuracy=accuracy, method=method
-    )
-    got = nonuniform_coeffs(2.5 * np.asarray(offsets, dtype=float), derivative)
-    want = np.asarray(difference_coeffs(offsets, derivative)) / 2.5**derivative
-    np.testing.assert_allclose(got, want, rtol=1e-9, atol=1e-12)
-
-
-@pytest.mark.parametrize(("derivative", "accuracy", "method"), CASES)
-def test_evenly_spaced_coords_equal_the_step(
-    derivative: int, accuracy: int, method: str
-) -> None:
-    f = np.random.default_rng(accuracy).normal(size=(4, 17))
-    coords = -1.5 * np.arange(17.0)
-    got = difference(
-        f, coords=coords, derivative=derivative, accuracy=accuracy, method=method
-    )
-    want = difference(
-        f, step=-1.5, derivative=derivative, accuracy=accuracy, method=method
-    )
-    np.testing.assert_allclose(got, want, rtol=1e-9, atol=1e-9)
-
-
-@pytest.mark.parametrize("accuracy", [1, 2, 3])
-def test_uneven_levels_are_exact_for_the_stencils_degree(accuracy: int) -> None:
-    """A K-point stencil on uneven levels is exact for polynomials of degree K - 1."""
-    for derivative in (1, 2):
-        degree = derivative + accuracy - 1  # the one-sided stencils' degree
-        f = LEVELS**degree
-        want = np.polyval(np.polyder(np.eye(degree + 1)[0], derivative), LEVELS)
-        got = difference(f, coords=LEVELS, derivative=derivative, accuracy=accuracy)
-        np.testing.assert_allclose(got, want, rtol=1e-9, atol=1e-9)
-
-
-def test_uneven_levels_run_under_jit_with_traced_coords() -> None:
-    want = difference(LEVELS**2, coords=LEVELS)
-    jitted = jax.jit(lambda f, z: difference(f, coords=z))
-    got = jitted(jax.numpy.asarray(LEVELS**2), jax.numpy.asarray(LEVELS))
-    np.testing.assert_allclose(np.asarray(got), want, rtol=1e-12)
-
-
-def test_adaptive_difference_on_uneven_levels_keeps_the_cells_next_to_a_gap() -> None:
-    f = LEVELS.copy()  # f = z: every stencil is exact
-    f[4] = np.nan
-    got = adaptive_difference(f, coords=LEVELS)
-    assert np.isnan(got[4]) and np.isfinite(np.delete(got, 4)).all()
-    np.testing.assert_allclose(np.delete(got, 4), 1.0, rtol=1e-12)
-
-
-def test_coords_must_fit_the_axis_and_not_wrap() -> None:
-    with pytest.raises(ValueError, match="entries"):
-        difference(np.zeros((3, 9)), coords=LEVELS[:5])
-    with pytest.raises(ValueError, match="periodic"):
-        difference(np.zeros((3, 9)), coords=LEVELS, periodic=True)

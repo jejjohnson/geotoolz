@@ -30,6 +30,8 @@ dependencies = [
     "numpy>=1.26",
     # Earth radius, column unit conversion and the shared constants (NumPy-only; JAX stays optional in geophysix).
     "geophysix>=0.0.4",
+    # The stencils of the calculus operators, `geom.Gradient2D` and its family (NumPy-only; JAX stays optional in gridax).
+    "gridax>=0.4.8",
     # Scan geometry, parallax, calibration arithmetic and solar geometry (NumPy-only; JAX stays optional in radiomax).
     "radiomax>=0.0.18",
     # Shape/dtype annotations on the Tier-A numpy primitives (the
