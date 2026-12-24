@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from xrops.interpolate import fillnan_laplacian
+from xrops.interpolate import fillnan_biharmonic, fillnan_laplacian
 from xrops.interpolate.operators import FillNaNLaplacian
 
 
@@ -100,13 +100,17 @@ def test_fillnan_laplacian_wrap_solves_the_five_point_system_in_the_holes() -> N
     np.testing.assert_array_equal(filled[~hole], values[~hole])
 
 
-def test_fillnan_laplacian_wrap_needs_no_extra(monkeypatch) -> None:
+def test_the_laplace_and_biharmonic_fills_need_no_extra(monkeypatch) -> None:
     monkeypatch.setitem(sys.modules, "jax", None)
-    monkeypatch.setitem(sys.modules, "functax.project", None)
     masked = _harmonic_da()
     masked.values[8:13, 10:15] = np.nan
 
-    assert np.isfinite(fillnan_laplacian(masked, boundary="wrap").values).all()
+    for filled in (
+        fillnan_laplacian(masked),
+        fillnan_laplacian(masked, boundary="wrap"),
+        fillnan_biharmonic(masked),
+    ):
+        assert np.isfinite(filled.values).all()
 
 
 def test_fillnan_laplacian_fills_each_leading_slice_independently() -> None:

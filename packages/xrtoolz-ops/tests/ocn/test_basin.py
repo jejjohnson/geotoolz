@@ -145,13 +145,12 @@ def test_the_forcing_is_that_of_the_sea(grid, lsm):
 
 
 def test_the_smooth_fill():
-    pytest.importorskip("functax")
     grid = mercator_local_grid(BOX, ref_lat=40.0, nx=30, ny=22)
     out = build_basin_bundle(
         _gebco(), _era5(), grid, name="test", coast_fill="laplacian"
     )
     ocean = out["mask"] == 1
-    # a constant is harmonic; the solve stops at a relative residual of 1e-8
+    # a constant is harmonic
     np.testing.assert_allclose(out["tau_y"].where(ocean, 0.02), 0.02, rtol=1e-3)
 
 

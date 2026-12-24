@@ -84,7 +84,6 @@ Anything two or more families need lives in `geoops/_src/`:
 | `config.py` | `get_config()` coercion (`jsonable`, `as_tuple`, …) |
 | `optional.py` | `optional_module` for extras-gated dependencies |
 | `scattered.py` | the one home for functax (the `[interp]` extra): `functax_module` (lazy import with the install hint) and `x64` (`jax.enable_x64`) for every caller (`interp_at`, `InterpAt`, `Reproject(engine="interp")`, the gridders, the IDW and nearest gap fills); `inverse_distance`, IDW of scattered sources through one `functax.interp.InverseDistance` plan |
-| `inpaint.py` | `fill_gaps`, the Laplace and biharmonic fills of a mask's holes: one sparse direct solve over the hole pixels, whatever the raster's size (NumPy and SciPy, no extra) |
 
 **JAX and `jit`.** Library code stays un-jitted: the caller jits once, at the top of their own program, so a geoops function traces into it. The one exception is a function that takes NumPy (or xarray) and returns NumPy, so no caller can trace through it; it may keep one cached `jax.jit` of its JAX core, built once per process, and must still check its extra on every call. That jit lives in `geoops._src.scattered` (today there is none); add any new one there.
 

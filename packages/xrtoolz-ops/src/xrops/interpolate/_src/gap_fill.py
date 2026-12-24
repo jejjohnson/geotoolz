@@ -3,10 +3,10 @@
 Spatial NaN filling uses :func:`scipy.interpolate.griddata` (linear,
 nearest, or cubic). Temporal NaN filling delegates to xarray's native
 ``interpolate_na``. ``fillnan_laplacian`` and ``fillnan_biharmonic`` solve
-Δu = 0 and Δ²u = 0 in the holes with ``functax.project.fill_gaps`` (the
-``[functax]`` extra); ``boundary="wrap"`` is a sparse direct solve on SciPy,
-in the base install. ``fillnan_rbf`` uses functax's ``RBF``
-plan for a global polyharmonic interpolant and
+Δu = 0 and Δ²u = 0 in the holes with
+``functax.project.fill_gaps_direct``, a sparse direct solve on SciPy, in the
+base install. ``fillnan_rbf`` uses functax's ``RBF`` plan (the
+``[functax]`` extra) for a global polyharmonic interpolant and
 :class:`scipy.interpolate.RBFInterpolator` for a local one (``neighbors``)
 or any other kernel.
 
@@ -21,16 +21,15 @@ from typing import Any, Literal
 
 import numpy as np
 import xarray as xr
+from functax.project import fill_gaps_direct
 from scipy.interpolate import RBFInterpolator, griddata
 
 from xrops._src.calendar import day_of_year
 from xrops.interpolate._src._functax import (
     POLYHARMONIC_ORDERS,
-    fill_gaps_slice,
     polyharmonic_rbf,
 )
 from xrops.interpolate._src.knn import fillnan_idw
-from xrops.interpolate._src.periodic_laplace import fill_periodic_laplace
 from xrops.utils._src.finite import _finite_mask, _floating_output_dtype
 from xrops.utils._src.validation import _require_dims
 
@@ -218,12 +217,10 @@ def fillnan_laplacian(
     """Fill non-finite cells with the harmonic field: ∇²u = 0 in the holes.
 
     The finite cells are Dirichlet values and the edges mirror (Neumann).
-    With ``boundary="reflect"`` the five-point system is solved by
-    ``functax.project.fill_gaps(method="laplace")`` (conjugate gradients to
-    √ε in float64, the ``[functax]`` extra). With ``boundary="wrap"`` the
-    longitude axis is periodic and the same system is solved directly with
-    SciPy, without an extra. Neither solve iterates to a tolerance of the
-    caller's, so ``max_iter``, ``tol`` and ``relaxation`` are validated but
+    ``boundary="wrap"`` makes the longitude axis periodic instead. The
+    five-point system is solved directly on the holes by
+    ``functax.project.fill_gaps_direct`` (SciPy), without an extra and without
+    an iteration, so ``max_iter``, ``tol`` and ``relaxation`` are validated but
     do not change the result. All-NaN and all-finite slices pass through
     unchanged.
 
@@ -240,10 +237,6 @@ def fillnan_laplacian(
     Returns:
         Same-shaped DataArray with NaNs filled slice-by-slice along any
         leading dimensions.
-
-    Raises:
-        ImportError: If ``boundary="reflect"`` and the ``[functax]`` extra
-            is missing.
     """
     _validate_laplacian_args(max_iter, tol, relaxation, boundary)
 
@@ -251,9 +244,9 @@ def fillnan_laplacian(
         finite = np.isfinite(arr)
         if finite.all() or not finite.any():
             return arr
-        if boundary == "wrap":
-            return fill_periodic_laplace(arr)
-        return fill_gaps_slice(arr, finite, "laplace", feature="fillnan_laplacian")
+        return fill_gaps_direct(
+            arr, mask=finite, method="laplace", periodic=(False, boundary == "wrap")
+        )
 
     return xr.apply_ufunc(
         _fill_slice,
@@ -278,9 +271,9 @@ def fillnan_biharmonic(
     """Fill NaNs in a 2-D lon/lat field by biharmonic inpainting: Δ²u = 0.
 
     Operates slice-by-slice along any leading dimensions with
-    ``functax.project.fill_gaps(method="biharmonic")`` (the ``[functax]``
-    extra): the masked pixels solve Δ²u = 0 with mirror edges and the other
-    pixels as boundary values. The optional ``mask`` follows scikit-image
+    ``functax.project.fill_gaps_direct(method="biharmonic")``, a sparse
+    direct solve on SciPy: the masked pixels solve Δ²u = 0 with mirror edges
+    and the other pixels as boundary values. The optional ``mask`` follows scikit-image
     semantics: ``True`` marks pixels to fill.
 
     Args:
@@ -298,7 +291,6 @@ def fillnan_biharmonic(
         slices pass through unchanged.
 
     Raises:
-        ImportError: If the ``[functax]`` extra is not installed.
         ValueError: If ``da`` or ``mask`` is missing the spatial dimensions.
     """
     _require_dims(da, lon, lat, name="da")
@@ -326,10 +318,8 @@ def fillnan_biharmonic(
         if solver_mask.all():
             msg = "fillnan_biharmonic needs a finite pixel outside the fill mask"
             raise ValueError(msg)
-        # fill_gaps never reads the values inside the solver mask.
-        out = fill_gaps_slice(
-            arr, ~solver_mask, "biharmonic", feature="fillnan_biharmonic"
-        )
+        # the solve never reads the values inside the solver mask.
+        out = fill_gaps_direct(arr, mask=~solver_mask, method="biharmonic")
         out = np.asarray(out, dtype=output_dtype)
         # Restore everything outside the caller's mask (including unrelated
         # NaNs and inf values) to its original input value.

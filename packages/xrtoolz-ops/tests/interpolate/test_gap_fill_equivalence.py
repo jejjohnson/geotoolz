@@ -4,7 +4,7 @@
 NumPy/SciPy/scikit-learn/scikit-image implementations at ``b3855d7``
 (``fixtures/make_gap_fill_fixtures.py``). Each case replays the inputs and
 compares at the tolerance the issue sets: 1e-10 for IDW and RBF, ``10 · tol``
-for the Laplace fill (SOR stopped at ``tol``; functax solves to √ε).
+for the Laplace fill (SOR stopped at ``tol``; functax solves directly).
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from xrops.interpolate import (
 )
 
 
-pytest.importorskip("functax.project")
+pytest.importorskip("functax.interp")
 
 FIXTURES = np.load(Path(__file__).parent / "fixtures" / "gap_fill_b3855d7.npz")
 
@@ -210,14 +210,10 @@ def test_dask_cube_fills_slice_by_slice(case: str) -> None:
     _assert_close(out.compute().values, FIXTURES[case], atol)
 
 
-@pytest.mark.parametrize("module", ["functax.project", "functax.interp"])
-def test_a_missing_functax_names_the_extra(monkeypatch, module) -> None:
-    monkeypatch.setitem(sys.modules, module, None)
+def test_a_missing_functax_names_the_extra(monkeypatch) -> None:
+    monkeypatch.setitem(sys.modules, "functax.interp", None)
     with pytest.raises(ImportError, match=r"xrtoolz-ops\[functax\]"):
-        if module == "functax.project":
-            fillnan_laplacian(_cube())
-        else:
-            fillnan_idw(_cube())
+        fillnan_idw(_cube())
 
 
 def test_biharmonic_without_a_finite_pixel_outside_the_mask_raises() -> None:
