@@ -332,6 +332,8 @@ project:
                   title: "V1.5 — PSD Plots & Resolved Scale"
                 - file: xarray/notebooks/validation_v2_data_representation.ipynb
                   title: "V2 — Data Representation"
+                - file: xarray/notebooks/validation_v3_lagrangian.ipynb
+                  title: "V3 — Currents Against Drifters"
                 - file: xarray/notebooks/validation_v4_process.ipynb
                   title: "V4 — Process Evaluation"
                 - file: xarray/notebooks/validation_v6_capstone.ipynb
