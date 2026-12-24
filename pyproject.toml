@@ -44,7 +44,7 @@ pipekit-train = { git = "https://github.com/jejjohnson/pipekit", subdirectory = 
 # not on PyPI either, so it comes from GitHub at a release tag. Its base
 # install is NumPy-only (geoarray's affine kernels); `functax[jax]` brings
 # the plans (geoops' `interp` extra).
-functax = { git = "https://github.com/jejjohnson/functax", branch = "feat/fill-gaps-direct" }
+functax = { git = "https://github.com/jejjohnson/functax", tag = "v0.0.20" }
 # geophysix (constants and closed-form Earth and air maths on any array library
 # and on DataArrays, JAX optional) is not on PyPI either, so it comes from GitHub
 # at a release tag, the one of the override in [tool.uv]. It and radiomax source
@@ -91,11 +91,11 @@ constraint-dependencies = [
 ]
 
 # tracerax v0.2.1 and integrix v0.0.13 fix functax v0.0.15 and geophysix v0.0.10
-# by URL, and diagnostix v0.0.14 fixes functax v0.0.16, which uv reports as conflicting with the tags above. This gives uv
-# their own requirements with those as version floors, so that they take the
-# workspace's tags. An override would do it too, but it would also bring
-# functax's JAX into every base install. Drop each one once
-# its library pins the tags above.
+# by URL, and diagnostix v0.0.14 fixes functax v0.0.16, which uv reports as
+# conflicting with the tags above. This gives uv their own requirements with
+# those as version floors, so that they take the workspace's tags. An override
+# would do it too, but it would also bring functax's JAX into every base
+# install. Drop each one once its library pins the tags above.
 [[tool.uv.dependency-metadata]]
 name = "diagnostix"
 version = "0.0.14"
@@ -188,7 +188,7 @@ dev = [
     # the published bases stay without them.
     "scikit-learn>=1.4",
     "jax>=0.4",
-    "functax[jax,scipy]>=0.0.19",
+    "functax[jax,scipy]>=0.0.20",
     # xrtoolz test fixtures (HTTP mocks, vector IO, Zarr round-trips).
     "httpx>=0.28.1",
     "geopandas>=1.1.3",

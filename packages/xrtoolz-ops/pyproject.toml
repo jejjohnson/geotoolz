@@ -36,7 +36,7 @@ dependencies = [
     # fills (functax.project.fill_gaps_direct). The Butterworth design and the
     # fills need its [scipy] extra. JAX stays behind the
     # [functax] extra.
-    "functax[scipy]>=0.0.19",
+    "functax[scipy]>=0.0.20",
     # Lazy/chunked xarray backend. Operators stay lazy where their kernel is
     # naturally per-chunk; the rest accept dask input and materialise
     # internally. See the Dask page in the docs for the per-operator tiers.
@@ -103,7 +103,7 @@ image = [
 # B1). functax is pre-PyPI: uv resolves it from the git tag in the root
 # [tool.uv.sources], and a pip install names that git URL as well (README).
 functax = [
-    "functax[jax,scipy]>=0.0.19",
+    "functax[jax,scipy]>=0.0.20",
 ]
 
 # ``pip install xrtoolz-ops[lagrangian]`` — tracerax, which moves the
@@ -160,7 +160,7 @@ dev = [
     # For the tests of the [sklearn] extra (xrops.learn, presets, KDE).
     "scikit-learn>=1.4",
     # For the tests of the [functax] extra (the gap fills and IDW).
-    "functax[jax,scipy]>=0.0.19",
+    "functax[jax,scipy]>=0.0.20",
     # For the tests of the [lagrangian] extra (particle advection).
     "tracerax>=0.2.1",
 ]
