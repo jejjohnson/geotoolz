@@ -1,6 +1,8 @@
-"""Tests for sklearn-backed kNN / IDW interpolation."""
+"""Tests for kNN / IDW interpolation."""
 
 from __future__ import annotations
+
+import sys
 
 import numpy as np
 import pytest
@@ -105,6 +107,23 @@ def test_haversine_uses_dateline_shortcut_unlike_euclidean() -> None:
 
     assert euclidean == pytest.approx(10.0)
     assert haversine == pytest.approx(1.0)
+
+
+def test_haversine_weighs_by_great_circle_angle_without_an_extra(monkeypatch) -> None:
+    for module in ("sklearn", "sklearn.neighbors", "jax", "functax.interp"):
+        monkeypatch.setitem(sys.modules, module, None)
+    # 90 and 30 degrees away: the angle weighs them 1:3, the chord 1:2.73
+    out = idw_to_points(
+        [-90.0, 30.0],
+        [0.0, 0.0],
+        [0.0, 4.0],
+        [0.0],
+        [0.0],
+        power=1.0,
+        metric="haversine",
+    )
+
+    assert out[0] == pytest.approx(3.0, abs=1e-9)
 
 
 def test_fillnan_idw_fills_smooth_hole_with_bounded_rmse() -> None:

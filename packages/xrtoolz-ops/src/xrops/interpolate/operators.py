@@ -146,9 +146,9 @@ class FillNaNLaplacian(Operator):
     """Wrap :func:`xrops.interpolate.fillnan_laplacian`.
 
     Args:
-        max_iter: Maximum red/black Gauss-Seidel sweeps.
-        tol: Absolute convergence tolerance for missing-cell updates.
-        relaxation: SOR relaxation factor. ``1.0`` is Gauss-Seidel.
+        max_iter: At least 1; no effect on the solve.
+        tol: At least 0; no effect on the solve.
+        relaxation: Between 0 and 2; no effect on the solve.
         boundary: ``"reflect"`` for Neumann edges, or ``"wrap"`` to wrap
             longitude edges while reflecting latitude edges.
         lon: Name of the longitude dimension.

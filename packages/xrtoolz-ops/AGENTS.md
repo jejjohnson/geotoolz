@@ -74,7 +74,7 @@ Design rules:
 | Package | Role |
 |---------|------|
 | `numpy` / `scipy` | Array computation, interpolation, spectral, signal processing |
-| `scikit-learn` | The `[sklearn]` extra: `xrops.learn`, the decomposition presets, nearest-neighbour regridding and KDE (imported when used) |
+| `scikit-learn` | The `[sklearn]` extra: `xrops.learn`, the decomposition presets and KDE (imported when used) |
 | `xarray` / `pandas` | Labeled N-dimensional data interface |
 | `rioxarray` / `pyproj` | CRS assignment, reprojection |
 | `regionmask` | Land/ocean/country masks |
