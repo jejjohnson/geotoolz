@@ -307,7 +307,7 @@ Conservation-budget operators (V4.2 / V4.3) need cell areas, widths, and volumes
 - `dx` (m) — zonal cell width
 - `dy` (m) — meridional cell width
 - `dz` (m) — vertical cell thickness (optional, depth grids only)
-- `cell_area` (m²) — `dx · dy`
+- `cell_area` (m²) — `dx · dy`, or on a sphere the exact `R² Δλ |sin φ₂ − sin φ₁|`
 - `cell_volume` (m³) — `cell_area · dz`, falling back to `cell_area` when `dz` is absent
 
 `face_metrics: xr.Dataset` carries:

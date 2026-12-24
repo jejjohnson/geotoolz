@@ -5,9 +5,9 @@ Public entrypoints route to the geometry-specific implementations in
 :mod:`xrops.grad._src.rectilinear`, and
 :mod:`xrops.grad._src.spherical`. Vector-calculus operators
 (``divergence``, ``curl``, ``laplacian``) are defined in terms of the
-per-axis :func:`partial`, with curvature corrections added for the
-spherical case so the result matches the equivalent ``metpy.calc``
-operators on lon/lat fields.
+per-axis :func:`partial`. On a sphere they take the flux form, as
+``gridax.divergence``, ``gridax.curl`` and ``gridax.laplacian`` do, so a
+diagnostic agrees with the same term in a model on that grid.
 """
 
 from __future__ import annotations
@@ -17,7 +17,6 @@ from typing import Any, Literal, cast
 
 import numpy as np
 import xarray as xr
-from jaxtyping import Float
 
 from xrops.grad._src import cartesian, rectilinear, spherical
 from xrops.grad._src.constants import EARTH_RADIUS
@@ -33,6 +32,9 @@ _GEOM_KWARGS: dict[str, frozenset[str]] = {
     "rectilinear": frozenset({"uniform_rtol"}),
     "spherical": frozenset({"lon", "lat", "radius", "ellipsoid", "uniform_rtol"}),
 }
+
+# |cos φ| below this is a pole, as in gridax
+_POLE = 1e-12
 
 Periodic = str | Sequence[str] | None
 NanPolicy = Literal["propagate", "adaptive"]
@@ -97,10 +99,10 @@ def _geom_kw_for(geometry: Geometry, geom_kw: dict[str, Any]) -> dict[str, Any]:
 
 
 def _sphere_only(geom_kw: dict[str, Any], what: str) -> None:
-    """The curvature terms of ``what`` are a sphere's; refuse an ellipsoid."""
+    """The flux form of ``what`` is a sphere's; refuse an ellipsoid."""
     if geom_kw.get("ellipsoid") is not None:
         raise NotImplementedError(
-            f"{what} keeps the spherical metric (its curvature terms are a "
+            f"{what} keeps the spherical metric (its flux form is a "
             "sphere's); ellipsoid= is for partial and gradient."
         )
 
@@ -326,13 +328,22 @@ def gradient(
     )
 
 
-def _broadcast_lat_factor(
-    factor_1d: Float[np.ndarray, "lat"], *, ref: xr.DataArray, lat: str
-) -> Float[np.ndarray, "..."]:
-    """Reshape a 1-D latitude-dependent factor to broadcast on ``ref``."""
-    shape = [1] * ref.ndim
-    shape[ref.get_axis_num(lat)] = factor_1d.size
-    return factor_1d.reshape(shape)
+def _cos_lat(da: xr.DataArray, lat: str) -> xr.DataArray:
+    """cos φ on the latitudes of ``da``, in float64, without attributes."""
+    cartesian._require_1d_coord(da[lat])
+    phi = np.deg2rad(np.asarray(da[lat].values, dtype=np.float64))
+    return xr.DataArray(np.cos(phi), dims=da[lat].dims, coords={lat: da[lat]})
+
+
+def _over_cos(da: xr.DataArray, cos: xr.DataArray) -> xr.DataArray:
+    """``da / cos φ``, NaN on a pole (as gridax), where the metric is singular."""
+    return da / cos.where(np.abs(cos) > _POLE)
+
+
+def _plain(out: xr.DataArray, *inputs: xr.DataArray) -> xr.DataArray:
+    """``out`` without its name, in the precision of ``inputs`` (float32 at least)."""
+    dtype = np.result_type(*(x.dtype for x in inputs), np.float32)
+    return out.astype(dtype, copy=False).rename(None)
 
 
 def divergence(
@@ -367,8 +378,7 @@ def divergence(
         periodic: Dimension name, or sequence of names, to treat as
             wrapping. Must be among ``dims``.
         nan_policy: ``"propagate"`` or ``"adaptive"``; see
-            :func:`partial`. Applies to each component's stencil; the
-            spherical curvature term is pointwise and inherits the mask.
+            :func:`partial`. Applies to each component's stencil.
         **geom_kw: Geometry-specific kwargs (``radius``, ``lon``, ``lat``,
             ``uniform_rtol``). Each is routed only to the backends that
             accept it, so ``radius`` may accompany a mixed geometry
@@ -384,16 +394,19 @@ def divergence(
             needs the lon/lat pair together.
 
     Notes:
-        The curvature correction ``-(v tan φ) / R`` is added whenever both
-        the longitude and latitude axes are spherical, so the result
-        matches :func:`metpy.calc.divergence` on lon/lat fields:
+        When the longitude and latitude axes are spherical, the meridional
+        term is the difference of the flux through a parallel, whose length
+        goes as cos φ. This is the form of ``gridax.divergence``:
 
         .. math::
 
             \nabla \cdot \mathbf{F} =
-            \frac{1}{R\cos\varphi} \frac{\partial F_x}{\partial \lambda}
-            + \frac{1}{R} \frac{\partial F_y}{\partial \varphi}
-            - \frac{F_y \tan\varphi}{R}
+            \frac{1}{R\cos\varphi} \left[
+            \frac{\partial F_x}{\partial \lambda}
+            + \frac{\partial (F_y \cos\varphi)}{\partial \varphi}
+            \right]
+
+        A pole itself is NaN.
 
     Example:
         The radial field ``F = (x, y)`` has constant divergence 2:
@@ -471,7 +484,7 @@ def divergence(
         raise ValueError(
             f"spherical axes {spherical_dims!r} must be exactly the "
             f"longitude/latitude pair ({lon!r}, {lat!r}): the metric "
-            "term -(v tan φ)/R couples the two, so neither can be "
+            "1/(R cos φ) ∂(v cos φ)/∂φ couples the two, so neither can be "
             "spherical on its own. Mark the remaining axes "
             "'rectilinear' or 'cartesian'."
         )
@@ -480,8 +493,14 @@ def divergence(
     for comp_name, dim, geom, acc in zip(
         components, dims, geometries, per_dim, strict=True
     ):
+        component = ds[comp_name]
+        flux = geom == "spherical" and dim == lat
+        if flux:
+            # 1/(R cos φ) ∂(v cos φ)/∂φ
+            cos = _cos_lat(component, lat)
+            component = component * cos
         d = partial(
-            ds[comp_name],
+            component,
             dim,
             geometry=geom,
             accuracy=acc,
@@ -490,22 +509,12 @@ def divergence(
             nan_policy=nan_policy,
             **_geom_kw_for(geom, geom_kw),
         )
+        if flux:
+            d = _over_cos(d, cos)
         total = d if total is None else total + d
     assert total is not None  # narrows Optional; only empty components trips this
 
-    if spherical_dims:
-        radius = geom_kw.get("radius", EARTH_RADIUS)
-        v = ds[components[dims.index(lat)]]
-        phi = np.deg2rad(np.asarray(v[lat].values))
-        tan_phi = _broadcast_lat_factor(np.tan(phi), ref=v, lat=lat)
-        curvature = -(v.data * tan_phi) / radius  # lazy on dask
-        total = total + xr.DataArray(
-            curvature,
-            dims=v.dims,
-            coords={k: v.coords[k] for k in v.coords},
-        )
-
-    return total.rename(None)
+    return _plain(total, *(ds[name] for name in components))
 
 
 def curl(
@@ -541,16 +550,16 @@ def curl(
         Scalar DataArray with the same dims/coords as the components.
 
     Notes:
-        For spherical geometry the curvature correction
-        ``+(u tan φ) / R`` is added so the result matches
-        :func:`metpy.calc.vorticity` on lon/lat fields:
+        For spherical geometry this is the flux form of ``gridax.curl``,
+        the circulation round a cell over its area; a pole itself is NaN:
 
         .. math::
 
             \zeta =
-            \frac{1}{R\cos\varphi} \frac{\partial v}{\partial \lambda}
-            - \frac{1}{R} \frac{\partial u}{\partial \varphi}
-            + \frac{u \tan\varphi}{R}
+            \frac{1}{R\cos\varphi} \left[
+            \frac{\partial v}{\partial \lambda}
+            - \frac{\partial (u \cos\varphi)}{\partial \varphi}
+            \right]
 
     Example:
         Rigid rotation ``F = (-y, x)`` has constant vorticity 2:
@@ -589,8 +598,13 @@ def curl(
         nan_policy=nan_policy,
         **geom_kw,
     )
+    east = ds[u_name]
+    if geometry == "spherical":
+        # 1/(R cos φ) ∂(u cos φ)/∂φ
+        cos = _cos_lat(east, geom_kw.get("lat", "lat"))
+        east = east * cos
     dudy = partial(
-        ds[u_name],
+        east,
         y_dim,
         geometry=geometry,
         accuracy=acc_y,
@@ -599,22 +613,9 @@ def curl(
         nan_policy=nan_policy,
         **geom_kw,
     )
-    out = dvdx - dudy
-
     if geometry == "spherical":
-        lat = geom_kw.get("lat", "lat")
-        radius = geom_kw.get("radius", EARTH_RADIUS)
-        u = ds[u_name]
-        phi = np.deg2rad(np.asarray(u[lat].values))
-        tan_phi = _broadcast_lat_factor(np.tan(phi), ref=u, lat=lat)
-        curvature = (u.data * tan_phi) / radius  # lazy on dask
-        out = out + xr.DataArray(
-            curvature,
-            dims=u.dims,
-            coords={k: u.coords[k] for k in u.coords},
-        )
-
-    return out.rename(None)
+        dudy = _over_cos(dudy, cos)
+    return _plain(dvdx - dudy, ds[u_name], ds[v_name])
 
 
 def laplacian(
@@ -636,11 +637,14 @@ def laplacian(
     ring. An axis too short to host a second-derivative stencil falls
     back to the composed form below, so short axes keep working.
 
-    The other geometries compose gradient followed by divergence so the
-    spherical curvature correction is inherited automatically. That
-    applies to *all* rectilinear grids, including those whose coordinate
-    is uniform enough to delegate each partial to the cartesian backend.
-    On those paths the second derivative is two stacked first-derivative
+    For ``geometry="spherical"`` it is the form of ``gridax.laplacian``,
+    ``[∂²f/∂λ² / cos²φ + ∂/∂φ(cos φ ∂f/∂φ) / cos φ] / R²``, also from
+    second-derivative stencils, with the same fallback for a short axis. A
+    pole itself is NaN.
+
+    A rectilinear grid composes gradient followed by divergence, also when
+    its coordinate is uniform enough to delegate each partial to the
+    cartesian backend. There the second derivative is two stacked first-derivative
     stencils, so pass ``accuracy=2`` (or higher) when you need the
     interior to reproduce polynomial fields exactly.
 
@@ -655,7 +659,7 @@ def laplacian(
         periodic: Dimension name, or sequence of names, to treat as
             wrapping. Must be among the differentiated dims.
         nan_policy: ``"propagate"`` or ``"adaptive"``; see
-            :func:`partial`. On the composed (non-cartesian) path it is
+            :func:`partial`. On the composed (rectilinear) path it is
             applied to both the gradient and the divergence stage, so a
             masked cell costs one halo rather than two.
         **geom_kw: Geometry-specific keyword arguments.
@@ -747,6 +751,19 @@ def laplacian(
         assert total is not None  # narrowed by the empty-dims guard above
         return total.rename(None)
 
+    if geometry == "spherical":
+        compact = _spherical_laplacian(
+            da,
+            target_dims,
+            accuracy=per_dim,
+            method=method,
+            periodic=wrap,
+            nan_policy=nan_policy,
+            **geom_kw,
+        )
+        if compact is not None:
+            return compact
+
     grad = gradient(
         da,
         dims=target_dims,
@@ -769,3 +786,66 @@ def laplacian(
         nan_policy=nan_policy,
         **geom_kw,
     )
+
+
+def _spherical_laplacian(
+    da: xr.DataArray,
+    dims: tuple[str, ...],
+    *,
+    accuracy: tuple[int, ...],
+    method: str,
+    periodic: frozenset[Hashable],
+    nan_policy: NanPolicy,
+    lon: str = "lon",
+    lat: str = "lat",
+    radius: float = EARTH_RADIUS,
+    ellipsoid: None = None,
+    uniform_rtol: float = 1e-6,
+) -> xr.DataArray | None:
+    """The Laplacian of ``gridax.laplacian`` on a sphere, any accuracy and policy.
+
+    ``∇²f = [∂²f/∂λ² / cos²φ + ∂/∂φ(cos φ ∂f/∂φ) / cos φ] / R²``
+
+    None when the axes cannot host a second-derivative stencil, or are not
+    the (lon, lat) pair, which the composed form then reports.
+    """
+    if sorted(dims) != sorted((lon, lat)):
+        return None
+    for dim in dims:
+        spherical._validate_dim(
+            da, dim, periodic=dim in periodic, lon=lon, lat=lat, rtol=uniform_rtol
+        )
+    acc = dict(zip(dims, accuracy, strict=True))
+
+    def second(values: Any, dim: str, axis: int, step: float) -> Any:
+        return cartesian._difference_dispatch(
+            values,
+            axis=axis,
+            step_size=step,
+            accuracy=acc[dim],
+            method=method,
+            derivative=2,
+            periodic=dim in periodic,
+            nan_policy=nan_policy,
+        )
+
+    for dim in dims:
+        try:
+            second(np.zeros(da.sizes[dim]), dim, 0, 1.0)
+        except ValueError:
+            return None
+
+    def d2(x: xr.DataArray, dim: str) -> xr.DataArray:
+        step = spherical._radian_step(da[dim], rtol=uniform_rtol)
+        return x.copy(data=second(x.data, dim, x.get_axis_num(dim), step))
+
+    f = da.astype(np.float64)
+    cos = _cos_lat(da, lat)
+    # cos φ where f is valid, so the three differences take one stencil
+    weight = xr.where(np.isfinite(f), cos, np.nan).transpose(*f.dims)
+    # ∂(c ∂f)[j] = (c[j+½] (f[j+1] - f[j]) - c[j-½] (f[j] - f[j-1])) / Δφ²
+    #            = ½ (δ²(c f) + c δ²f - f δ²c)[j],  c[j+½] = ½ (c[j] + c[j+1])
+    flux = 0.5 * (d2(weight * f, lat) + cos * d2(f, lat) - f * d2(weight, lat))
+    zonal = _over_cos(_over_cos(d2(f, lon), cos), cos)
+    out = (zonal + _over_cos(flux, cos)) / radius**2
+    return _plain(out.transpose(*da.dims), da)

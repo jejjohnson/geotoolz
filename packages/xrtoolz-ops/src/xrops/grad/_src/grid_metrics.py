@@ -104,6 +104,21 @@ def _face_widths_from_centres(coord: xr.DataArray) -> xr.DataArray:
     return xr.DataArray(face, dims=(coord.name,), coords={coord.name: coord})
 
 
+def _sine_widths(
+    ds: xr.Dataset, lat: xr.DataArray, width: xr.DataArray, *, bounded: bool
+) -> xr.DataArray:
+    """``|sin φ₂ - sin φ₁|`` between the edges of each cell, from degrees.
+
+    The edges are the CF bounds, or half a ``width`` either side of the centre.
+    """
+    bounds = _bounds_of(ds, lat) if bounded else None
+    if bounds is not None:
+        sines = np.sin(np.deg2rad(bounds))
+        return width.copy(data=np.abs(sines[:, 1] - sines[:, 0]))
+    # sin(φ + Δφ/2) - sin(φ - Δφ/2) = 2 cos φ sin(Δφ/2)
+    return 2.0 * np.cos(np.deg2rad(lat)) * np.sin(np.deg2rad(0.5 * width))
+
+
 def grid_metrics_from_coords(
     ds: xr.Dataset,
     *,
@@ -129,8 +144,9 @@ def grid_metrics_from_coords(
             working in 2-D mode.
         sphere: If ``True`` (default), apply spherical metric
             ``dx = R cos(φ) Δλ``, ``dy = R Δφ`` with degrees-to-radians
-            conversion. If ``False``, treat ``lon``/``lat`` as Cartesian
-            with units already in metres.
+            conversion, and the exact area of a lon/lat cell,
+            ``R² Δλ |sin φ₂ - sin φ₁|``. If ``False``, treat ``lon``/``lat``
+            as Cartesian with units already in metres.
         radius: Earth radius (m), used in spherical mode.
         use_bounds: Take a cell's width from the CF bounds that its
             coordinate names (``lat.attrs["bounds"] = "lat_bnds"``, in the
@@ -207,7 +223,12 @@ def grid_metrics_from_coords(
         dx_e = dlon_face.rename("dx_e")
         dy_n = dlat_face.rename("dy_n")
 
-    cell_area = (dx * dy).rename("cell_area")
+    if sphere:
+        # A = R² Δλ |sin φ₂ - sin φ₁|, the area of a lon/lat cell
+        sines = _sine_widths(ds, lat_c, dlat, bounded=lat_source == "bounds")
+        cell_area = (radius**2 * sines * (dlon * rad)).rename("cell_area")
+    else:
+        cell_area = (dx * dy).rename("cell_area")
     area_e = (dx_e * dy).rename("area_e")
     area_n = (dx * dy_n).rename("area_n")
 

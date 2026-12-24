@@ -111,6 +111,39 @@ def _validate_periodic_lon(
         )
 
 
+def _validate_dim(
+    da: xr.DataArray, dim: str, *, periodic: bool, lon: str, lat: str, rtol: float
+) -> None:
+    """Guard one differentiated axis of a lon/lat field.
+
+    Raises:
+        NotImplementedError: As `_validate_periodic_lon`.
+        ValueError: If a coordinate is missing, if ``dim`` is not one of the two
+            or not a 1-D dim of ``da``, or as `_validate_periodic_lon`.
+    """
+    if lon not in da.coords:
+        raise ValueError(f"Coordinate {lon!r} not present on DataArray.")
+    if lat not in da.coords:
+        raise ValueError(f"Coordinate {lat!r} not present on DataArray.")
+    if dim not in (lon, lat):
+        raise ValueError(
+            f"dim={dim!r} must be the lon coord ({lon!r}) or the lat "
+            f"coord ({lat!r}) for geometry='spherical'."
+        )
+    # Only the differentiated axis has to be 1-D here. The other coordinate
+    # is constrained further down, and only when its metric factor is
+    # actually used — a lat derivative is well defined even when lon has
+    # been collapsed to a scalar by e.g. ``da.sel(lon=...)``.
+    cartesian._require_1d_coord(da[dim])
+    if dim not in da.dims:
+        raise ValueError(
+            f"Dimension {dim!r} not present on DataArray with dims={da.dims}."
+        )
+
+    if periodic:
+        _validate_periodic_lon(da, dim, lon=lon, lat=lat, rtol=rtol)
+
+
 def spherical_partial(
     da: xr.DataArray,
     dim: str,
@@ -167,40 +200,20 @@ def spherical_partial(
         NotImplementedError: if ``order > 1``. Repeating the metric
             derivative is not the geometric second derivative — the
             metric factors do not commute with ``∂`` — so use
-            :func:`xrops.grad.laplacian`, which carries the curvature
-            corrections. Also if ``periodic`` is requested for the
+            :func:`xrops.grad.laplacian`, which has the metric of the
+            sphere. Also if ``periodic`` is requested for the
             latitude axis, which does not wrap.
     """
     cartesian._validate_order(order)
     cartesian._validate_nan_policy(nan_policy, method)
-    if lon not in da.coords:
-        raise ValueError(f"Coordinate {lon!r} not present on DataArray.")
-    if lat not in da.coords:
-        raise ValueError(f"Coordinate {lat!r} not present on DataArray.")
     if order > 1:
         raise NotImplementedError(
             f"order={order} is not supported for geometry='spherical': "
             "repeating the metric derivative 1/(R cos φ) ∂/∂λ is not the "
             "geometric second derivative. Use xrops.grad.laplacian, which "
-            "includes the curvature corrections."
+            "has the metric of the sphere."
         )
-    if dim not in (lon, lat):
-        raise ValueError(
-            f"dim={dim!r} must be the lon coord ({lon!r}) or the lat "
-            f"coord ({lat!r}) for geometry='spherical'."
-        )
-    # Only the differentiated axis has to be 1-D here. The other coordinate
-    # is constrained further down, and only when its metric factor is
-    # actually used — a lat derivative is well defined even when lon has
-    # been collapsed to a scalar by e.g. ``da.sel(lon=...)``.
-    cartesian._require_1d_coord(da[dim])
-    if dim not in da.dims:
-        raise ValueError(
-            f"Dimension {dim!r} not present on DataArray with dims={da.dims}."
-        )
-
-    if periodic:
-        _validate_periodic_lon(da, dim, lon=lon, lat=lat, rtol=uniform_rtol)
+    _validate_dim(da, dim, periodic=periodic, lon=lon, lat=lat, rtol=uniform_rtol)
 
     axis = da.get_axis_num(dim)
     step_rad = _radian_step(da[dim], rtol=uniform_rtol)
@@ -243,7 +256,7 @@ def spherical_partial(
     out_name = f"d{base}_{name_suffix}" if base is not None else None
 
     return xr.DataArray(
-        out,
+        out.astype(raw.dtype, copy=False),  # the metric factors are float64
         dims=da.dims,
         coords={k: da.coords[k] for k in da.coords},
         name=out_name,

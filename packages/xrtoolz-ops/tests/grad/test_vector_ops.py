@@ -92,41 +92,7 @@ def test_curl_2d_requires_two_components_two_dims():
         curl(ds, ("u", "v", "w"), dims=("x", "y"), geometry="cartesian")  # type: ignore[arg-type]
 
 
-# ---- spherical curvature corrections ------------------------------------
-
-
-def test_spherical_divergence_includes_curvature_term():
-    """The ``-(v tan φ)/R`` correction must be applied."""
-    ds = _spherical_uv()
-    div_with = divergence(
-        ds, ("u", "v"), dims=("lon", "lat"), geometry="spherical", accuracy=3
-    )
-    # Reproduce the un-corrected ``∂u/∂x + ∂v/∂y`` by dropping v's
-    # curvature contribution.
-    from xrops.grad import partial
-
-    du_dx = partial(ds["u"], "lon", geometry="spherical", accuracy=3)
-    dv_dy = partial(ds["v"], "lat", geometry="spherical", accuracy=3)
-    plain_sum = du_dx + dv_dy
-
-    diff = (div_with - plain_sum).values
-    phi = np.deg2rad(ds["lat"].values)
-    expected_curvature = -(ds["v"].values * np.tan(phi)[None, :]) / EARTH_RADIUS
-    np.testing.assert_allclose(diff, expected_curvature, atol=1e-15)
-
-
-def test_spherical_curl_includes_curvature_term():
-    ds = _spherical_uv()
-    z = curl(ds, ("u", "v"), dims=("lon", "lat"), geometry="spherical", accuracy=3)
-    from xrops.grad import partial
-
-    dvdx = partial(ds["v"], "lon", geometry="spherical", accuracy=3)
-    dudy = partial(ds["u"], "lat", geometry="spherical", accuracy=3)
-    plain = dvdx - dudy
-    diff = (z - plain).values
-    phi = np.deg2rad(ds["lat"].values)
-    expected_curvature = (ds["u"].values * np.tan(phi)[None, :]) / EARTH_RADIUS
-    np.testing.assert_allclose(diff, expected_curvature, atol=1e-15)
+# ---- sphere ---------------------------------------------------------------
 
 
 def test_spherical_divergence_3d_components_raises():

@@ -276,9 +276,14 @@ def test_shear_plus_curvature_vorticity_sums_to_relative_vorticity(ds_uv_grid):
     zc = curvature_vorticity(ds_uv_grid)["vort_curv"]
     # The sum is the vorticity of the velocity gradient, ∂v/∂x − ∂u/∂y + u tan φ / R;
     # relative_vorticity is the flux form of the same, equal to truncation.
-    from xrops.grad import curl
+    from xrops.grad import EARTH_RADIUS, partial
 
-    plain_zeta = curl(ds_uv_grid, ("u", "v"), dims=("lon", "lat"), geometry="spherical")
+    u, v = ds_uv_grid["u"], ds_uv_grid["v"]
+    plain_zeta = (
+        partial(v, "lon", geometry="spherical")
+        - partial(u, "lat", geometry="spherical")
+        + u * np.tan(np.deg2rad(u["lat"])) / EARTH_RADIUS
+    )
     interior = (zs + zc - plain_zeta).values[2:-2, 2:-2]
     np.testing.assert_allclose(interior, 0.0, atol=1e-18)
     np.testing.assert_allclose(

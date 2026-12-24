@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from xrops.grad import curl, divergence, gradient, laplacian, partial
+from xrops.grad import EARTH_RADIUS, curl, divergence, laplacian, partial
 
 
 def _vector_field(n: int = 24) -> xr.Dataset:
@@ -66,27 +66,19 @@ def test_laplacian_cartesian_per_dim_accuracy_matches_explicit_partials():
     np.testing.assert_allclose(got.values, expected.values, atol=0.0)
 
 
-def test_laplacian_spherical_per_dim_accuracy_matches_composition():
-    """The non-cartesian path forwards the tuple through gradient+divergence."""
-    lon = np.linspace(0.0, 20.0, 16)
-    lat = np.linspace(10.0, 30.0, 16)
-    grid_lon, grid_lat = np.meshgrid(lon, lat, indexing="xy")
-    f = xr.DataArray(
-        np.sin(np.deg2rad(grid_lon)) * np.cos(np.deg2rad(grid_lat)),
-        dims=("lat", "lon"),
-        coords={"lat": lat, "lon": lon},
-        name="f",
-    )
-    got = laplacian(f, geometry="spherical", accuracy=(1, 3))
-    grad = gradient(f, dims=("lon", "lat"), geometry="spherical", accuracy=(1, 3))
-    expected = divergence(
-        grad,
-        tuple(grad.data_vars),
-        dims=("lon", "lat"),
-        geometry="spherical",
-        accuracy=(1, 3),
-    )
-    np.testing.assert_allclose(got.values, expected.values, atol=0.0)
+def test_laplacian_spherical_accuracy_pairs_with_its_dims():
+    """Each entry of the tuple sets the error of its own axis."""
+    lon, lat = np.linspace(0.0, 20.0, 16), np.linspace(10.0, 30.0, 16)
+    zonal = np.sin(4 * np.deg2rad(lon)) * np.ones((16, 1))
+    f = xr.DataArray(zonal, dims=("lat", "lon"), coords={"lat": lat, "lon": lon})
+    exact = -16.0 * f / (EARTH_RADIUS * np.cos(np.deg2rad(f["lat"]))) ** 2
+
+    def error(accuracy: tuple[int, int]) -> float:
+        got = laplacian(f, geometry="spherical", accuracy=accuracy)
+        return float(np.abs(got - exact)[3:-3, 3:-3].max())
+
+    assert error((4, 1)) < 0.05 * error((1, 1))
+    np.testing.assert_allclose(error((1, 4)), error((1, 1)), rtol=1e-6)
 
 
 @pytest.mark.parametrize("bad", [(1,), (1, 2, 3)])
