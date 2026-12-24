@@ -283,7 +283,7 @@ def difference(
     ``method="central"`` the centred stencil of order ``accuracy + 1`` inside
     and forward / backward stencils of order ``accuracy`` on the edges,
     nothing wrapping around (``accuracy=1`` is ``numpy.gradient``'s
-    scheme). ``"forward"`` / ``"backward"`` use that stencil everywhere it
+    scheme); two samples hold the edge stencils alone. ``"forward"`` / ``"backward"`` use that stencil everywhere it
     fits and the other one-sided stencil where it does not.
 
     A stencil that reads a NaN returns NaN, so a masked cell costs a halo of
@@ -1403,16 +1403,21 @@ def _bounded(
         centre = difference_offsets(
             derivative=derivative, accuracy=accuracy, method="central"
         )
-        if size < len(centre):
+        if len(forward) <= size < len(centre):
+            # no point holds the centred stencil: the edges' one-sided ones meet,
+            # and the check below refuses a point that neither fits
+            regions = [(0, -centre[0], forward), (-centre[0], size, backward)]
+        elif size < len(centre):
             raise ValueError(
                 f"an axis of length {size} is shorter than the {len(centre)}-point "
                 f"central stencil (derivative {derivative}, accuracy {accuracy})"
             )
-        regions = [
-            (0, -centre[0], forward),
-            (-centre[0], size - centre[-1], centre),
-            (size - centre[-1], size, backward),
-        ]
+        else:
+            regions = [
+                (0, -centre[0], forward),
+                (-centre[0], size - centre[-1], centre),
+                (size - centre[-1], size, backward),
+            ]
     elif method in ("forward", "backward"):
         if size < len(forward):
             raise ValueError(
