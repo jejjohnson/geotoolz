@@ -332,3 +332,92 @@ def test_an_integer_raster_without_a_fill_keeps_its_zeros_valid() -> None:
     assert out.data.dtype == np.int16
     np.testing.assert_array_equal(np.asarray(out.data), data)
     assert bool(np.all(np.asarray(out.valid_mask())))
+
+
+def _dem_with_a_hole(n: int = 96) -> tuple[np.ndarray, np.ndarray]:
+    """A smooth 0-2500 m DEM, whole and with a NaN hole of radius 12 px."""
+    row, col = np.mgrid[:n, :n]
+    y, x = row / 256, col / 256
+    dem = 1250 + 1000 * np.sin(2 * np.pi * (1.3 * x + 0.2)) * np.cos(4.4 * y + 0.6)
+    whole = dem.astype(np.float32)
+    holed = whole.copy()
+    holed[(row - n // 2) ** 2 + (col - n // 2) ** 2 < 12**2] = np.nan
+    return whole, holed
+
+
+def _shifted(
+    values: np.ndarray, resampling: str, fill_value: float = np.nan
+) -> GeoArray:
+    """``values`` warped onto their own grid moved by (0.29, 0.37) px."""
+    dims = ("time", "band", "y", "x")[-values.ndim :]
+    scene = GeoArray(values, T, CRS, dims=dims, fill_value=fill_value)
+    moved = (T[0], 0.0, T[2] + 0.37 * T[0], 0.0, T[4], T[5] + 0.29 * T[4])
+    target = Grid(moved, CRS, values.shape[-2:])
+    return gz.geom.Reproject(target=target, resampling=resampling, engine="interp")(
+        scene
+    )
+
+
+def test_a_hole_does_not_leak_through_the_spline_prefilter() -> None:
+    """#896: zeros in the hole put the valid targets beside it up to 66 m off."""
+    from scipy.ndimage import distance_transform_edt
+
+    whole, holed = _dem_with_a_hole()
+    want = np.asarray(_shifted(whole, "cubic_spline").data)
+    got = np.asarray(_shifted(holed, "cubic_spline").data)
+    taps = np.asarray(_shifted(holed, "cubic").data)
+    # the pixels whose 16 taps touch the hole, as for the kernel with no prefilter
+    np.testing.assert_array_equal(np.isnan(got), np.isnan(taps))
+    distance = distance_transform_edt(~np.isnan(got))
+    error = np.abs(got - want)
+    assert error[(distance > 0) & np.isfinite(error)].max() < 0.5
+    assert error[(distance >= 2.5) & np.isfinite(error)].max() < 0.05
+
+
+def test_a_hole_in_one_frame_leaves_the_other_frames_alone() -> None:
+    whole, holed = _dem_with_a_hole(48)
+    clean = np.stack([np.stack([whole, whole + 1]), np.stack([whole, whole + 2])])
+    stack = clean.copy()
+    stack[0, 1] = holed
+    got = np.asarray(_shifted(stack, "cubic_spline").data)
+    want = np.asarray(_shifted(clean, "cubic_spline").data)
+    np.testing.assert_array_equal(got[1], want[1])
+    # a frame that is nodata throughout stays so
+    stack[0] = np.nan
+    assert np.isnan(np.asarray(_shifted(stack, "cubic_spline").data)[0]).all()
+
+
+@pytest.mark.parametrize("resampling", ["nearest", "bilinear", "cubic", "cubic_spline"])
+@pytest.mark.parametrize("dtype", [np.float32, np.uint16])
+def test_a_raster_without_nodata_is_the_plan_applied_as_it_is(
+    resampling: str, dtype: type, x64: ModuleType
+) -> None:
+    """No hole, nothing filled: H y to rounding."""
+    n = 24
+    values = np.random.default_rng(0).integers(1, 9000, (n, n)).astype(dtype)
+    got = np.asarray(_shifted(values, resampling, fill_value=0).data)
+    rows, cols = np.mgrid[0:n, 0:n]
+    moved = (T[0], 0.0, T[2] + 0.37 * T[0], 0.0, T[4], T[5] + 0.29 * T[4])
+    row = (moved[5] + T[4] * (rows.ravel() + 0.5) - T[5]) / T[4] - 0.5
+    col = (moved[2] + T[0] * (cols.ravel() + 0.5) - T[2]) / T[0] - 0.5
+    plan = gz.geom.coordinate_plan((n, n), row, col, scheme=resampling)
+    want = np.asarray(plan(values.ravel())).reshape(n, n)
+    inside = np.asarray(plan.valid).reshape(n, n)
+    np.testing.assert_allclose(
+        got[inside], want[inside].astype(got.dtype), rtol=1e-12, atol=0
+    )
+
+
+def test_a_hole_under_the_spline_is_the_same_on_jax_under_jit(x64: ModuleType) -> None:
+    eqx = pytest.importorskip("equinox")
+    _, holed = _dem_with_a_hole(48)
+    scene = GeoArray(holed.astype(np.float64), T, CRS, dims="y x", fill_value=np.nan)
+    op = gz.geom.Reproject(
+        target=_lonlat_target(), resampling="cubic_spline", engine="interp"
+    )
+    np.testing.assert_allclose(
+        np.asarray(eqx.filter_jit(op)(scene.to_jax()).data),
+        np.asarray(op(scene).data),
+        rtol=1e-12,
+        atol=0,
+    )
