@@ -373,51 +373,6 @@ def _select_by_finiteness(
     return np.where(finite_input, out, np.nan)
 
 
-def _difference_adaptive_chain(
-    values: Float[np.ndarray, "*shape"],
-    coord_values: Float[np.ndarray, " n"],
-    *,
-    axis: int,
-    accuracy: int,
-) -> Float[np.ndarray, "*shape"]:
-    """Adaptive first derivative against a non-uniform coordinate.
-
-    The rectilinear backend differentiates on the index grid and divides
-    by ``dx/di``. Numerator and denominator have to come from the *same*
-    stencil at every point: a one-sided ``df/di`` over a centred ``dx/di``
-    mixes two different local approximations, and on a stretched grid
-    that is silently wrong — for ``x = [0, 1, 3, ...]`` and ``f = x`` with
-    ``f[0]`` masked it returns ``(3-1)/((3-0)/2) = 4/3`` instead of 1.
-
-    So the quotient — not just the numerator — is the candidate that
-    :func:`_select_by_finiteness` picks between. The coordinate is finite
-    and monotonic by the time we get here, so only the numerator's NaNs
-    drive the selection.
-
-    Args:
-        values: Field to differentiate.
-        coord_values: The 1-D coordinate along ``axis``.
-        axis: Axis of ``values`` to differentiate.
-        accuracy: Stencil accuracy order.
-
-    Returns:
-        ``df/dx``, NaN wherever ``values`` is not finite.
-    """
-    shape = [1] * values.ndim
-    shape[axis] = coord_values.size
-
-    def candidate(method: str, acc: int) -> Float[np.ndarray, "*shape"]:
-        df_di = _difference(
-            values, axis=axis, step_size=1.0, accuracy=acc, method=method
-        )
-        dx_di = _difference(
-            coord_values, axis=0, step_size=1.0, accuracy=acc, method=method
-        )
-        return df_di / dx_di.reshape(shape)
-
-    return _select_by_finiteness(candidate, values, accuracy=accuracy)
-
-
 def _difference_dispatch(
     values: Float[np.ndarray, "*shape"],
     *,
@@ -539,7 +494,7 @@ def _coord_to_float(
     ``datetime64`` and ``timedelta64`` become float **seconds**;
     integer dtypes are anchored before widening; floats pass through.
     Only differences of the result are ever used (step sizes and the
-    rectilinear chain rule), so the shift is immaterial.
+    distances of the rectilinear stencils), so the shift is immaterial.
 
     The result is accumulated from **adjacent gaps** rather than from a
     full-span offset, because the full span is what overflows: nanosecond
