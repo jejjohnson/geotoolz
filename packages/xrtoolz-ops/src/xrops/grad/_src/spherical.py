@@ -272,7 +272,7 @@ def spherical_gradient(
         dims: Coordinates to differentiate. Defaults to ``(lon, lat)``;
             must be a subset of those two for ``geometry="spherical"``.
         accuracy: Scalar or per-dim tuple.
-        method: Forwarded to :func:`geoops.geom.difference`.
+        method: Forwarded to :func:`gridax.analysis.difference`.
         periodic: Set of coordinate names to wrap (longitude only).
         nan_policy: ``"propagate"`` or ``"adaptive"``.
         lon: Longitude coordinate name, forwarded to

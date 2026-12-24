@@ -5,9 +5,9 @@
 variables of a Dataset and add the result to it.
 
 Dims are named, steps come from the coordinates, and the stencils are
-geoops's (:func:`geoops.geom.difference`), so ``xrops.Gradient`` and
-``geoops.geom.Gradient2D`` give one set of numbers for one field (with
-``ellipsoid=`` matching geoops's geographic metric).
+gridax's (:func:`gridax.analysis.difference`), as geoops's are, so
+``xrops.Gradient`` and ``geoops.geom.Gradient2D`` give one set of numbers for
+one field (with ``ellipsoid=`` matching geoops's geographic metric).
 """
 
 from __future__ import annotations

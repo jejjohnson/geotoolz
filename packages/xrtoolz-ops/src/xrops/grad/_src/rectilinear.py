@@ -2,7 +2,7 @@
 
 Each differentiation dimension carries its own 1-D coordinate; spacing
 along that coordinate may vary point-to-point. The stencil of each point
-is solved for its actual distances (:func:`geoops.geom.difference` with
+is solved for its actual distances (:func:`gridax.analysis.difference` with
 ``coords=``), so it is exact for polynomials of the stencil's degree
 however uneven the spacing: 2 for the default centred stencil.
 
@@ -13,11 +13,10 @@ cartesian fast path.
 from __future__ import annotations
 
 from collections.abc import Hashable
-from typing import Any, Literal, cast
+from typing import Any
 
 import numpy as np
 import xarray as xr
-from geoops.geom import difference
 from jaxtyping import Float
 
 from xrops.grad._src import cartesian
@@ -40,23 +39,18 @@ def _difference(
     nan_policy: str,
 ) -> Any:
     """``df/dx`` against the coordinate, per chunk with its coordinate on dask."""
-    dtype = np.result_type(data.dtype, coord_values.dtype, np.float32)
 
     def on_array(values: Any, coords: Any) -> Any:
-        def candidate(method: str, accuracy: int) -> Any:
-            return difference(
-                values,
-                axis=axis,
-                coords=coords,
-                accuracy=accuracy,
-                method=cast("Literal['central', 'forward', 'backward']", method),
-            )
-
-        if nan_policy == "adaptive":
-            out = cartesian._select_by_finiteness(candidate, values, accuracy=accuracy)
-        else:
-            out = candidate(method, accuracy)
-        return np.asarray(out, dtype=dtype)
+        # float64 inside: the stencils' weights vary by orders of magnitude
+        out = cartesian._difference(
+            values.astype(np.result_type(values.dtype, np.float64), copy=False),
+            axis=axis,
+            accuracy=accuracy,
+            method=method,
+            nan_policy=nan_policy,
+            coords=coords,
+        )
+        return np.asarray(out, dtype=cartesian._output_dtype(values.dtype))
 
     if not cartesian._is_dask(data):
         return on_array(np.asarray(data), coord_values)
@@ -82,7 +76,6 @@ def _difference(
         coord,
         axis=axis,
         depth=cartesian._reach(derivative=1, accuracy=accuracy),
-        dtype=dtype,
     )
 
 

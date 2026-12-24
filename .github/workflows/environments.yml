@@ -614,8 +614,8 @@ jobs:
 
   # `pip install xrtoolz-ops` without extras: viz, metrics and ocn import
   # without cartopy (the optional `[maps]` extra), and the base pulls neither
-  # JAX nor scikit-learn (geostack gate B1). einx is allowed: geoops's
-  # kernels under xrops.grad need it.
+  # JAX nor scikit-learn (geostack gate B1). einx is allowed: geoops,
+  # whose operators xrops.lift applies, brings it.
   xrtoolz-ops-base:
     needs: scope
     if: >-

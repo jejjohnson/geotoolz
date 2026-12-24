@@ -47,7 +47,7 @@ Each package lives in `packages/<distribution>/src/<import name>/` with its own 
 | `xrops.lagrangian` | Particles — the trajectory Dataset schema and its validator, seeding on a grid, in a region or at points, advection, and the transport diagnostics (pair dispersion, residence time, connectivity, FTLE) over tracerax (`[lagrangian]` extra) and diagnostix |
 | `xrops.metrics` | Verification metrics — pixel, spectral (PSD, resolved scale), distributional, probabilistic, structural, object-based, physical, forecast, masked, multiscale, Diebold–Mariano, region/leadtime composites |
 | `xrops.transforms` | Fourier/DCT/wavelet transforms, signal decompositions, morphology, coordinate remapping, space/time/basis encoders |
-| `xrops.grad` | Finite-difference calculus on labeled grids (`partial`, `gradient`, `divergence`, `curl`, `laplacian`; `Gradient`, `Difference`, `Laplacian`, `Divergence` and `Curl` operators) over geoops's difference kernels; cartesian, rectilinear and spherical (sphere by default, `ellipsoid=` for an ellipsoidal metric) |
+| `xrops.grad` | Finite-difference calculus on labeled grids (`partial`, `gradient`, `divergence`, `curl`, `laplacian`; `Gradient`, `Difference`, `Laplacian`, `Divergence` and `Curl` operators) over gridax's difference kernels; cartesian, rectilinear and spherical (sphere by default, `ellipsoid=` for an ellipsoidal metric) |
 | `xrops.learn` | scikit-learn on xarray over `pipekit_array.Estimator`: `XarrayEstimator` (Dataset variables as one feature table, DataTree per node or pooled) and the `.sklearn` accessor |
 | `xrops.inference` | `ModelOp` inference wrappers (duck-typed; sklearn/JAX adapters). Not re-exported at top level — import explicitly |
 | `xrops.utils` | Shared helpers — finite-mask utilities, grid spacing/resolution, validation guards, `ReduceDims` |
@@ -80,7 +80,7 @@ Design rules:
 | `regionmask` | Land/ocean/country masks |
 | `gridax` / `diagnostix` | Collocated grids and their calculus, and the diagnostics, spectra and scores built on them (`xrops._src.collocated.on_grid` runs a kernel of theirs on a DataArray) |
 
-xrops's calculus is `xrops.grad`, on geoops's difference kernels (`geotoolz-ops`, which also brings einx); no xrtoolz base install depends on JAX. JAX arrives only with the `xrtoolz-ops[functax]` extra, behind the gap fills and IDW, and the `[lagrangian]` one, behind the particles of `xrops.lagrangian`; AGENTS.md ("JAX and `jax.jit`") says where a jit is allowed. PyTorch and sklearn *models* remain non-dependencies — `ModelOp` uses duck typing so the user installs only what they need.
+xrops's calculus is `xrops.grad`, on gridax's difference kernels; no xrtoolz base install depends on JAX. JAX arrives only with the `xrtoolz-ops[functax]` extra, behind the gap fills and IDW, and the `[lagrangian]` one, behind the particles of `xrops.lagrangian`; AGENTS.md ("JAX and `jax.jit`") says where a jit is allowed. PyTorch and sklearn *models* remain non-dependencies — `ModelOp` uses duck typing so the user installs only what they need.
 
 ## Common Commands
 

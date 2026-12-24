@@ -12,7 +12,7 @@ $$
 \Delta\phi=\nabla\cdot\nabla\phi.
 $$
 
-The stencils are geoops's diagnostic difference kernel (`geoops.geom.difference`, geostack OP-O7), so a field gives the same numbers in `xrops.grad` and `geoops.geom`. On a lon/lat grid the metric is a sphere of radius `EARTH_RADIUS` by default; `ellipsoid="WGS84"` on `partial`, `gradient`, `Gradient` and `Difference` uses that ellipsoid's radii, as geoops does on a geographic CRS.
+The stencils are gridax's (`gridax.analysis.difference` and `adaptive_difference`), which geoops's calculus operators use too, so a field gives the same numbers in `xrops.grad` and `geoops.geom`. On a lon/lat grid the metric is a sphere of radius `EARTH_RADIUS` by default; `ellipsoid="WGS84"` on `partial`, `gradient`, `Gradient` and `Difference` uses that ellipsoid's radii, as geoops does on a geographic CRS.
 
 ## Operators
 

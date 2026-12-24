@@ -183,16 +183,16 @@ def test_undifferentiable_axis_still_reports_itself():
 
 def test_pass_count_stays_within_three_times_accuracy(monkeypatch):
     """The documented upper bound, pinned on a maximally fragmented mask."""
-    from xrops.grad._src import cartesian
+    from gridax._src.analysis import differences
 
     calls: list[tuple[str, int]] = []
-    original = cartesian._difference_maybe_periodic
+    original = differences.difference
 
     def counted(*args, **kwargs):
         calls.append((kwargs["method"], kwargs["accuracy"]))
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(cartesian, "_difference_maybe_periodic", counted)
+    monkeypatch.setattr(differences, "difference", counted)
 
     accuracy = 3
     x = np.linspace(0.0, 20.0, 21)
@@ -273,16 +273,16 @@ def test_non_uniform_interior_matches_propagate():
 
 def test_clean_field_costs_a_single_stencil_pass(monkeypatch):
     """Nothing to fill, so the forward/backward passes must not run."""
-    from xrops.grad._src import cartesian
+    from gridax._src.analysis import differences
 
     calls: list[str] = []
-    original = cartesian._difference_maybe_periodic
+    original = differences.difference
 
     def counted(*args, **kwargs):
         calls.append(kwargs["method"])
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(cartesian, "_difference_maybe_periodic", counted)
+    monkeypatch.setattr(differences, "difference", counted)
 
     x = np.linspace(0.0, 4.0, 24)
     da = xr.DataArray(np.sin(x), dims=("x",), coords={"x": x}, name="f")
