@@ -5,7 +5,7 @@ version: 0.2.0
 
 :::{note} This is the design; the code is in xrops
 The detectors, the matching and the scores are built, in `xrops.phenomena` and
-`xrops.metrics.object`: [their page](../../api/phenomena.md) has the signatures and
+`xrops.metrics.object`; their page in the API reference has the signatures and
 snippets that run. The names and arguments below are those of the design.
 :::
 

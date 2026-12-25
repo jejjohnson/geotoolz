@@ -58,7 +58,7 @@ radiomax = { git = "https://github.com/jejjohnson/radiomax", tag = "v0.0.18" }
 # diagnostics built on it) are not on PyPI either, and source pipekit at the tag
 # above: they move with it.
 gridax = { git = "https://github.com/jejjohnson/gridax", subdirectory = "packages/gridax", tag = "gridax-v0.4.8" }
-diagnostix = { git = "https://github.com/jejjohnson/diagnostix", rev = "b8f307e40e03990e5fd2941c9f533f7f09442138" }
+diagnostix = { git = "https://github.com/jejjohnson/diagnostix", rev = "6babc1a2dc5d436a8313fd448091430b4e1f678e" }
 # tracerax (particles in JAX: advection, residence, connectivity, FTLE), behind
 # xrops's `lagrangian` extra. See its dependency-metadata below.
 tracerax = { git = "https://github.com/jejjohnson/tracerax", tag = "v0.2.3" }

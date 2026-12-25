@@ -135,6 +135,23 @@ class TestDetectMarineHeatwaves:
         longest = waves["duration"].max().values
         assert longest == np.timedelta64(20, "D")
 
+    def test_a_model_without_leap_days_against_a_reference_with_them(self) -> None:
+        ds = season(years=4)
+        when = ds["time"].dt
+        dates = (100.0 * when.month + when.day) * xr.ones_like(ds["sst"])
+        ds = dates.transpose("time", "lat", "lon").to_dataset(name="sst")
+        clim = heatwave_climatology(ds, half_window=0, smoothing=1)
+        # every day 3 above its own date, and 2 above the threshold
+        clim["threshold"] = clim["climatology"] + 1.0
+        model = (ds + 3.0).convert_calendar("noleap", use_cftime=True)
+        waves = detect_marine_heatwaves(model, climatology=clim)
+        assert waves.sizes["event"] == 1
+        np.testing.assert_allclose(waves["intensity_max"], 3.0)
+        days = xr.date_range("2001-01-01", periods=30, calendar="360_day")
+        other = ds.isel(time=slice(30)).assign_coords(time=days)
+        with pytest.raises(ValueError, match="calendar of the data 360"):
+            detect_marine_heatwaves(other, climatology=clim)
+
     def test_bad_input(self) -> None:
         ds = season(years=2)
         with pytest.raises(ValueError, match="one map for each day"):

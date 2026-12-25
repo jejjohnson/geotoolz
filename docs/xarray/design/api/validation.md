@@ -24,7 +24,7 @@ succeed at the module import but fail on the symbol. Sibling
 packages `xrtoolz.budgets`,
 `xrtoolz.lagrangian`, and `xrtoolz.viz.validation` are still
 proposed layouts and not yet on the export surface. The event detectors and
-their scores are built: see [`xrops.phenomena`](../../api/phenomena.md) and
+their scores are built: see `xrops.phenomena` and
 `xrops.metrics.object`.
 :::
 

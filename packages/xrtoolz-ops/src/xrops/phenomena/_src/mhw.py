@@ -11,6 +11,7 @@ from typing import Any
 import numpy as np
 import xarray as xr
 from diagnostix.climate import (
+    calendar_day,
     climatology,
     percentile_climatology,
     runs,
@@ -90,6 +91,26 @@ def heatwave_climatology(
     return out.transpose("dayofyear", ...)
 
 
+def _day_in(times: xr.DataArray, n_days: int) -> xr.DataArray:
+    """The day of each date in a climatology of ``n_days``.
+
+    Raises:
+        ValueError: If the climatology is of a calendar with other dates.
+    """
+    own = DAYS_OF_YEAR.get(times.dt.calendar, 366)
+    if own == n_days:
+        day = day_of_year(times)
+    elif (own, n_days) == (365, 366):
+        # the same dates but 29 February, which is 60 in the climatology
+        day = calendar_day(times.dt.month, times.dt.day).rename("dayofyear")
+    else:
+        raise ValueError(
+            f"the climatology has {n_days} days and the calendar of the data {own}: "
+            "convert the data with ds.convert_calendar first"
+        )
+    return day.drop_vars("dayofyear", errors="ignore")
+
+
 def detect_marine_heatwaves(
     ds: xr.Dataset,
     *,
@@ -114,7 +135,8 @@ def detect_marine_heatwaves(
         climatology: ``climatology`` and ``threshold``, as `heatwave_climatology`
             gives them. If not given, they are those of ``ds``. To score a model,
             give both datasets the climatology of the reference, or a bias is lost
-            in the model's own threshold.
+            in the model's own threshold. Data without leap days can take one
+            with them.
         percentile: The percentile of the threshold, 0 to 100; it has no effect
             with a ``climatology``.
         min_duration: The shortest heatwave of a cell, days.
@@ -128,7 +150,8 @@ def detect_marine_heatwaves(
 
     Raises:
         ValueError: If the times are not one day apart, or ``climatology`` has no
-            ``climatology`` and ``threshold`` on ``dayofyear``.
+            ``climatology`` and ``threshold`` on ``dayofyear``, or is of another
+            calendar.
 
     References:
         Hobday et al. (2016), https://doi.org/10.1016/j.pocean.2015.12.014
@@ -169,7 +192,7 @@ def detect_marine_heatwaves(
     # arithmetic would drop the cells that only one of them has
     xr.align(sst, daily, join="exact", exclude={"time", "dayofyear"})
     # --- the climatology on each date, NaN where it has no such day ---
-    day = day_of_year(sst["time"]).drop_vars("dayofyear", errors="ignore")
+    day = _day_in(sst["time"], int(daily["dayofyear"].max()))
     wanted = np.unique(np.concatenate([daily["dayofyear"].values, day.values]))
     daily = daily.reindex(dayofyear=wanted).sel(dayofyear=day).drop_vars("dayofyear")
     daily = daily.transpose(*sst.dims)

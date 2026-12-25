@@ -1071,7 +1071,7 @@ wheels = [
 [[package]]
 name = "diagnostix"
 version = "0.0.14"
-source = { git = "https://github.com/jejjohnson/diagnostix?rev=b8f307e40e03990e5fd2941c9f533f7f09442138#b8f307e40e03990e5fd2941c9f533f7f09442138" }
+source = { git = "https://github.com/jejjohnson/diagnostix?rev=6babc1a2dc5d436a8313fd448091430b4e1f678e#6babc1a2dc5d436a8313fd448091430b4e1f678e" }
 dependencies = [
     { name = "functax" },
     { name = "geophysix" },
@@ -7814,7 +7814,7 @@ typecheck = [
 requires-dist = [
     { name = "cartopy", marker = "extra == 'maps'", specifier = ">=0.22" },
     { name = "dask", extras = ["array"], specifier = ">=2024.10" },
-    { name = "diagnostix", git = "https://github.com/jejjohnson/diagnostix?rev=b8f307e40e03990e5fd2941c9f533f7f09442138" },
+    { name = "diagnostix", git = "https://github.com/jejjohnson/diagnostix?rev=6babc1a2dc5d436a8313fd448091430b4e1f678e" },
     { name = "functax", extras = ["scipy"], git = "https://github.com/jejjohnson/functax?tag=v0.0.23" },
     { name = "geopandas", marker = "extra == 'vector'", specifier = ">=1.1.3" },
     { name = "geophysix", git = "https://github.com/jejjohnson/geophysix?tag=v0.0.14" },
