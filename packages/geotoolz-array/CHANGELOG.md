@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.2](https://github.com/jejjohnson/geotoolz/compare/geotoolz-array-v0.6.1...geotoolz-array-v0.6.2) (2026-12-25)
+
+
+### Features
+
+* **ops:** display hooks for carriers, fitted operators and docs ([#957](https://github.com/jejjohnson/geotoolz/issues/957)) ([f74b797](https://github.com/jejjohnson/geotoolz/commit/f74b797feef32aa61f522dc2af075ae0ac878d44)), refs [#939](https://github.com/jejjohnson/geotoolz/issues/939)
+
 ## [0.6.1](https://github.com/jejjohnson/geotoolz/compare/geotoolz-array-v0.6.0...geotoolz-array-v0.6.1) (2026-11-25)
 
 

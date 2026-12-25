@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.21.0](https://github.com/jejjohnson/geotoolz/compare/geotoolz-ops-v0.20.1...geotoolz-ops-v0.21.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **patcher:** the valid_mask of a matched patch over a GeoArray is one value per pixel, (H, W) or (T, H, W), and False where any band is nodata. It had the data's shape, (C, H, W), one value per band.
+* **geom:** geoops.geom no longer exports difference, adaptive_difference, the *_1d, *_2d and *_3d calculus functions, difference_offsets, difference_coeffs and nonuniform_coeffs. Call gridax.analysis, gridax.stencils, or gridax.gradient, divergence, curl and laplacian on a collocated grid.
+* **geom:** Resample and Resize no longer take anti_aliasing; "bicubic" now means cubic instead of skimage's order 2; float outputs lose the removed blur and the edge ring; the operators need the raster extra instead of morph.
+* **ops:** WriteZarr no longer writes crs, transform and fill_value as group attributes; the georeference is the spatial_ref coordinate of the CF group, read with GeoArray.from_xarray.
+* **ops:** geoops.plume and geoops.matched_filter are removed; import from plumax.geo and radtrax.geo.
+
+### Features
+
+* **geom:** add coordinate_plan, a functax plan at fractional pixel positions, with its adjoint ([#867](https://github.com/jejjohnson/geotoolz/issues/867)) ([8bbf90e](https://github.com/jejjohnson/geotoolz/commit/8bbf90e86381834a3311b892e89c4b7e23a011ab))
+* **geom:** add TerrainCorrect, Sentinel-1 GRD geocoding and terrain flattening onto a DEM grid ([#870](https://github.com/jejjohnson/geotoolz/issues/870)) ([d66f306](https://github.com/jejjohnson/geotoolz/commit/d66f30608ea1e6c9394b67b78811dbf30a3e9fae))
+* **geom:** add ToEllipsoidal, geoid heights to WGS84 ellipsoidal heights with PROJ's EGM2008 grid ([#868](https://github.com/jejjohnson/geotoolz/issues/868)) ([05f014d](https://github.com/jejjohnson/geotoolz/commit/05f014ded92afc67397acd5b54549b49ef59a1a4))
+* **io:** add WriteIcechunk, which writes a scene's arrays as one group, commits, and returns the snapshot id ([#878](https://github.com/jejjohnson/geotoolz/issues/878)) ([5c3e4fb](https://github.com/jejjohnson/geotoolz/commit/5c3e4fbf9795d5418e1cb4b052219f13570067db)), refs [#873](https://github.com/jejjohnson/geotoolz/issues/873)
+* **ops:** display hooks for carriers, fitted operators and docs ([#957](https://github.com/jejjohnson/geotoolz/issues/957)) ([f74b797](https://github.com/jejjohnson/geotoolz/commit/f74b797feef32aa61f522dc2af075ae0ac878d44)), refs [#939](https://github.com/jejjohnson/geotoolz/issues/939)
+
+
+### Bug Fixes
+
+* **cloud:** merge_resolver picks the rebase resolver by spec version ([#942](https://github.com/jejjohnson/geotoolz/issues/942)) ([1f96c15](https://github.com/jejjohnson/geotoolz/commit/1f96c157956ce8fc481670962320ffc3551f8206)), refs [#899](https://github.com/jejjohnson/geotoolz/issues/899)
+* **geom:** a source a fraction of a pixel off the target grid lands where GDAL puts it ([#893](https://github.com/jejjohnson/geotoolz/issues/893)) ([18ee5b4](https://github.com/jejjohnson/geotoolz/commit/18ee5b470a1cda35e40a3d11a29c8def62e7266c)), refs [#888](https://github.com/jejjohnson/geotoolz/issues/888)
+* **geom:** difference two samples with the edge stencils ([#609](https://github.com/jejjohnson/geotoolz/issues/609)) ([#973](https://github.com/jejjohnson/geotoolz/issues/973)) ([02d426d](https://github.com/jejjohnson/geotoolz/commit/02d426d086897063af5b8b58f9362963c272c2d0))
+* **geom:** keep holes out of the cubic_spline warp's prefilter ([#896](https://github.com/jejjohnson/geotoolz/issues/896)) ([#971](https://github.com/jejjohnson/geotoolz/issues/971)) ([7074c7f](https://github.com/jejjohnson/geotoolz/commit/7074c7fb5201576db7e1ae862007b7b3914ca4f3))
+* **geom:** the Resample and Resize operators match GDAL, leave nodata out and keep integer bands ([#894](https://github.com/jejjohnson/geotoolz/issues/894)) ([7203b07](https://github.com/jejjohnson/geotoolz/commit/7203b070d29f91cb32c0acceaa8ffda503e52f5c)), refs [#887](https://github.com/jejjohnson/geotoolz/issues/887) [#611](https://github.com/jejjohnson/geotoolz/issues/611)
+* **geom:** warp in blocks of rows under engine="interp", in bounded memory ([#895](https://github.com/jejjohnson/geotoolz/issues/895)) ([#972](https://github.com/jejjohnson/geotoolz/issues/972)) ([5543941](https://github.com/jejjohnson/geotoolz/commit/554394168997768c6c9a57f915d2552969a3057f))
+* **io:** the io readers accept an open dataset of any rasterio-compatible backend ([#891](https://github.com/jejjohnson/geotoolz/issues/891)) ([c3e2025](https://github.com/jejjohnson/geotoolz/commit/c3e20252bfcc7884ed3c2dac4d37515e5dc6149a)), refs [#889](https://github.com/jejjohnson/geotoolz/issues/889)
+* **ops:** the WriteZarr sink writes the CF georeference and takes a store object ([49f3327](https://github.com/jejjohnson/geotoolz/commit/49f3327f23bf4b00660612c9a1b409ba349f1245))
+* **restore:** solve the Laplace and biharmonic gap fills on the holes alone ([#897](https://github.com/jejjohnson/geotoolz/issues/897)) ([#970](https://github.com/jejjohnson/geotoolz/issues/970)) ([ff2e416](https://github.com/jejjohnson/geotoolz/commit/ff2e416acce4c933cc8e4be9e7f6049b7436c393))
+
+
+### Code Refactoring
+
+* **geom:** take the calculus stencils from gridax ([#977](https://github.com/jejjohnson/geotoolz/issues/977)) ([d95da54](https://github.com/jejjohnson/geotoolz/commit/d95da5480195bf4a2b9ab86f73c6a283b1c436c1))
+* **patcher:** one nodata rule, GeoArray.valid_mask, in geoops and geopatcher ([#980](https://github.com/jejjohnson/geotoolz/issues/980)) ([9672461](https://github.com/jejjohnson/geotoolz/commit/9672461a71437096b0b28ab1654b2972362a9784)), refs [#634](https://github.com/jejjohnson/geotoolz/issues/634)
+
+
+### Miscellaneous
+
+* **ops:** remove geoops.plume and geoops.matched_filter ([#857](https://github.com/jejjohnson/geotoolz/issues/857)) ([6b4443a](https://github.com/jejjohnson/geotoolz/commit/6b4443a5dc059b521bc4d265b6863f8e9614d76b)), refs [#482](https://github.com/jejjohnson/geotoolz/issues/482) [#483](https://github.com/jejjohnson/geotoolz/issues/483)
+
 ## [0.20.1](https://github.com/jejjohnson/geotoolz/compare/geotoolz-ops-v0.20.0...geotoolz-ops-v0.20.1) (2026-11-26)
 
 
