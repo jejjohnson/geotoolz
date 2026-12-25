@@ -147,7 +147,9 @@ def check_span(span: tuple[float, float] | None, first: float, last: float) -> N
     if span is None:
         return
     low, high = span
-    if min(first, last) < low or max(first, last) > high:
+    # a sum of decimal seconds rounds; `flow` clips the time to the span
+    rounding = 1e-6
+    if min(first, last) < low - rounding or max(first, last) > high + rounding:
         raise ValueError(
             "the run leaves the times of the velocity: it covers "
             f"{min(first, last):g} s to {max(first, last):g} s from the release, "
@@ -155,7 +157,7 @@ def check_span(span: tuple[float, float] | None, first: float, last: float) -> N
         )
 
 
-def state(position: np.ndarray, feature: str) -> Any:
+def state(position: Any, feature: str, *, release_time: Any = 0.0) -> Any:
     """Particles at (longitude, latitude), inactive where a position is NaN."""
     jnp = require("jax.numpy", feature)
     particles = require("tracerax.particles", feature)
@@ -164,6 +166,6 @@ def state(position: np.ndarray, feature: str) -> Any:
         position=jnp.asarray(position),
         velocity=jnp.zeros(position.shape),
         mass=jnp.ones(n_particles),
-        release_time=jnp.zeros(n_particles),
-        active=jnp.asarray(np.isfinite(position).all(axis=1)),
+        release_time=jnp.full(n_particles, release_time, dtype=float),
+        active=jnp.isfinite(position).all(axis=1),
     )
