@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.15.0](https://github.com/jejjohnson/geotoolz/compare/geotoolz-v0.14.0...geotoolz-v0.15.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **contracts:** `xrproducts.types` is gone and `xrproducts` no longer re-exports its names: import them from `geocontracts` (`Request`, `Station` and `StationCollection` stay in `xrproducts`). The functions of `xrops.cf` are in `geocontracts.cf`; its operators stay. `xrops.ocn.validate_ssh` and `validate_velocity` are gone: use `ValidateSSH` and `ValidateVelocity`, which now write the registry's attributes, so the standard names become `sea_surface_height_above_geoid`, `eastward_sea_water_velocity` and `northward_sea_water_velocity`.
+* **products:** the preset factories and `geotoolz-products[operators]` (and `geotoolz[operators]`) are gone. Build the operator from the data: `goes.TrueColor()` is `gz.viz.RGBRecipe(**goes.recipes.TRUE_COLOR.kwargs)`, `goes.NDVI()` is `gz.indices.NDVI(**goes.presets.NDVI)`, `SyntheticGreen()` and `HybridGreen()` are `gz.spectral.BandMath(**...presets.SYNTHETIC_GREEN)` and `HYBRID_GREEN`, `MaskClouds(conservative=True)` is `gz.qa.MaskClouds(**...presets.MASK_CLOUDS_CONSERVATIVE)`, and `ParallaxCorrect(...)` is `gz.geom.GeostationaryParallaxCorrect(**...presets.PARALLAX, ...)`.
+
+### Features
+
+* **contracts:** add geotoolz-contracts, the types readers and operators share ([#953](https://github.com/jejjohnson/geotoolz/issues/953)) ([829e5ab](https://github.com/jejjohnson/geotoolz/commit/829e5ab28c6156093bb18ce6cc39ffaf4b20aa36))
+
+
+### Code Refactoring
+
+* **products:** sensor presets become plain data; drop the [operators] extra ([#952](https://github.com/jejjohnson/geotoolz/issues/952)) ([9766eaa](https://github.com/jejjohnson/geotoolz/commit/9766eaa8049b57c432bf1803991e698963b805eb))
+
 ## [0.14.0](https://github.com/jejjohnson/geotoolz/compare/geotoolz-v0.13.0...geotoolz-v0.14.0) (2026-10-27)
 
 

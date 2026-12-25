@@ -1,6 +1,6 @@
 [project]
 name = "geotoolz-contracts"
-version = "0.0.0"
+version = "0.1.0"
 description = "What data on an edge must be: the CF variable registry, bounding boxes and time ranges, and contracts of level × variable × shape."
 authors = [
     {name="J. Emmanuel Johnson", email="jemanjohnson34@gmail.com"},

@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.8.0](https://github.com/jejjohnson/geotoolz/compare/geotoolz-products-v0.7.1...geotoolz-products-v0.8.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **products:** Carbon Mapper functions take `bbox=BBox` and `time=TimeRange` (also `published_at`, `created_at`, `modified_at`) in place of tuples and RFC 3339 strings; `goes.aws.list_files` and `himawari.aws.list_segments` / `list_l2` take `time=TimeRange` in place of `start` and `end`; `read_window` of the Carbon Mapper rasters takes `bbox`. An explicit credentials `path` is now read before the environment for CMEMS and AEMET, as it was for CDS.
+* **products:** the distribution xrtoolz-products and the import xrproducts are gone, with no alias. A provider's names are in its subpackage (xrproducts.CDSSource is geoproducts.cds.CDSSource) and the shared ones in geoproducts; the extras keep their names on geotoolz-products. The cache moves from ~/.cache/xrproducts and XRPRODUCTS_CACHE to ~/.cache/geoproducts and GEOPRODUCTS_CACHE, so cached files are downloaded again once.
+* **products:** the preset factories and `geotoolz-products[operators]` (and `geotoolz[operators]`) are gone. Build the operator from the data: `goes.TrueColor()` is `gz.viz.RGBRecipe(**goes.recipes.TRUE_COLOR.kwargs)`, `goes.NDVI()` is `gz.indices.NDVI(**goes.presets.NDVI)`, `SyntheticGreen()` and `HybridGreen()` are `gz.spectral.BandMath(**...presets.SYNTHETIC_GREEN)` and `HYBRID_GREEN`, `MaskClouds(conservative=True)` is `gz.qa.MaskClouds(**...presets.MASK_CLOUDS_CONSERVATIVE)`, and `ParallaxCorrect(...)` is `gz.geom.GeostationaryParallaxCorrect(**...presets.PARALLAX, ...)`.
+
+### Features
+
+* **products:** add geoproducts.emit.read_l1b, which reads an EMIT L1B radiance granule as a swath in sensor geometry ([#879](https://github.com/jejjohnson/geotoolz/issues/879)) ([189d239](https://github.com/jejjohnson/geotoolz/commit/189d239ed3e022c33ed740b0ab61eb77e9bc91a4)), refs [#874](https://github.com/jejjohnson/geotoolz/issues/874)
+* **products:** add geoproducts.sentinel1, a Sentinel-1 GRD SAFE reader ([#869](https://github.com/jejjohnson/geotoolz/issues/869)) ([354fac5](https://github.com/jejjohnson/geotoolz/commit/354fac51f5f32eb874a286c264ba00bf58420feb))
+* **products:** fold xrproducts into geoproducts ([#956](https://github.com/jejjohnson/geotoolz/issues/956)) ([ea7da29](https://github.com/jejjohnson/geotoolz/commit/ea7da29a4b26a96df90f87abdd5c23804af695fd))
+* **products:** open the EMIT L2A mask and make orthorectify public ([#985](https://github.com/jejjohnson/geotoolz/issues/985)) ([93775f4](https://github.com/jejjohnson/geotoolz/commit/93775f4649ab30ab1bc99aa07317dd52a31e8f62)), refs [#818](https://github.com/jejjohnson/geotoolz/issues/818)
+* **products:** read a box of GEBCO or ETOPO bathymetry ([#963](https://github.com/jejjohnson/geotoolz/issues/963)) ([2378b9b](https://github.com/jejjohnson/geotoolz/commit/2378b9b4d3b369f05d58b73fc5021f49efe774fa)), refs [#730](https://github.com/jejjohnson/geotoolz/issues/730) [#729](https://github.com/jejjohnson/geotoolz/issues/729)
+* **products:** read ERA5 surface stresses and heat fluxes, monthly means included ([#962](https://github.com/jejjohnson/geotoolz/issues/962)) ([edbca2a](https://github.com/jejjohnson/geotoolz/commit/edbca2aa72ff6dcfd2215c341eae957f20766742)), refs [#731](https://github.com/jejjohnson/geotoolz/issues/731)
+* **xrops:** build, check and read a basin bundle ([#965](https://github.com/jejjohnson/geotoolz/issues/965)) ([8ddb0f9](https://github.com/jejjohnson/geotoolz/commit/8ddb0f9918ce61ad4fe56f25c27c3dc2caa68621)), refs [#734](https://github.com/jejjohnson/geotoolz/issues/734)
+* **xrops:** read GDP and Copernicus drifters as trajectory Datasets ([#997](https://github.com/jejjohnson/geotoolz/issues/997)) ([be77ec5](https://github.com/jejjohnson/geotoolz/commit/be77ec595122997dfadf92866f2135e49fe3a943)), refs [#701](https://github.com/jejjohnson/geotoolz/issues/701)
+
+
+### Code Refactoring
+
+* **products:** one bounding box, time window and credentials lookup in every reader ([#959](https://github.com/jejjohnson/geotoolz/issues/959)) ([fde61c0](https://github.com/jejjohnson/geotoolz/commit/fde61c09bc2f01ec416f703c8f78e8ec9d39fcbb)), refs [#955](https://github.com/jejjohnson/geotoolz/issues/955)
+* **products:** sensor presets become plain data; drop the [operators] extra ([#952](https://github.com/jejjohnson/geotoolz/issues/952)) ([9766eaa](https://github.com/jejjohnson/geotoolz/commit/9766eaa8049b57c432bf1803991e698963b805eb))
+
 ## [0.7.1](https://github.com/jejjohnson/geotoolz/compare/geotoolz-products-v0.7.0...geotoolz-products-v0.7.1) (2026-10-27)
 
 
