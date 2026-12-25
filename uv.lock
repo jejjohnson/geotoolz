@@ -1585,7 +1585,7 @@ wheels = [
 
 [[package]]
 name = "geotoolz"
-version = "0.14.0"
+version = "0.15.0"
 source = { editable = "packages/geotoolz" }
 dependencies = [
     { name = "geotoolz-array" },
@@ -1657,7 +1657,7 @@ dev = [{ name = "pytest", specifier = ">=9.0.3" }]
 
 [[package]]
 name = "geotoolz-array"
-version = "0.6.1"
+version = "0.6.2"
 source = { editable = "packages/geotoolz-array" }
 dependencies = [
     { name = "affine" },
@@ -1721,7 +1721,7 @@ typecheck = [{ name = "ty", specifier = ">=0.0.35" }]
 
 [[package]]
 name = "geotoolz-catalog"
-version = "0.9.0"
+version = "0.9.1"
 source = { editable = "packages/geotoolz-catalog" }
 dependencies = [
     { name = "cyclopts" },
@@ -1914,7 +1914,7 @@ typecheck = [{ name = "ty", specifier = ">=0.0.35" }]
 
 [[package]]
 name = "geotoolz-cloud"
-version = "0.7.1"
+version = "0.7.2"
 source = { editable = "packages/geotoolz-cloud" }
 dependencies = [
     { name = "georeader-spaceml" },
@@ -1989,7 +1989,7 @@ typecheck = [{ name = "ty", specifier = ">=0.0.35" }]
 
 [[package]]
 name = "geotoolz-contracts"
-version = "0.0.0"
+version = "0.1.0"
 source = { editable = "packages/geotoolz-contracts" }
 dependencies = [
     { name = "numpy" },
@@ -2160,7 +2160,7 @@ typecheck = [{ name = "ty", specifier = ">=0.0.35" }]
 
 [[package]]
 name = "geotoolz-ops"
-version = "0.20.1"
+version = "0.21.0"
 source = { editable = "packages/geotoolz-ops" }
 dependencies = [
     { name = "affine" },
@@ -2333,7 +2333,7 @@ typecheck = [{ name = "ty", specifier = ">=0.0.35" }]
 
 [[package]]
 name = "geotoolz-patcher"
-version = "0.16.1"
+version = "0.17.0"
 source = { editable = "packages/geotoolz-patcher" }
 dependencies = [
     { name = "geophysix" },
@@ -2475,7 +2475,7 @@ typecheck = [{ name = "ty", specifier = ">=0.0.31" }]
 
 [[package]]
 name = "geotoolz-products"
-version = "0.7.1"
+version = "0.8.0"
 source = { editable = "packages/geotoolz-products" }
 dependencies = [
     { name = "affine" },
@@ -7691,7 +7691,7 @@ wheels = [
 
 [[package]]
 name = "xrtoolz"
-version = "0.4.1"
+version = "0.5.0"
 source = { editable = "packages/xrtoolz" }
 dependencies = [
     { name = "geotoolz-products" },
@@ -7737,7 +7737,7 @@ provides-extras = ["wavelets", "image", "functax", "lagrangian", "maps", "sklear
 
 [[package]]
 name = "xrtoolz-ops"
-version = "0.9.0"
+version = "0.10.0"
 source = { editable = "packages/xrtoolz-ops" }
 dependencies = [
     { name = "dask", extra = ["array"] },

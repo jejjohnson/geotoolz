@@ -32,7 +32,13 @@ LENSES = {
 }
 
 #: Not one score: a test of two forecasts, and tables per lead time or region.
-UNTAGGED = {"DieboldMariano", "SkillByLeadTime", "BinnedResiduals2D", "RegionScores"}
+UNTAGGED = {
+    "DieboldMariano",
+    "SkillByLeadTime",
+    "BinnedResiduals2D",
+    "RegionScores",
+    "EndpointErrorMap",
+}
 #: Tagged as the metric they wrap.
 WRAPPERS = {"MaskedMetric", "EvaluateByRegion"}
 
@@ -73,6 +79,11 @@ def test_the_families() -> None:
     assert operators.BandLimitedRMSE.lens == "spectral"
     assert operators.SSIM.lens == "structural"
     assert operators.GeostrophicImbalance.lens == "physical"
+    assert (operators.EndpointError.unit, operators.EndpointError.lens) == (
+        "trajectory",
+        "pointwise",
+    )
+    assert operators.DispersionError.lens == "physical"
     assert (operators.MaskIoU.unit, operators.MaskIoU.lens) == ("event", "detection")
 
 

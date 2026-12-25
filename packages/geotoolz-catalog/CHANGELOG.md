@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.9.1](https://github.com/jejjohnson/geotoolz/compare/geotoolz-catalog-v0.9.0...geotoolz-catalog-v0.9.1) (2026-12-25)
+
+
+### Features
+
+* **catalog:** add CollectionSchema, cover_cells, the row attribute and create_collection ([#941](https://github.com/jejjohnson/geotoolz/issues/941)) ([94f8077](https://github.com/jejjohnson/geotoolz/commit/94f807703202cd0b68518a5ee4fbbb6edb28e3fd)), refs [#901](https://github.com/jejjohnson/geotoolz/issues/901)
+* **catalog:** add files to a collection by reference with ingest_virtual ([#967](https://github.com/jejjohnson/geotoolz/issues/967)) ([c5f37d9](https://github.com/jejjohnson/geotoolz/commit/c5f37d9e42ac0b5938351d688ae8bd1c20143703)), refs [#668](https://github.com/jejjohnson/geotoolz/issues/668)
+* **catalog:** count scenes per day, H3 cell and sensor from catalog rows ([#940](https://github.com/jejjohnson/geotoolz/issues/940)) ([a912bc0](https://github.com/jejjohnson/geotoolz/commit/a912bc0cfe52273dc5afa9b93ae900769f87350d)), refs [#929](https://github.com/jejjohnson/geotoolz/issues/929)
+* **catalog:** load each scene of a query as a node on its own grid ([#966](https://github.com/jejjohnson/geotoolz/issues/966)) ([3226dbc](https://github.com/jejjohnson/geotoolz/commit/3226dbce74623f7d76229212657611243c4f837a)), refs [#666](https://github.com/jejjohnson/geotoolz/issues/666)
+* **catalog:** pin a query to a snapshot as a dataset version ([#964](https://github.com/jejjohnson/geotoolz/issues/964)) ([e8315b7](https://github.com/jejjohnson/geotoolz/commit/e8315b7ae2b36a1c821bb8f035e783789e6cc84f)), refs [#905](https://github.com/jejjohnson/geotoolz/issues/905)
+* **catalog:** reference EMIT swaths in a collection with SwathGeoreference ([#968](https://github.com/jejjohnson/geotoolz/issues/968)) ([954769b](https://github.com/jejjohnson/geotoolz/commit/954769b1f9fe9c25bfb450e834f33715cbd4f86d)), refs [#875](https://github.com/jejjohnson/geotoolz/issues/875)
+* **catalog:** search an Icechunk collection at a snapshot with IcechunkGeoCatalog ([#958](https://github.com/jejjohnson/geotoolz/issues/958)) ([c1f4f99](https://github.com/jejjohnson/geotoolz/commit/c1f4f99757c4670bb5c2d2ab7377a788282cc25c))
+* **catalog:** write arrays and their rows into a collection in one commit ([#961](https://github.com/jejjohnson/geotoolz/issues/961)) ([0e024c0](https://github.com/jejjohnson/geotoolz/commit/0e024c004abb5c02b99ba88ba6c5d4a592f9b229))
+
+
+### Bug Fixes
+
+* **catalog:** probe CMR with a query it accepts, and install on python 3.14 ([#919](https://github.com/jejjohnson/geotoolz/issues/919)) ([9af2562](https://github.com/jejjohnson/geotoolz/commit/9af2562481425036b0f1728cc0a05ee3e48be201))
+* read network-share file uris on python 3.14 ([#923](https://github.com/jejjohnson/geotoolz/issues/923)) ([2f63fde](https://github.com/jejjohnson/geotoolz/commit/2f63fde606a60276e1a2ee26182c4c7badd1650c))
+
 ## [0.9.0](https://github.com/jejjohnson/geotoolz/compare/geotoolz-catalog-v0.8.0...geotoolz-catalog-v0.9.0) (2026-10-26)
 
 

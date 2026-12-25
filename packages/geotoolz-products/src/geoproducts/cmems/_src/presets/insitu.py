@@ -1,4 +1,4 @@
-"""CMEMS in-situ observation presets (CORA T/S profiles).
+"""CMEMS in-situ observation presets (CORA T/S profiles, drifters).
 
 In-situ products are not gridded — the client returns a collection of
 trajectories / profiles. :attr:`DatasetInfo.kind` is set accordingly so
@@ -7,7 +7,7 @@ downstream code can branch on it.
 
 from __future__ import annotations
 
-from geocontracts import SO, SST, BBox
+from geocontracts import SO, SST, UO, VO, BBox
 
 from geoproducts._src.archive import DatasetInfo, DatasetKind
 
@@ -41,5 +41,22 @@ INSITU_DATASETS: dict[str, DatasetInfo] = {
         temporal_coverage=("1950-01-01", "2021-12-31"),
         license="Copernicus Marine Service",
         notes="Non-gridded — see CORA notes.",
+    ),
+    "cmems_obs-ins_glo_phy-cur_my_drifter_PT1H": DatasetInfo(
+        dataset_id="cmems_obs-ins_glo_phy-cur_my_drifter_PT1H",
+        source="cmems",
+        title="Global delayed-mode drifter positions and near-surface currents, hourly",
+        kind=DatasetKind.TRAJECTORY,
+        variables=(UO, VO),
+        spatial_coverage=BBox.global_(),
+        temporal_coverage=("1979-12-11", "present"),
+        doi="10.17882/86236",
+        license="Copernicus Marine Service",
+        notes=(
+            "Non-gridded: one NetCDF file per drifter, with the currents as EWCT "
+            "and NSCT and the state of the drogue as DROGUE_TEST. Download the "
+            "files with copernicusmarine.get(dataset_part='history', filter=...) "
+            "and read them with xrops.lagrangian.from_cmems_drifter."
+        ),
     ),
 }

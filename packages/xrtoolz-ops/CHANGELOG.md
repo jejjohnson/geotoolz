@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.10.0](https://github.com/jejjohnson/geotoolz/compare/xrtoolz-ops-v0.9.0...xrtoolz-ops-v0.10.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **products:** the distribution xrtoolz-products and the import xrproducts are gone, with no alias. A provider's names are in its subpackage (xrproducts.CDSSource is geoproducts.cds.CDSSource) and the shared ones in geoproducts; the extras keep their names on geotoolz-products. The cache moves from ~/.cache/xrproducts and XRPRODUCTS_CACHE to ~/.cache/geoproducts and GEOPRODUCTS_CACHE, so cached files are downloaded again once.
+* **contracts:** `xrproducts.types` is gone and `xrproducts` no longer re-exports its names: import them from `geocontracts` (`Request`, `Station` and `StationCollection` stay in `xrproducts`). The functions of `xrops.cf` are in `geocontracts.cf`; its operators stay. `xrops.ocn.validate_ssh` and `validate_velocity` are gone: use `ValidateSSH` and `ValidateVelocity`, which now write the registry's attributes, so the standard names become `sea_surface_height_above_geoid`, `eastward_sea_water_velocity` and `northward_sea_water_velocity`.
+
+### Features
+
+* **contracts:** add geotoolz-contracts, the types readers and operators share ([#953](https://github.com/jejjohnson/geotoolz/issues/953)) ([829e5ab](https://github.com/jejjohnson/geotoolz/commit/829e5ab28c6156093bb18ce6cc39ffaf4b20aa36))
+* **ops:** display hooks for carriers, fitted operators and docs ([#957](https://github.com/jejjohnson/geotoolz/issues/957)) ([f74b797](https://github.com/jejjohnson/geotoolz/commit/f74b797feef32aa61f522dc2af075ae0ac878d44)), refs [#939](https://github.com/jejjohnson/geotoolz/issues/939)
+* **products:** fold xrproducts into geoproducts ([#956](https://github.com/jejjohnson/geotoolz/issues/956)) ([ea7da29](https://github.com/jejjohnson/geotoolz/commit/ea7da29a4b26a96df90f87abdd5c23804af695fd))
+* **products:** read ERA5 surface stresses and heat fluxes, monthly means included ([#962](https://github.com/jejjohnson/geotoolz/issues/962)) ([edbca2a](https://github.com/jejjohnson/geotoolz/commit/edbca2aa72ff6dcfd2215c341eae957f20766742)), refs [#731](https://github.com/jejjohnson/geotoolz/issues/731)
+* **xrops:** add f_beta_plane and mercator_local_grid ([#946](https://github.com/jejjohnson/geotoolz/issues/946)) ([07c93ef](https://github.com/jejjohnson/geotoolz/commit/07c93efe5b1ce895080444c329b3376cd3b48ad1))
+* **xrops:** add Laplacian, Divergence and Curl operators to xrops.grad ([#944](https://github.com/jejjohnson/geotoolz/issues/944)) ([589585d](https://github.com/jejjohnson/geotoolz/commit/589585dc86915277aebdc1b4bc9ea2b9eb8aae6a))
+* **xrops:** add particle advection and transport diagnostics over tracerax ([#949](https://github.com/jejjohnson/geotoolz/issues/949)) ([f8cf168](https://github.com/jejjohnson/geotoolz/commit/f8cf1684364d85df58cc424178ab86694ac0f48e))
+* **xrops:** add potential temperature, column water and moisture transport to xrops.atm ([#947](https://github.com/jejjohnson/geotoolz/issues/947)) ([07232f0](https://github.com/jejjohnson/geotoolz/commit/07232f0fa8aab242cc1aadfe9f0f34bcd99cf833))
+* **xrops:** add relative humidity, saturation vapour pressure and equivalent potential temperature to xrops.atm ([#950](https://github.com/jejjohnson/geotoolz/issues/950)) ([09d21b1](https://github.com/jejjohnson/geotoolz/commit/09d21b18d3335dbd35fe546cac31c63c4c8cca85))
+* **xrops:** add relaxation weights from the coast, open sides and observations ([#969](https://github.com/jejjohnson/geotoolz/issues/969)) ([87dc359](https://github.com/jejjohnson/geotoolz/commit/87dc3592ab0fa3febb6b9bed735e3f7c47326dae)), refs [#735](https://github.com/jejjohnson/geotoolz/issues/735)
+* **xrops:** add the trajectory schema and particle seeding ([#948](https://github.com/jejjohnson/geotoolz/issues/948)) ([0cda7d7](https://github.com/jejjohnson/geotoolz/commit/0cda7d717b8869b02e2fe84b57c18a928aa506b0))
+* **xrops:** build, check and read a basin bundle ([#965](https://github.com/jejjohnson/geotoolz/issues/965)) ([8ddb0f9](https://github.com/jejjohnson/geotoolz/commit/8ddb0f9918ce61ad4fe56f25c27c3dc2caa68621)), refs [#734](https://github.com/jejjohnson/geotoolz/issues/734)
+* **xrops:** derive a clean ocean mask and a matching depth from a bathymetry ([#960](https://github.com/jejjohnson/geotoolz/issues/960)) ([2702f9e](https://github.com/jejjohnson/geotoolz/commit/2702f9e3075a75eadb88ba220f20bc0b1c26c872)), refs [#732](https://github.com/jejjohnson/geotoolz/issues/732)
+* **xrops:** read GDP and Copernicus drifters as trajectory Datasets ([#997](https://github.com/jejjohnson/geotoolz/issues/997)) ([be77ec5](https://github.com/jejjohnson/geotoolz/commit/be77ec595122997dfadf92866f2135e49fe3a943)), refs [#701](https://github.com/jejjohnson/geotoolz/issues/701)
+* **xrops:** score maps through time over frequency and wavenumber with psd_score ([#951](https://github.com/jejjohnson/geotoolz/issues/951)) ([105117f](https://github.com/jejjohnson/geotoolz/commit/105117fed761872aac3357468735549fde7c5c35))
+* **xrops:** score trajectories against drifters or another run ([#998](https://github.com/jejjohnson/geotoolz/issues/998)) ([893b984](https://github.com/jejjohnson/geotoolz/commit/893b9844ba97079385361b3b1b0a3103d2495a98)), refs [#700](https://github.com/jejjohnson/geotoolz/issues/700)
+* **xrops:** take cell widths from CF bounds in grid_metrics_from_coords ([#945](https://github.com/jejjohnson/geotoolz/issues/945)) ([906715d](https://github.com/jejjohnson/geotoolz/commit/906715d2263fc9754de41de7b10fc2ab7c649b19))
+
+
+### Bug Fixes
+
+* **geom:** difference two samples with the edge stencils ([#609](https://github.com/jejjohnson/geotoolz/issues/609)) ([#973](https://github.com/jejjohnson/geotoolz/issues/973)) ([02d426d](https://github.com/jejjohnson/geotoolz/commit/02d426d086897063af5b8b58f9362963c272c2d0))
+* **xrops:** leave detached islands out of the 2-d resolved scale ([#982](https://github.com/jejjohnson/geotoolz/issues/982)) ([61fffee](https://github.com/jejjohnson/geotoolz/commit/61fffeec33e716c2aeb898793daac39f37e0d33b))
+* **xrops:** solve uneven derivatives on the coordinate's own distances ([#750](https://github.com/jejjohnson/geotoolz/issues/750)) ([#974](https://github.com/jejjohnson/geotoolz/issues/974)) ([2ba82fd](https://github.com/jejjohnson/geotoolz/commit/2ba82fdf2b61276939717135554a33116e1ca896))
+
 ## [0.9.0](https://github.com/jejjohnson/geotoolz/compare/xrtoolz-ops-v0.8.0...xrtoolz-ops-v0.9.0) (2026-12-02)
 
 
