@@ -53,6 +53,7 @@ physics lives here.
 | Page | Scope |
 |------|-------|
 | [Metrics](metrics.md) | Pixel, spectral, multiscale, physical, masked, distributional metrics |
+| [Phenomena](phenomena.md) | Events such as eddies, fronts and heatwaves: detection, labelling, matching |
 | [Budgets](budgets.md) | Conservation-budget residuals (heat, salt, volume, KE) |
 
 ## Bridges & integration
