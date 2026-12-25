@@ -31,6 +31,8 @@ project:
     - name: J. Emmanuel Johnson
   references:
     api: http://127.0.0.1:8910/
+  bibliography:
+    - references.bib
   exclude:
     - README.md
     - api/**
