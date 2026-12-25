@@ -17,14 +17,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, NamedTuple
 
 import numpy as np
-from scipy import ndimage
+from scipy import ndimage, sparse
 
 
 if TYPE_CHECKING:
     from jaxtyping import Bool, Float, Int, Num
 
 
-__all__ = ["Stencil", "pixel_stencil", "spline_coefficients"]
+__all__ = ["ReadOut", "Stencil", "pixel_stencil", "read_out", "spline_coefficients"]
 
 
 class Stencil(NamedTuple):
@@ -76,6 +76,70 @@ def pixel_stencil(
     indices = indices.reshape(taps_shape)
     weights = (row_weights[:, :, None] * col_weights[:, None, :]).reshape(taps_shape)
     return Stencil(indices, weights, valid)
+
+
+class ReadOut(NamedTuple):
+    """H as a sparse matrix, applied both ways: ``readout(y)`` and ``adjoint(z)``.
+
+    With 𝒮 the B-spline prefilter (the identity for the other schemes), the
+    values at the positions are H 𝒮 y, and the adjoint spreads 𝒮ᵀ Hᵀ z.
+    """
+
+    matrix: sparse.csr_array
+    shape: tuple[int, int]
+    valid: Bool[np.ndarray, " obs"]
+    prefilter: bool
+
+    def __call__(self, image: Num[np.ndarray, "h w"]) -> Float[np.ndarray, " obs"]:
+        """H 𝒮 y; a position off the raster reads NaN."""
+        source = image.astype(np.float64)
+        if self.prefilter:
+            source = spline_coefficients(source)
+        return np.where(self.valid, self.matrix @ source.ravel(), np.nan)
+
+    def adjoint(self, values: Num[np.ndarray, " obs"]) -> Float[np.ndarray, "h w"]:
+        """𝒮ᵀ Hᵀ z; a position off the raster adds nothing."""
+        spread = (self.matrix.T @ values).reshape(self.shape)
+        if self.prefilter:
+            # 𝒮 inverts B, whose first and last rows the mirror doubles. D B is
+            # symmetric for D halving those rows, so 𝒮ᵀ = D 𝒮 D⁻¹
+            scale = np.outer(*(_mirror_scale(size) for size in self.shape))
+            spread = scale * spline_coefficients(spread / scale)
+        return spread
+
+
+def read_out(
+    shape: tuple[int, int],
+    row: Float[np.ndarray, " obs"],
+    col: Float[np.ndarray, " obs"],
+    method: str,
+) -> ReadOut:
+    """`pixel_stencil` as a sparse matrix, for a caller that needs the adjoint too.
+
+    Example:
+        >>> import numpy as np
+        >>> h = read_out((2, 3), np.array([0.5]), np.array([1.5]), "bilinear")
+        >>> h(np.arange(6.0).reshape(2, 3)).tolist()
+        [3.0]
+        >>> h.adjoint(np.ones(1)).tolist()
+        [[0.0, 0.25, 0.25], [0.0, 0.25, 0.25]]
+    """
+    stencil = pixel_stencil(shape, row, col, method)
+    n_obs, n_taps = stencil.indices.shape
+    weights = np.where(stencil.valid[:, None], stencil.weights, 0.0)
+    matrix = sparse.csr_array(
+        (weights.ravel(), stencil.indices.ravel(), np.arange(n_obs + 1) * n_taps),
+        shape=(n_obs, shape[0] * shape[1]),
+    )
+    return ReadOut(matrix, shape, stencil.valid, method == "cubic_spline")
+
+
+def _mirror_scale(size: int) -> Float[np.ndarray, " size"]:
+    """D's diagonal: ½ at both ends, where the mirror doubles B's off-diagonal."""
+    scale = np.ones(size)
+    if size > 1:
+        scale[[0, -1]] = 0.5
+    return scale
 
 
 def spline_coefficients(image: Num[np.ndarray, "*batch h w"]) -> np.ndarray:

@@ -113,7 +113,7 @@ The plan is `functax.interp.Linear` or `Nearest` on the grid's `AffineGrid`, wit
 
 ## Geocoding with given coordinates
 
-`coordinate_plan(source_shape, row, col)` builds the same kind of functax plan from fractional (row, col) positions on a source grid that the caller computes, for example the radar line and column of every DEM cell in SAR geocoding.
+`coordinate_plan(source_shape, row, col)` builds the same kind of functax plan from fractional (row, col) positions on a source grid that the caller computes.
 Pixel (i, j) has its centre at (i, j), so an integer position reads that pixel exactly, and a position is on the grid when it lies in [−½, H − ½] × [−½, W − ½].
 `plan(y)` is H y on the flattened image, `(..., H·W) → (..., N)`, and `plan.adjoint(z)` is Hᵀ z, `(..., N) → (..., H·W)`: it spreads each point's value into the pixels it reads with the same weights, which is how terrain flattening sums the DEM facets' areas into radar pixels.
 A point off the grid reads NaN forward and adds nothing to the adjoint.
@@ -134,7 +134,7 @@ spread = plan.adjoint(np.ones(2)).reshape(image.shape)         # (2, 3) Hᵀ 1
 ## SAR terrain correction
 
 `TerrainCorrect(dem=..., annotation=..., calibration=...)` takes a Sentinel-1 GRD `GeoSwath` of digital numbers in radar geometry and returns a `GeoArray` on the DEM's grid with three bands: γ⁰_T, terrain-flattened by Small's area projection, the local incidence angle θ_loc in degrees, and the layover and shadow bitmask in ISCE3's convention (1 shadow, 2 layover, 3 both).
-It composes `ToEllipsoidal`, geophysix's `geodetic_to_ecef`, radiomax's SAR geometry and `coordinate_plan`: the plan H reads the radar image at each DEM cell's line and column, its adjoint Hᵀ spreads each facet's area a cos θ_loc over the radar pixels to give A_γ, normalised by the facets' footprints spread the same way so the aliasing of the spreading cancels, and γ⁰_T = H(β⁰ A_β / A_γ), which is β⁰ tan θ on flat ground.
+It composes `ToEllipsoidal`, geophysix's `geodetic_to_ecef`, radiomax's SAR geometry and a SciPy sparse matrix, so it needs no extra: H reads the radar image at each DEM cell's line and column, its adjoint Hᵀ spreads each facet's area a cos θ_loc over the radar pixels to give A_γ, normalised by the facets' footprints spread the same way so the aliasing of the spreading cancels, and γ⁰_T = H(β⁰ A_β / A_γ), which is β⁰ tan θ on flat ground.
 `flatten=False` returns σ⁰ geocoded instead, and `masks=False` drops the bitmask band.
 Each DEM cell is split into facets no coarser than the radar grid (`upsample`), and the DEM needs a margin around the area wanted; the [recipe](../how-to/sar-terrain-correction.md) has the steps and the limits.
 
