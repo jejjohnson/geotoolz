@@ -137,12 +137,6 @@ CASES = [
         "gz.InterpAt().plan(band, GeoPoints(np.zeros(1), xy=np.zeros((1, 2)),"
         " dims='obs', crs=band.crs))",
     ),
-    # #645: the functax plans behind the IDW gridders.
-    (
-        "interp",
-        HEAVY["interp"],
-        "gz.geom.coregister.PointCloudToRaster(method='idw')((xy, z), band)",
-    ),
 ]
 
 
@@ -210,6 +204,24 @@ print(float(raster_to_point_cloud(np.asarray(band), T, centre)[0]) == want)
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.split() == ["True"] * 3
+
+
+def test_the_idw_gridders_need_no_extra() -> None:
+    """#1008: scattered IDW runs on SciPy."""
+    result = _run(
+        _BLOCK.format(blocked=list(HEAVY["interp"]))
+        + _SCENE
+        + """
+import geoops as gz
+
+one = gz.geom.coregister.PointCloudToRaster(method="idw")((xy, z), band)
+every = gz.geom.coregister.PointCloudToRaster(method="idw", workers=-1)((xy, z), band)
+print(np.isfinite(np.asarray(one)).all())
+print(np.array_equal(np.asarray(one), np.asarray(every)))
+"""
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == ["True", "True"]
 
 
 def test_the_interp_warp_of_a_numpy_raster_needs_no_extra() -> None:

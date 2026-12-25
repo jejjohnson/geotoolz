@@ -1,19 +1,12 @@
-"""functax for geoops: its import, float64 scope and IDW plan.
+"""functax's JAX side for geoops: its import and its float64 scope.
 
-Every geoops gridder that reads scattered sources
-(`geom.coregister`'s IDW paths, `geom.coregister.SwathToGrid`)
-builds the same plan,
-``functax.interp.InverseDistance(k, power, radius).plan(sources, targets)``,
-so they share one distance rule:
-
-    wᵢⱼ = max(dᵢⱼ, ε)⁻ᵖ / ∑ₗ max(dᵢₗ, ε)⁻ᵖ   over the k nearest sources,
-
-with ε = 10⁻¹², so a target on a source takes that source's value.
-
-functax comes from the ``[interp]`` extra (JAX, and SciPy for the host k-d
-tree); `functax_module` imports it lazily with the install hint. The plans run
-under ``jax.enable_x64`` so NumPy float64 coordinates and values stay float64
-whatever the caller's JAX setting.
+The functax plans (`geom.interp_at`, `geom.InterpAt` and
+``geom.Reproject(engine="interp")`` on a JAX carrier, `geom.coordinate_plan`)
+come from the ``[interp]`` extra, which brings JAX; `functax_module` imports
+functax lazily with the install hint. A plan built for NumPy input runs under
+``jax.enable_x64`` (`x64`), so float64 stays float64 whatever the caller's JAX
+setting. functax's SciPy functions (``interp.inverse_distance_direct``,
+``project.fill_gaps_direct``) need no extra: import them directly.
 
 Everything here stays un-jitted, and the caller jits.
 """
@@ -23,18 +16,14 @@ from __future__ import annotations
 from types import ModuleType
 from typing import TYPE_CHECKING, Any
 
-import numpy as np
-
 from geoops._src.optional import optional_module
 
 
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager
 
-    from jaxtyping import Bool, Float
 
-
-__all__ = ["functax_module", "inverse_distance", "x64"]
+__all__ = ["functax_module", "x64"]
 
 _EXTRA = "interp"
 
@@ -50,7 +39,7 @@ def functax_module(name: str, *, feature: str) -> ModuleType:
         The module.
 
     Raises:
-        ImportError: functax (or its JAX / SciPy extras) is missing; the
+        ImportError: functax (or its JAX extra) is missing; the
             message names ``geotoolz-ops[interp]``.
     """
     # without JAX, functax raises an error of its own, which names functax[jax]
@@ -67,64 +56,3 @@ def x64(feature: str) -> AbstractContextManager[Any]:
     from jax.experimental import enable_x64  # JAX before ``jax.enable_x64``
 
     return enable_x64()
-
-
-def inverse_distance(
-    source_xy: Float[np.ndarray, "n 2"],
-    values: Float[np.ndarray, "*batch n"],
-    target_xy: Float[np.ndarray, "m 2"],
-    *,
-    k: int,
-    power: float,
-    radius: float | None = None,
-    source_valid: Bool[np.ndarray, " n"] | None = None,
-    feature: str,
-) -> tuple[Float[np.ndarray, "*batch m"], Float[np.ndarray, " m"]]:
-    """IDW of ``values`` from the sources onto the targets, with the nearest distances.
-
-    Args:
-        source_xy: ``(N, 2)`` source coordinates.
-        values: ``(*batch, N)`` source values; NaN propagates.
-        target_xy: ``(M, 2)`` target coordinates, in the sources' units.
-        k: Neighbours per target (functax clamps it to the sources).
-        power: Inverse-distance exponent ``p ≥ 0``.
-        radius: Neighbours count only when ``d < radius``; ``None`` for no
-            limit. A target with none is ``NaN``.
-        source_valid: ``(N,)`` mask; ``False`` sources are never neighbours.
-        feature: What calls it, for the missing-extra message.
-
-    Returns:
-        ``(*batch, M)`` float64 values (``NaN`` where a target has no
-        neighbour), and the ``(M,)`` distance to each target's nearest
-        neighbour (``inf`` where it has none).
-
-    Example:
-        >>> sources = np.array([[0.0, 0.0], [1.0, 0.0]])
-        >>> out, nearest = inverse_distance(
-        ...     sources, np.array([10.0, 20.0]), np.array([[0.25, 0.0]]),
-        ...     k=2, power=2.0, feature="doc",
-        ... )
-        >>> out.round(12).tolist(), nearest.tolist()
-        ([11.0], [0.25])
-    """
-    source_xy = np.asarray(source_xy, dtype=np.float64)
-    target_xy = np.asarray(target_xy, dtype=np.float64)
-    values = np.asarray(values, dtype=np.float64)
-    n_targets = target_xy.shape[0]
-    if n_targets == 0:
-        # functax 0.0.6 cannot plan onto zero targets
-        return np.empty((*values.shape[:-1], 0)), np.empty(0)
-    interp = functax_module("interp", feature=feature)
-    geometry = functax_module("geometry", feature=feature)
-    with x64(feature):
-        sources = geometry.Points(
-            source_xy, valid=None if source_valid is None else np.asarray(source_valid)
-        )
-        scheme = interp.InverseDistance(k=k, power=power, radius=radius)
-        plan = scheme.plan(sources, geometry.Points(target_xy))
-        out = np.array(plan(values), dtype=np.float64)  # a writable host copy
-        first = np.asarray(plan.read.indices)[:, 0]
-        row_ok = np.asarray(plan.valid)
-    # the taps come nearest first; a row with no neighbour has none
-    nearest = np.linalg.norm(source_xy[first] - target_xy, axis=1)
-    return out, np.where(row_ok, nearest, np.inf)

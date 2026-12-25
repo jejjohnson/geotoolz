@@ -25,9 +25,10 @@ dependencies = [
     # The carrier every operator takes and returns (`geoarray.GeoArray`).
     "geotoolz-array>=0.3.0",
     # `fit_pca`'s EOFs (`functax.basis.eigen.eof_basis`) and the Laplace and
-    # biharmonic gap fills (`functax.project.fill_gaps_direct`, on SciPy); the
+    # biharmonic gap fills (`functax.project.fill_gaps_direct`, on SciPy), and
+    # IDW (`functax.interp.inverse_distance_direct`, on SciPy); the
     # interpolation plans need JAX, the [interp] extra.
-    "functax[scipy]>=0.0.20",
+    "functax[scipy]>=0.0.23",
     "numpy>=1.26",
     # Earth radius, column unit conversion and the shared constants (NumPy-only; JAX stays optional in geophysix).
     "geophysix>=0.0.4",
@@ -136,12 +137,11 @@ zarr = ["zarr>=3", "geotoolz-array[xarray]>=0.6"]
 # repository opened by geotoolz-cloud's `geocloud.icechunk` (0.7.2 is the
 # first geotoolz-cloud release with its [icechunk] extra).
 icechunk = ["geotoolz-cloud[icechunk]>=0.7.2", "geotoolz-array[xarray]>=0.6"]
-# functax plans (JAX; SciPy for the k-d tree that `InverseDistance.plan`
-# builds on the host): `geom.interp_at` / `InterpAt` read a JAX grid at
-# points through a plan, which brings H and its adjoint, and `Reproject(engine="interp")`
-# warps one; `geom.coregister.SwathToGrid`, and the IDW paths of `PointsToRaster` /
-# `PointCloudToRaster` / `RasterToPointCloud`.
-interp = ["functax[jax,scipy]>=0.0.20"]
+# functax's interpolation plans, on JAX: `geom.interp_at`, `InterpAt` and
+# `Reproject(engine="interp")` on a JAX raster, and the plans themselves, with
+# their adjoints (`InterpAt.plan`, `geom.coordinate_plan`). NumPy rasters, the
+# IDW gridders and the gap fills need no extra.
+interp = ["functax[jax]>=0.0.23"]
 # Every extra above.
 all = [
     "geotoolz-ops[raster,vector,morph,sensors,viz,learn,hydra,patch,vector-cube,cloud,hdf5,hdf4,netcdf,zarr,icechunk,interp]",
