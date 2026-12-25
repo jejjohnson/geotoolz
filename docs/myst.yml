@@ -282,6 +282,10 @@ project:
               title: "Overview"
             - file: xarray/packages/grad.md
               title: "Calculus (xrops.grad)"
+        - title: "Concepts"
+          children:
+            - file: xarray/concepts/ocean-events.md
+              title: "Ocean events"
         - title: "Tutorials"
           children:
             - title: "Core"
@@ -480,6 +484,7 @@ project:
 site:
   template: book-theme
   options:
+    style: assets/site.css
     logo: assets/logo-light.svg
     logo_dark: assets/logo-dark.svg
     favicon: assets/icon.svg

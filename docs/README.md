@@ -61,6 +61,10 @@ Then set `site.template` in `docs/myst.yml` to `/tmp/book-theme` for that build.
 
 Note that the rendered pages still load KaTeX, Font Awesome, and jupyter-matplotlib stylesheets from CDNs at view time. Without network access in the *browser*, maths renders doubled — KaTeX ships an accessibility MathML copy that its stylesheet is responsible for hiding. That is a viewing artefact, not a build problem.
 
+## Interactive figures
+
+A page can draw maps and curves that a reader points at, taps, zooms and drags, with mystmd's `anywidget` directive. The files are in `docs/assets/widgets/`: one `.mjs` per page, which holds the viewer and the data of that page's figures, `figures.css` with the colours of both themes, and `figures.py`, which writes the data into an `.mjs`. For the next page, copy an `.mjs`, call `put` with its figures, and embed each one as [Ocean events](xarray/concepts/ocean-events.md) does, with a caption that says what the picture shows, because a reader without JavaScript sees only that. Words coloured by role (``{span .role-noun}`events` ``) take their colours from `docs/assets/site.css`.
+
 ## Cross-references from prose into the API
 
 In any MyST page, link to an API object with the `xref:` protocol and the name as exported from the top-level package:
