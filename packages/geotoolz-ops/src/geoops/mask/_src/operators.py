@@ -13,9 +13,9 @@ from urllib.request import urlopen
 from zipfile import ZipFile
 
 import numpy as np
-from geoarray import GeoArray, PixelWindow
+from geoarray import GeoArray, PixelWindow, footprint
 from pipekit_ops import Operator
-from pyproj import Transformer
+from pyproj import CRS, Transformer
 
 from geoops._src.config import jsonable, nested_config
 from geoops._src.coupling import Coupling
@@ -1086,6 +1086,51 @@ class ApplyMask(Operator):
         }
 
 
+def _near_grid(crs: Any, gt: GeoArray) -> shapely.geometry.base.BaseGeometry | None:
+    """The lon/lat area around a projected grid, or None if no cut is needed.
+
+    A projection is only valid near its own area: UTM sends far-away
+    longitudes to infinity, which turns a global polygon inside out. Cutting
+    lon/lat polygons to this area first keeps their coordinates finite.
+    """
+    if crs is None or gt.crs is None:
+        return None
+    shapely = optional_module("shapely", "vector", feature="geoops.mask")
+    source, target = CRS.from_user_input(crs), CRS.from_user_input(gt.crs)
+    if not source.is_geographic or target.is_geographic:
+        return None
+    to_lonlat = Transformer.from_crs(target, source, always_xy=True)
+    if not np.isfinite(shapely.get_coordinates(footprint(gt, source))).all():
+        return None  # the grid reaches past the edge of the Earth
+    west, south, east, north = to_lonlat.transform_bounds(*gt.grid.bounds)
+    if east <= west:  # the grid crosses the antimeridian
+        east += 360.0
+    # The cut edges are straight in lon/lat and curved on the grid; the margin
+    # and the extra vertices keep them off it.
+    pad = 0.25 * max(east - west, north - south)
+    turns = [
+        shapely.box(west - pad + t, south - pad, east + pad + t, north + pad)
+        for t in (-360.0, 0.0, 360.0)  # polygons may use -180..180 or 0..360
+    ]
+    return shapely.segmentize(shapely.union_all(turns), pad / 10)
+
+
+def _cut(geometry: Any, area: shapely.geometry.base.BaseGeometry) -> Any:
+    """The part of a geometry, or of an array of them, inside ``area``."""
+    shapely = optional_module("shapely", "vector", feature="geoops.mask")
+
+    cut = []
+    for part in shapely.get_parts(area):
+        # A quick cut first, so that only the piece left needs repairing:
+        # repairing the global ocean polygon takes seconds.
+        piece = np.array(shapely.clip_by_rect(geometry, *part.bounds), ndmin=1)
+        broken = ~shapely.is_valid(piece)
+        piece[broken] = shapely.make_valid(piece[broken])
+        cut.append(shapely.intersection(piece, part))
+    joined = shapely.union_all(np.stack(cut), axis=0)
+    return joined if np.ndim(geometry) else joined[0]
+
+
 def _rasterize_geometry_like(
     geometry: shapely.geometry.base.BaseGeometry | gpd.GeoDataFrame,
     gt: GeoArray,
@@ -1104,6 +1149,7 @@ def _rasterize_geometry_like(
         "sensors",
         feature="geoops.mask",
     )
+    engine_gt = to_engine(gt)
     if isinstance(geometry, gpd.GeoDataFrame):
         gdf = geometry.copy()
         if gdf.crs is None:
@@ -1113,18 +1159,29 @@ def _rasterize_geometry_like(
                     "or set `geometry.crs` before creating the operator"
                 )
             gdf = gdf.set_crs(crs)
+        near = _near_grid(gdf.crs, gt)
+        if near is not None:
+            gdf = gdf.set_geometry(_cut(gdf.geometry.to_numpy(), near), crs=gdf.crs)
+            gdf = gdf[~gdf.geometry.is_empty]
+            if gdf.empty:
+                return np.zeros(gt.shape[-2:], dtype=bool)
         gdf["__mask__"] = 1
         burned = rasterize.rasterize_geopandas_like(
             gdf,
-            to_engine(gt),
+            engine_gt,
             column="__mask__",
             all_touched=all_touched,
             return_only_data=True,
         )
     else:
+        near = _near_grid(crs, gt)
+        if near is not None:
+            geometry = _cut(geometry, near)
+            if geometry.is_empty:
+                return np.zeros(gt.shape[-2:], dtype=bool)
         burned = rasterize.rasterize_geometry_like(
             geometry,
-            to_engine(gt),
+            engine_gt,
             value=1,
             dtype=np.uint8,
             crs_geometry=crs,
