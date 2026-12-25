@@ -21,6 +21,16 @@ detect = DetectAnomalyObjects(spell)
 matches = MatchObjects(threshold=0.2)(detect(ds_pred), detect(ds_ref))
 ```
 
+The scores of [`xrops.metrics.object`](metrics.md) read the matches:
+
+```python
+from xrops.metrics.object import DurationError, IntensityBias, ProbabilityOfDetection
+
+found = ProbabilityOfDetection()(matches)  # a / (a + c), over the record
+late = DurationError()(matches)  # (pair,), a time; .mean() for all of them
+weak = IntensityBias(variable="sst")(matches)  # (pair,), the peak, K
+```
+
 Fields are on 1-D `lat` and `lon` in degrees, and optionally `time`. A grid that goes
 once around the globe has no edge at the dateline. The labels are found in memory,
 so a dask input is computed.
@@ -50,3 +60,13 @@ so a dask input is computed.
 ::: xrops.phenomena.match_objects
 
 ::: xrops.phenomena.operators.MatchObjects
+
+## Properties and counts
+
+::: xrops.phenomena.object_properties
+
+::: xrops.phenomena.operators.ObjectProperties
+
+::: xrops.phenomena.contingency_table
+
+::: xrops.phenomena.operators.ContingencyTable
