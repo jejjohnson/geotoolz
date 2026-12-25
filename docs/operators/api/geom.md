@@ -108,8 +108,8 @@ not depend on the padding. It runs on NumPy and under `jax.jit` /
 `jax.grad`; `InterpAt` is the same function as an operator, with the
 points as its second input. It moved here from geoarray (GA-B6), which
 keeps `geoarray.to_pixel` for the coordinate maths.
-`InterpAt.plan(grid, points)` returns that plan, H, built once per grid and points: `plan.adjoint(r)` and `plan.operator().transpose()` send point residuals back onto the grid as Hᵀ r.
-The stencil is a functax plan (`functax.interp.Linear` or `Nearest` on the grid's `AffineGrid`, with `extent="cells"` and `boundary="edge"`), so H has a tested adjoint, and both need the `[interp]` extra; a NumPy grid is read on JAX in 64-bit mode and comes back as NumPy.
+`InterpAt.plan(grid, points)` returns H as a functax plan, built once per grid and points: `plan.adjoint(r)` and `plan.operator().transpose()` send point residuals back onto the grid as Hᵀ r.
+The plan is `functax.interp.Linear` or `Nearest` on the grid's `AffineGrid`, with `extent="cells"` and `boundary="edge"`, so H has a tested adjoint. The plan and JAX inputs need the `[interp]` extra. A NumPy grid at NumPy points is read with the same stencil in NumPy, without JAX.
 
 ## Geocoding with given coordinates
 
@@ -147,7 +147,8 @@ coregistration callables for `geopatcher.matched.MatchedField`:
 `RasterToRasterLike`, `RasterToPoints` / `PointsToRaster` (`[vector-cube]`
 extra), `RasterToPointCloud` / `PointCloudToRaster`, `VectorToRasterAgg`, and
 `SwathToGrid(target=grid)`, which grids a `GeoSwath` onto a `geoarray.Grid`
-(pass `raster.grid` to match a raster). The IDW and
-nearest paths run on functax plans (`[interp]` extra).
+(pass `raster.grid` to match a raster). The IDW paths run on functax plans
+(`[interp]` extra); `RasterToPointCloud(method="nearest")` finds its pixels by
+index arithmetic and needs no extra.
 
 ::: geoops.geom.coregister

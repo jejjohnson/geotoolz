@@ -6,13 +6,14 @@ in-situ data. Bilinear weights blend the four pixels around each point, so
 it computes new values and lives in geoops; `geoarray.to_pixel`, which maps
 positions to pixels, is coordinate maths and stays in geoarray.
 
-The stencil is a functax plan (#643): ``Linear`` or ``Nearest`` on the
-grid's ``AffineGrid``, with the policies that are this function's
+On JAX the stencil is a functax plan (#643): ``Linear`` or ``Nearest`` on
+the grid's ``AffineGrid``, with the policies that are this function's
 convention (``outside="nan"``, ``extent="cells"``, ``boundary="edge"``).
-The plan carries H and its adjoint; this module adds the nodata rule, the
-per-point frames and the `GeoPoints` wrapping. functax plans are JAX, so
-this needs the ``[interp]`` extra; a NumPy grid is read on JAX in 64-bit
-mode and comes back as NumPy. It runs under ``jit`` / ``grad`` on JAX.
+The plan carries H and its adjoint, needs the ``[interp]`` extra, and runs
+under ``jit`` / ``grad``. A NumPy grid at NumPy points takes the same
+stencil from `geoops.geom._src.stencil`, without JAX (#1004). This module
+adds the nodata rule, the per-point frames and the `GeoPoints` wrapping,
+once for both.
 """
 
 from __future__ import annotations
@@ -21,10 +22,13 @@ import warnings
 from types import ModuleType
 from typing import Any
 
+import numpy as np
+from functax.geometry import to_pixel
 from geoarray import SPATIAL_DIMS, GeoArray, GeoPoints
 from pipekit_ops import backend_of, is_traced
 
-from geoops._src.scattered import functax_module, x64
+from geoops._src.scattered import functax_module
+from geoops.geom._src.stencil import Stencil, pixel_stencil
 
 
 __all__ = ["interp_at"]
@@ -46,8 +50,9 @@ def interp_at(
 ) -> GeoPoints:
     """H(x): ``grid`` read at the positions of ``points``.
 
-    The read-out is a functax plan on the grid (`functax.interp.Linear` or
-    `Nearest`). A point is inside when its fractional pixel position lies in
+    On JAX the read-out is a functax plan on the grid (`functax.interp.Linear`
+    or `Nearest`); a NumPy grid at NumPy points is read by the same stencil in
+    NumPy, without JAX. A point is inside when its fractional pixel position lies in
     [−½, R − ½] × [−½, C − ½] (``extent="cells"``), and taps past the last
     row or column read the edge pixel (``boundary="edge"``), so the half
     pixel at the border takes the edge value. Nearest-neighbour ties (a
@@ -86,7 +91,8 @@ def interp_at(
     Raises:
         ValueError: The CRSs differ, the grid is batched, or ``method`` is
             unknown.
-        ImportError: functax's plans are missing (the ``[interp]`` extra).
+        ImportError: The grid or the points are on JAX, and functax's plans
+            are missing (the ``[interp]`` extra).
 
     Example:
         >>> import numpy as np
@@ -133,11 +139,9 @@ def interp_with_plan(
     """`interp_at` after its argument checks, reading through ``plan`` if given.
 
     ``plan`` is `plan_at`'s for this grid and these points (`InterpAt`
-    passes its cached one); ``None`` builds it.
+    passes its cached one); ``None`` builds it. A NumPy grid at NumPy points
+    is read without one.
     """
-    interp = functax_module("interp", feature="geoops.geom.interp_at")
-    import jax
-
     if grid.backend == "numpy" and backend_of(points.xy) == "jax":
         # compute where the positions live; eagerly that hides a host-to-
         # device copy (C1's deprecation), under a trace the grid is a constant
@@ -148,13 +152,7 @@ def interp_with_plan(
         raise ValueError(
             f"interp_at: frame indexes {along!r}, not a dim of {grid.dims}"
         )
-    if grid.backend == "jax":
-        values, observed = _read(interp, grid, points, method, frame, along, plan)
-    else:
-        # a NumPy grid is read on JAX in 64-bit mode, then comes back
-        with x64("geoops.geom.interp_at"):
-            values, observed = _read(interp, grid, points, method, frame, along, plan)
-            values, observed = jax.device_get((values, observed))
+    values, observed = _read(grid, points, method, frame, along, plan)
     leading = tuple(
         d
         for d in grid.dims
@@ -198,38 +196,44 @@ def _plan(
     return scheme.plan(source, Points(xy, valid=located), policies=policies)
 
 
-def _located(points: GeoPoints) -> tuple[Any, Any, Any]:
-    """``given``, ``located`` and the positions to plan at, on JAX.
+def _host_stencil(grid: GeoArray, xy: np.ndarray, method: str) -> Stencil:
+    """The stencil of `_plan`, for a NumPy ``grid`` at NumPy ``xy``."""
+    rowcol = to_pixel(np.asarray(grid.transform), xy)
+    shape = (grid.height, grid.width)
+    return pixel_stencil(shape, rowcol[:, 0], rowcol[:, 1], method)
+
+
+def _located(xp: ModuleType, points: GeoPoints) -> tuple[Any, Any, Any]:
+    """``given``, ``located`` and the positions to read at, on ``xp``.
 
     A padded point (``valid=False``) or a non-finite position is not
-    located, and is planned at the origin so nothing NaN enters the plan.
+    located, and is read at the origin so nothing NaN enters the stencil.
     """
-    import jax.numpy as jnp
-
-    xy = jnp.asarray(points.xy)
+    xy = xp.asarray(points.xy)
     given = (
-        jnp.asarray(points.valid)
+        xp.asarray(points.valid)
         if points.valid is not None
-        else jnp.ones(points.size, dtype=bool)
+        else xp.ones(points.size, dtype=bool)
     )
     # a missing position is not an observation at some other place
-    located = given & jnp.all(jnp.isfinite(xy), axis=-1)
+    located = given & xp.all(xp.isfinite(xy), axis=-1)
     # padded or missing positions are read at the origin, and masked after
-    safe_xy = jnp.where(located[:, None], xy, 0.0)
+    safe_xy = xp.where(located[:, None], xy, 0.0)
     return given, located, safe_xy
 
 
 def plan_at(interp: ModuleType, grid: GeoArray, points: GeoPoints, method: str) -> Any:
-    """The functax plan H that `interp_at` reads ``grid`` at ``points`` with.
+    """The functax plan H of `interp_at` for ``grid`` at ``points``.
 
     Runs on JAX: a NumPy grid's caller enters 64-bit mode first.
     """
-    _, located, safe_xy = _located(points)
+    import jax.numpy as jnp
+
+    _, located, safe_xy = _located(jnp, points)
     return _plan(interp, grid, safe_xy, located, method)
 
 
 def _read(
-    interp: ModuleType,
     grid: GeoArray,
     points: GeoPoints,
     method: str,
@@ -237,16 +241,22 @@ def _read(
     along: str,
     plan: Any = None,
 ) -> tuple[Any, Any]:
-    """The values ``(..., obs)`` and ``valid`` ``(obs,)`` of H(x), on JAX."""
-    import jax.numpy as jnp
+    """The values ``(..., obs)`` and ``valid`` ``(obs,)`` of H(x).
 
-    given, located, safe_xy = _located(points)
-    if plan is None:
-        plan = _plan(interp, grid, safe_xy, located, method)
-    stencil = plan.read
-    data = jnp.asarray(grid.data)
+    In the grid's namespace: NumPy with `_host_stencil`, or JAX with ``plan``.
+    """
+    xp = grid.xp
+    given, located, safe_xy = _located(xp, points)
+    if grid.backend == "numpy":
+        stencil: Any = _host_stencil(grid, safe_xy, method)
+    elif plan is None:
+        interp = functax_module("interp", feature="geoops.geom.interp_at")
+        stencil = _plan(interp, grid, safe_xy, located, method).read
+    else:
+        stencil = plan.read
+    data = xp.asarray(grid.data)
     if frame is not None:
-        data = jnp.moveaxis(data, grid.dims.index(along), 0)
+        data = xp.moveaxis(data, grid.dims.index(along), 0)
     # y: the grid flattened row-major, (..., y, x) -> (..., N)
     flat = data.reshape(*data.shape[:-2], grid.height * grid.width)
     if frame is None:
@@ -254,33 +264,33 @@ def _read(
         taps = flat[..., stencil.indices]
     else:
         # each point reads its own frame: y[frame[m], ..., iₘₛ], (..., M, S)
-        rows = jnp.asarray(frame)[:, None]
-        taps = jnp.moveaxis(flat[rows, ..., stencil.indices], (0, 1), (-2, -1))
+        rows = xp.asarray(frame)[:, None]
+        taps = xp.moveaxis(flat[rows, ..., stencil.indices], (0, 1), (-2, -1))
     fill = grid.fill_value
     # taps that are data: finite and not the fill (M·S checks, not N)
     taps_usable = (
-        jnp.isfinite(taps)
+        xp.isfinite(taps)
         if taps.dtype.kind in "fc"
-        else jnp.ones(taps.shape, dtype=bool)
+        else xp.ones(taps.shape, dtype=bool)
     )
     if fill is not None and fill == fill:
         taps_usable = taps_usable & (taps != fill)
     # nodata is zeroed, so 0 · NaN never spreads; it is masked below
-    clean = jnp.where(taps_usable, taps, jnp.zeros((), taps.dtype))
+    clean = xp.where(taps_usable, taps, xp.zeros((), taps.dtype))
     # f̂ₘ = Σₛ wₘₛ yₘₛ, the stencil's weights on the gathered taps
-    values = jnp.einsum("...ms,ms->...m", clean, stencil.weights)
+    values = xp.einsum("...ms,ms->...m", clean, stencil.weights)
     if method == "nearest" and flat.dtype.kind in "fc":
         # one tap of weight 1: the pixel's own value, in the grid's dtype
         values = values.astype(flat.dtype)
     # a nodata tap with weight > 0 leaves the point unsupported; with
     # weight 0 it is ignored
-    supported = jnp.all(taps_usable | (stencil.weights == 0), axis=-1)
+    supported = xp.all(taps_usable | (stencil.weights == 0), axis=-1)
     # a point is data when every band it reads is (valid_mask's rule)
     lead_axes = tuple(range(supported.ndim - 1))
-    supported = jnp.all(supported, axis=lead_axes) if lead_axes else supported
+    supported = xp.all(supported, axis=lead_axes) if lead_axes else supported
     observed = located & stencil.valid & supported
     floating = values if values.dtype.kind in "fc" else values.astype(float)
-    nan = jnp.asarray(float("nan"), dtype=floating.dtype)
-    values = jnp.where(observed, floating, nan)
-    values = jnp.where(given, values, jnp.zeros_like(values))
+    nan = xp.asarray(float("nan"), dtype=floating.dtype)
+    values = xp.where(observed, floating, nan)
+    values = xp.where(given, values, xp.zeros_like(values))
     return values, observed

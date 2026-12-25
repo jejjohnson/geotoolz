@@ -4083,7 +4083,9 @@ class InterpAt(Operator):
     with: ``H(y)`` on the grid flattened to ``(..., N)`` gives the values at
     the points, and ``H.adjoint(r)`` (or ``H.operator().transpose()``) sends
     point residuals back onto the grid, Hᵀ r. The operator builds a plan
-    once per (grid, points) on concrete inputs and reuses it.
+    once per (grid, points) on concrete JAX inputs and reuses it. NumPy
+    inputs are read by the same stencil in NumPy, so only ``plan`` needs the
+    ``[interp]`` extra there.
 
     Args:
         method: ``"bilinear"`` (blends the four pixels around each point)
@@ -4127,7 +4129,7 @@ class InterpAt(Operator):
     _MAX_PLANS: ClassVar[int] = 16
 
     def plan(self, grid: GeoArray, points: GeoPoints) -> Any:
-        """H, the functax plan this operator reads ``grid`` at ``points`` with.
+        """H, the functax plan of this operator for ``grid`` at ``points``.
 
         f̂ = H y for y the grid flattened row-major to ``(..., N)``, N = H·W,
         with NaN at points off the grid; ``plan.adjoint(r)`` is Hᵀ r, and
@@ -4204,7 +4206,9 @@ class InterpAt(Operator):
             )
 
     def _apply(self, grid: GeoArray, points: GeoPoints, frame: Any = None) -> GeoPoints:
-        plan = self.plan(grid, points)
+        self._check_inputs(grid, points)
+        check_args(grid, points, self.method)
+        plan = self.plan(grid, points) if grid.backend == "jax" else None
         return interp_with_plan(
             grid, points, self.method, frame=frame, along=self.along, plan=plan
         )

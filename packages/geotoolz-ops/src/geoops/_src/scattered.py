@@ -1,7 +1,7 @@
 """functax for geoops: its import, float64 scope and IDW plan.
 
 Every geoops gridder that reads scattered sources
-(`geom.coregister`'s IDW and nearest paths, `geom.coregister.SwathToGrid`)
+(`geom.coregister`'s IDW paths, `geom.coregister.SwathToGrid`)
 builds the same plan,
 ``functax.interp.InverseDistance(k, power, radius).plan(sources, targets)``,
 so they share one distance rule:
