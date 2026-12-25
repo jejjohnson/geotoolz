@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.7.2](https://github.com/jejjohnson/geotoolz/compare/geotoolz-cloud-v0.7.1...geotoolz-cloud-v0.7.2) (2026-12-25)
+
+
+### Features
+
+* **catalog:** add files to a collection by reference with ingest_virtual ([#967](https://github.com/jejjohnson/geotoolz/issues/967)) ([c5f37d9](https://github.com/jejjohnson/geotoolz/commit/c5f37d9e42ac0b5938351d688ae8bd1c20143703)), refs [#668](https://github.com/jejjohnson/geotoolz/issues/668)
+* **cloud:** geocloud.icechunk opens Icechunk repositories by URI with the stack's credentials ([#876](https://github.com/jejjohnson/geotoolz/issues/876)) ([c2bc070](https://github.com/jejjohnson/geotoolz/commit/c2bc070712f18f5219f0bb89c2f7d07e974a21ba)), refs [#860](https://github.com/jejjohnson/geotoolz/issues/860)
+
+
+### Bug Fixes
+
+* **cloud:** merge_resolver picks the rebase resolver by spec version ([#942](https://github.com/jejjohnson/geotoolz/issues/942)) ([1f96c15](https://github.com/jejjohnson/geotoolz/commit/1f96c157956ce8fc481670962320ffc3551f8206)), refs [#899](https://github.com/jejjohnson/geotoolz/issues/899)
+* read network-share file uris on python 3.14 ([#923](https://github.com/jejjohnson/geotoolz/issues/923)) ([2f63fde](https://github.com/jejjohnson/geotoolz/commit/2f63fde606a60276e1a2ee26182c4c7badd1650c))
+
 ## [0.7.1](https://github.com/jejjohnson/geotoolz/compare/geotoolz-cloud-v0.7.0...geotoolz-cloud-v0.7.1) (2026-10-27)
 
 

@@ -12,14 +12,16 @@ drifter track in the same form can take the place of a simulated one:
 - the attribute ``featureType="trajectory"``;
 - any other variable, such as a sampled ``sst(particle, time)``, is allowed.
 
-``validate_trajectory`` checks it, and ``seed_particles`` (``SeedParticles``)
+``validate_trajectory`` checks it. ``from_gdp`` and ``from_cmems_drifter`` read
+observed drifters into it, and ``seed_particles`` (``SeedParticles``)
 makes the first one: particles on a grid, in a region or at given points.
 ``advect_particles`` carries them along a velocity field, and ``pair_dispersion``,
 ``residence_time``, ``connectivity_matrix`` and ``ftle`` say what the flow did to
 them.
 
 The numbers come from tracerax, which runs on JAX: install the ``[lagrangian]``
-extra. The schema, the seeding and ``pair_dispersion`` (diagnostix) need no extra.
+extra. The schema, the readers, the seeding and ``pair_dispersion`` (diagnostix)
+need no extra.
 """
 
 from xrops.lagrangian._src.advect import advect_particles
@@ -29,6 +31,7 @@ from xrops.lagrangian._src.diagnostics import (
     pair_dispersion,
     residence_time,
 )
+from xrops.lagrangian._src.drifters import from_cmems_drifter, from_gdp
 from xrops.lagrangian._src.schema import make_trajectory, validate_trajectory
 from xrops.lagrangian._src.seed import seed_particles
 from xrops.lagrangian.operators import (
@@ -50,6 +53,8 @@ __all__ = [
     "SeedParticles",
     "advect_particles",
     "connectivity_matrix",
+    "from_cmems_drifter",
+    "from_gdp",
     "ftle",
     "make_trajectory",
     "pair_dispersion",

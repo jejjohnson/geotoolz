@@ -1,6 +1,6 @@
 [project]
 name = "geotoolz-products"
-version = "0.7.1"
+version = "0.8.0"
 description = "Readers for Earth-observation products and archives: scenes as GeoArray, swaths as GeoSwath, cubes and station series as xarray Datasets."
 authors = [
     {name="J. Emmanuel Johnson", email="jemanjohnson34@gmail.com"},

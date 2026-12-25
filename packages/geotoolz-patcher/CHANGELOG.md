@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.17.0](https://github.com/jejjohnson/geotoolz/compare/geotoolz-patcher-v0.16.1...geotoolz-patcher-v0.17.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **patcher:** the valid_mask of a matched patch over a GeoArray is one value per pixel, (H, W) or (T, H, W), and False where any band is nodata. It had the data's shape, (C, H, W), one value per band.
+* **patcher:** the block reader no longer feeds pipekit-train's per-example path; call block_batches(batch_size, shard=(index, count)) and pass the result as the dataset. batch_size must be a multiple of the shard count.
+
+### Features
+
+* **patcher:** read patch catalogues with dict collation and squeezed point stencils ([#886](https://github.com/jejjohnson/geotoolz/issues/886)) ([c648607](https://github.com/jejjohnson/geotoolz/commit/c648607ef84f1ca6987562cbe7d85b6c89f44f84)), refs [#885](https://github.com/jejjohnson/geotoolz/issues/885)
+
+
+### Bug Fixes
+
+* **patcher:** a saved retry_on name matches the class of the backend that loads it ([#892](https://github.com/jejjohnson/geotoolz/issues/892)) ([fb47757](https://github.com/jejjohnson/geotoolz/commit/fb47757f5414c29313f1543a251cfad473567332)), refs [#890](https://github.com/jejjohnson/geotoolz/issues/890)
+* **patcher:** the block reader batches B/P per host and takes its shard as an argument ([#856](https://github.com/jejjohnson/geotoolz/issues/856)) ([bbbd954](https://github.com/jejjohnson/geotoolz/commit/bbbd9545371e9aa9b04f60b6263b47554f1a0ce1)), refs [#848](https://github.com/jejjohnson/geotoolz/issues/848)
+
+
+### Code Refactoring
+
+* **patcher:** one nodata rule, GeoArray.valid_mask, in geoops and geopatcher ([#980](https://github.com/jejjohnson/geotoolz/issues/980)) ([9672461](https://github.com/jejjohnson/geotoolz/commit/9672461a71437096b0b28ab1654b2972362a9784)), refs [#634](https://github.com/jejjohnson/geotoolz/issues/634)
+
 ## [0.16.1](https://github.com/jejjohnson/geotoolz/compare/geotoolz-patcher-v0.16.0...geotoolz-patcher-v0.16.1) (2026-11-26)
 
 

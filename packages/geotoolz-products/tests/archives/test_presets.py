@@ -56,9 +56,17 @@ def test_catalog_unions_all_presets_without_collisions():
 # ---- DatasetKind semantics ------------------------------------------------
 
 
-def test_insitu_is_tagged_profiles_not_gridded():
-    for info in INSITU_DATASETS.values():
-        assert info.kind is DatasetKind.PROFILES
+def test_insitu_is_tagged_profiles_or_trajectory_not_gridded():
+    for name, info in INSITU_DATASETS.items():
+        drifter = "drifter" in name
+        assert info.kind is (
+            DatasetKind.TRAJECTORY if drifter else DatasetKind.PROFILES
+        )
+
+
+def test_the_drifters_are_listed_with_the_other_cmems_datasets():
+    drifters = CMEMS_DATASETS["cmems_obs-ins_glo_phy-cur_my_drifter_PT1H"]
+    assert [v.for_source("cmems") for v in drifters.variables] == ["uo", "vo"]
 
 
 def test_alongtrack_ssh_is_tagged_alongtrack():
