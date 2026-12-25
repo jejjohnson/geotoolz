@@ -43,6 +43,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any, ClassVar
 
 import numpy as np
+import pandas as pd
 from geoarray import GeoArray
 from jaxtyping import Bool, Float, Shaped
 from pipekit_ops import Operator
@@ -51,10 +52,15 @@ from geoops._src.bands import (
     BandRef,
     concat_band_attrs,
     resolve_band,
+    resolve_bands,
     strip_band_attrs,
 )
 from geoops._src.coupling import Coupling
-from geoops._src.geo import reject_geotensor, require_grid_match
+from geoops._src.geo import (
+    reject_geotensor,
+    require_geoarray,
+    require_grid_match,
+)
 from geoops._src.shape import gather_inputs
 from geoops._src.signature import without
 from geoops._src.valid import (
@@ -68,6 +74,7 @@ from geoops._src.wrap import wrap_like
 from geoops.compositing._src.array import (
     BlendMethod,
     NanPolicy,
+    SceneMetric,
     bap_scores,
     blend_weighted,
     broadcast_frame_valid,
@@ -77,6 +84,7 @@ from geoops.compositing._src.array import (
     mean_composite,
     median_composite,
     opacity_score,
+    scene_distance,
     take_by_spatial_index,
     view_angle_score,
 )
@@ -776,6 +784,200 @@ class MinCloudComposite(Operator):
             return out
         count = np.sum(clear, axis=0).astype(np.int64)
         return out, wrap_like(base, count, fill_value=0)
+
+
+class SelectReferenceScene(Operator):
+    r"""Choose the reference pass for a multi-pass methane retrieval.
+
+    A multi-pass retrieval (MBMP, SBMP) reads methane from the change
+    between two passes, so any change of the *surface* looks like a plume.
+    Among the earlier passes :math:`t` at most ``window_days`` before the
+    target, this keeps those clear enough and picks the most similar one:
+
+    .. math::
+
+        t^\star = \arg\min_{t:\, |\Omega_t \cap \Omega_0| / N
+            \,\ge\, c_\mathrm{min}} d(t),
+
+    with :math:`\Omega_t` the clear, valid pixels of pass :math:`t`,
+    :math:`\Omega_0` those of the target, :math:`N` the number of pixels
+    and :math:`d` :func:`~geoops.compositing.scene_distance` over ``bands``.
+
+    Called as ``op(target, candidates, cloud_masks)`` or
+    ``op(target, candidates, cloud_masks, target_cloud_mask)``:
+
+    * ``target``: one ``(1, C, H, W)`` GeoArray of top-of-atmosphere
+      reflectance with its time as the ``time`` coordinate
+      (`geoarray.coords.TimeAxis`), e.g. ``stack.isel(time=[-1])``;
+    * ``candidates``: a ``(T, C, H, W)`` stack on the same grid with its
+      times, e.g. from `geocatalog.load`. Passes at or after the target's
+      time are listed but never chosen;
+    * ``cloud_masks``: ``(T, H, W)`` or ``(T, 1, H, W)``, True on cloud (the
+      package polarity, as :mod:`geoops.qa` returns them);
+    * ``target_cloud_mask``: ``(H, W)`` or with leading singleton axes.
+
+    Register the candidates to the target first (:class:`~geoops.geom.PhaseAlign`):
+    a shift of a fraction of a pixel lowers the similarity as a changed
+    surface does.
+
+    Returns ``(reference, ranking)``, so the operator is terminal (last step
+    only) in a ``Sequential``. ``reference`` is the chosen pass as a
+    ``(1, C, H, W)`` GeoArray with its time. ``ranking`` is a DataFrame of
+    every candidate, best first and the ineligible last, with the columns
+    ``candidate`` (position in the stack), ``time``, ``days_before``,
+    ``clear_fraction``, ``distance`` and ``eligible``; its ``attrs`` hold
+    the settings.
+
+    Args:
+        window_days: Largest age of a reference, in days.
+        min_clear_fraction: Least share of the grid clear and valid in both
+            scenes, in ``[0, 1]``.
+        bands: Bands to compare: those where methane does not absorb, e.g.
+            the visible and SWIR1 bands of Sentinel-2
+            (``["B02", "B03", "B04", "B11"]``). Leave SWIR2 out, or a plume
+            in either scene drives the choice.
+        metric: ``"correlation"`` (default) or ``"nrmse"``, the misfit left
+            after the retrieval's own scale factor.
+
+    Raises:
+        ValueError: A setting is out of range, or on the call, the grids or
+            band counts of the inputs do not fit, a time is missing, or no
+            candidate is eligible.
+
+    Examples:
+        >>> select = SelectReferenceScene(
+        ...     window_days=60,
+        ...     min_clear_fraction=0.7,
+        ...     bands=["B02", "B03", "B04", "B11"],
+        ... )
+        >>> reference, ranking = select(target, passes, clouds)  # doctest: +SKIP
+
+    References:
+        Varon, D. J., et al. (2021). High-frequency monitoring of anomalous
+        methane point sources with multispectral Sentinel-2 satellite
+        observations. Atmos. Meas. Tech., 14, 2771-2785.
+        doi:10.5194/amt-14-2771-2021 (the retrieval and its reference pass).
+
+        Irakulis-Loitxate, I., et al. (2022). Satellites detect abatable
+        super-emissions in one of the world's largest methane hotspot
+        regions. Environ. Sci. Technol., 56(4), 2143-2152.
+        doi:10.1021/acs.est.1c04873.
+    """
+
+    backends: ClassVar[tuple[str, ...]] = ("numpy",)
+    # statistics over every pixel of the compared bands pick one pass
+    coupling: ClassVar[Coupling] = Coupling(
+        couples={"band", "space", "time"}, effects={"time": "select"}, reach=None
+    )
+    _terminal: ClassVar[bool] = True
+
+    def __init__(
+        self,
+        *,
+        window_days: float,
+        min_clear_fraction: float,
+        bands: Sequence[BandRef],
+        metric: SceneMetric = "correlation",
+    ) -> None:
+        if window_days <= 0:
+            raise ValueError("SelectReferenceScene: `window_days` must be positive")
+        if not 0 <= min_clear_fraction <= 1:
+            raise ValueError(
+                "SelectReferenceScene: `min_clear_fraction` must be in [0, 1]"
+            )
+        if len(bands) == 0:
+            raise ValueError("SelectReferenceScene: `bands` must not be empty")
+        if metric not in ("correlation", "nrmse"):
+            raise ValueError(
+                "SelectReferenceScene: `metric` must be 'correlation' or 'nrmse'; "
+                f"got {metric!r}"
+            )
+        self.window_days = window_days
+        self.min_clear_fraction = min_clear_fraction
+        self.bands = list(bands)
+        self.metric = metric
+
+    def _apply(
+        self,
+        target: GeoArray,
+        candidates: GeoArray,
+        cloud_masks: GeoArray | np.ndarray,
+        target_cloud_mask: GeoArray | np.ndarray | None = None,
+    ) -> tuple[GeoArray, pd.DataFrame]:
+        name = type(self).__name__
+        target_times = _scene_times(target, name, "target")
+        times = _scene_times(candidates, name, "candidates")
+        if len(target_times) != 1:
+            raise ValueError(
+                f"{name}: the target is one scene; got {len(target_times)}"
+            )
+        require_grid_match(target, candidates, name, names=("target", "candidates"))
+        cloudy = _cloud_stack(cloud_masks, candidates, name, "cloud_masks")
+        clear = np.asarray(candidates.valid_mask(keep_time=True)) & ~cloudy
+        clear &= np.asarray(target.valid_mask())
+        if target_cloud_mask is not None:
+            clear &= ~_cloud_stack(target_cloud_mask, target, name, "target_cloud_mask")
+
+        r_0 = np.asarray(target)[0, resolve_bands(target, self.bands)]
+        r_t = np.asarray(candidates)[:, resolve_bands(candidates, self.bands)]
+        days = (target_times[0] - times) / np.timedelta64(1, "D")
+        fraction = clear.mean(axis=(1, 2))
+        distance = np.array(
+            [
+                scene_distance(scene, r_0, mask, metric=self.metric)
+                for scene, mask in zip(r_t, clear, strict=True)
+            ]
+        )
+        ranking = pd.DataFrame(
+            {
+                "candidate": np.arange(len(times)),
+                "time": times,
+                "days_before": days,
+                "clear_fraction": fraction,
+                "distance": distance,
+                "eligible": (days > 0)
+                & (days <= self.window_days)
+                & (fraction >= self.min_clear_fraction)
+                & np.isfinite(distance),
+            }
+        ).sort_values(
+            ["eligible", "distance"], ascending=[False, True], ignore_index=True
+        )
+        ranking.attrs = self.get_config()
+        if not ranking["eligible"].any():
+            raise ValueError(
+                f"{name}: none of the {len(times)} candidates is within "
+                f"{self.window_days} days before the target and at least "
+                f"{self.min_clear_fraction:.0%} clear in both scenes:\n{ranking.to_string()}"
+            )
+        return candidates.isel(time=[int(ranking["candidate"][0])]), ranking
+
+
+def _scene_times(x: Any, name: str, arg: str) -> np.ndarray:
+    """The ``time`` coordinate of a ``(T, C, H, W)`` stack, as ``datetime64``."""
+    x = require_geoarray(x, name, arg=arg)
+    times = x.labels("time") if x.ndim == 4 and "time" in x.dims else None
+    if times is None:
+        raise ValueError(
+            f"{name} needs {arg} as a (T, C, H, W) stack with a time coordinate "
+            f"(geoarray.coords.TimeAxis); got dims {x.dims}, shape {x.shape}"
+        )
+    return np.asarray(times, dtype="datetime64[ns]")
+
+
+def _cloud_stack(
+    mask: Any, scenes: GeoArray, name: str, arg: str
+) -> Bool[np.ndarray, "t h w"]:
+    """A cloud mask as one boolean ``(H, W)`` map per scene of ``scenes``."""
+    require_grid_match(scenes, mask, name, names=("scenes", arg))
+    n, _, height, width = scenes.shape
+    values = np.asarray(mask, dtype=bool)
+    if values.size != n * height * width:
+        raise ValueError(
+            f"{name}: {arg} needs one (H, W) map for each of the {n} scenes; "
+            f"got shape {values.shape}"
+        )
+    return values.reshape(n, height, width)
 
 
 def _normalize_to_sequence(

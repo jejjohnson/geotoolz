@@ -111,6 +111,7 @@ from geoops.compositing import (
     MaxNDVIComposite,
     MedianComposite,
     MinCloudComposite,
+    SelectReferenceScene,
     StackMatched,
 )
 from geoops.einx import (
@@ -630,6 +631,7 @@ __all__ = [
     "SWIRComposite",
     "SegmentStitch",
     "SelectBands",
+    "SelectReferenceScene",
     "Sequential",
     "ShadedRelief",
     "ShannonEntropy",

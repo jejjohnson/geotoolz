@@ -31,6 +31,7 @@ from jaxtyping import Bool, Float, Int, Num, Shaped
 
 NanPolicy = Literal["ignore", "propagate"]
 BlendMethod = Literal["mean", "weighted_mean", "ivw"]
+SceneMetric = Literal["correlation", "nrmse"]
 
 _DAYS_PER_YEAR = 365
 
@@ -327,6 +328,61 @@ def bap_scores(
     """
     weights = np.asarray(weights, dtype=np.float32)
     return np.einsum("k,tkhw->thw", weights, scores).astype(np.float32, copy=False)
+
+
+def scene_distance(
+    candidate: Num[np.ndarray, "c h w"],
+    target: Num[np.ndarray, "c h w"],
+    clear: Bool[np.ndarray, "h w"],
+    *,
+    metric: SceneMetric = "correlation",
+) -> float:
+    r"""How much the surface differs between two passes over one site.
+
+    Computed band by band over the pixels clear in both scenes, then
+    averaged over the bands, so the contrast *between* bands, which any two
+    scenes share, does not hide a changed surface:
+
+    * ``"correlation"``: :math:`1 - \rho`, with :math:`\rho` the Pearson
+      correlation. Blind to a change of illumination that scales or shifts
+      a band.
+    * ``"nrmse"``: the RMS of :math:`c R_t - R_0` over the mean of
+      :math:`R_0`, where :math:`c = \sum R_t R_0 / \sum R_t^2` is the
+      least-squares scale factor of a multi-pass retrieval (Varon et al.,
+      2021). Blind to a scaling only.
+
+    Args:
+        candidate: Reflectance :math:`R_t` of the other pass.
+        target: Reflectance :math:`R_0` of the target scene.
+        clear: Pixels to compare, finite in both scenes.
+        metric: Which distance to compute.
+
+    Returns:
+        The distance, ``0`` for the same surface; ``NaN`` when it is
+        undefined (no clear pixel, or a band without contrast for
+        ``"correlation"``).
+
+    Examples:
+        >>> scene = np.arange(4.0).reshape(1, 2, 2)
+        >>> clear = np.ones((2, 2), dtype=bool)
+        >>> round(scene_distance(2 * scene + 1, scene, clear), 12)
+        0.0
+    """
+    r_t = np.asarray(candidate, dtype=float)[:, clear]  # (C, N)
+    r_0 = np.asarray(target, dtype=float)[:, clear]
+    if r_t.shape[1] == 0:
+        return float("nan")
+    with np.errstate(divide="ignore", invalid="ignore"):
+        if metric == "correlation":
+            r_t = r_t - r_t.mean(axis=1, keepdims=True)
+            r_0 = r_0 - r_0.mean(axis=1, keepdims=True)
+            norm = np.sqrt((r_t**2).sum(axis=1) * (r_0**2).sum(axis=1))
+            per_band = 1.0 - (r_t * r_0).sum(axis=1) / norm
+        else:
+            scale = (r_t * r_0).sum(axis=1) / (r_t**2).sum(axis=1)
+            residual = scale[:, None] * r_t - r_0
+            per_band = np.sqrt((residual**2).mean(axis=1)) / r_0.mean(axis=1)
+    return float(per_band.mean())
 
 
 def blend_weighted(
