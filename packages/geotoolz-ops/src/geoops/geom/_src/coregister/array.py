@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import einx
 import numpy as np
+from functax.geometry import to_pixel
 from geoarray import DIMS, GeoArray
 
 from geoops._src.engine import reproject_onto
@@ -20,6 +21,7 @@ from geoops._src.optional import optional_module
 from geoops._src.scattered import inverse_distance
 from geoops._src.shape import require_ndim
 from geoops.geom._src.array import resolve_resampling
+from geoops.geom._src.stencil import pixel_stencil
 
 
 if TYPE_CHECKING:
@@ -301,9 +303,10 @@ def raster_to_point_cloud(
 ) -> Float[np.ndarray, "*batch n"]:
     """Sample raster values onto each point in a point cloud.
 
-    ``"nearest"`` and ``"idw"`` read the pixel centres through the
-    ``functax.interp.InverseDistance`` plan of `points_to_raster_idw`
-    (``"nearest"`` is its one-neighbour case); ``"bilinear"`` interpolates between pixel centers with
+    ``"nearest"`` finds the pixel by index arithmetic, the closest edge pixel
+    for a point off the raster; ``"idw"`` reads the pixel centres through the
+    ``functax.interp.InverseDistance`` plan of `points_to_raster_idw`;
+    ``"bilinear"`` interpolates between pixel centers with
     ``xarray.DataArray.interp`` (points outside the pixel-center hull
     are ``NaN``).
 
@@ -322,15 +325,14 @@ def raster_to_point_cloud(
 
     Returns:
         Sampled values, ``(N,)`` for 2-D input or ``(C, N)`` for
-        multi-band input. ``float64``, except that an empty cloud keeps
+        multi-band input; ``NaN`` at a point with a non-finite position. ``float64``, except that an empty cloud keeps
         the raster dtype and ``"bilinear"`` without ``max_radius`` keeps
         xarray's interpolation dtype.
 
     Raises:
         ValueError: If the raster is not 2-D / 3-D or its affine has
             rotation / shear terms.
-        ImportError: ``"nearest"`` / ``"idw"`` without the ``[interp]``
-            extra (functax).
+        ImportError: ``"idw"`` without the ``[interp]`` extra (functax).
     """
     arr = np.asarray(raster_values)
     xy = np.asarray(cloud_xy, dtype=np.float64)[:, :2]
@@ -341,20 +343,49 @@ def raster_to_point_cloud(
     if xy.shape[0] == 0:
         return np.zeros((*arr.shape[:-2], 0), dtype=arr.dtype)
 
-    # nearest is IDW on one neighbour; k is clamped to the H * W pixels
     flat = arr.reshape(*arr.shape[:-2], -1)
-    result, nearest = inverse_distance(
-        _pixel_center_xy(raster_transform, arr.shape),
-        flat,
-        xy,
-        k=1 if method == "nearest" else k,
-        power=power,
-        feature="raster_to_point_cloud",
-    )
+    if method == "nearest":
+        result, nearest = _nearest_pixels(flat, raster_transform, arr.shape[-2:], xy)
+    else:
+        # k is clamped to the H * W pixels
+        result, nearest = inverse_distance(
+            _pixel_center_xy(raster_transform, arr.shape),
+            flat,
+            xy,
+            k=k,
+            power=power,
+            feature="raster_to_point_cloud",
+        )
     # Out-of-radius gate: use the *closest* pixel's distance.
     if max_radius is not None:
         result[..., nearest > max_radius] = np.nan
     return result
+
+
+def _nearest_pixels(
+    flat: Num[np.ndarray, "*batch pixel"],
+    transform: Any,
+    shape: tuple[int, int],
+    xy: Float[np.ndarray, "n 2"],
+) -> tuple[Float[np.ndarray, "*batch n"], Float[np.ndarray, " n"]]:
+    """The value of the pixel nearest to each point, and the distance to its centre.
+
+    On an axis-aligned raster the nearest centre has the nearest row and the
+    nearest column. A non-finite point reads ``NaN``, at distance ``inf``.
+    """
+    finite = np.isfinite(xy).all(axis=1)
+    rowcol = to_pixel(np.asarray(affine_of(transform)[:6]), xy[finite])
+    stencil = pixel_stencil(shape, rowcol[:, 0], rowcol[:, 1], "nearest")
+    pixels = stencil.indices[:, 0]
+    values = np.full((*flat.shape[:-1], len(xy)), np.nan)
+    values[..., finite] = flat[..., pixels]
+    x_centers, y_centers = _pixel_center_coords(transform, shape)
+    row, col = np.divmod(pixels, shape[1])
+    distances = np.full(len(xy), np.inf)
+    distances[finite] = np.hypot(
+        xy[finite, 0] - x_centers[col], xy[finite, 1] - y_centers[row]
+    )
+    return values, distances
 
 
 def _sample_bilinear(

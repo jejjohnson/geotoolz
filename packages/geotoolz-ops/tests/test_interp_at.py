@@ -280,3 +280,35 @@ def test_operator_refuses_a_geotensor_as_either_input() -> None:
         gz.InterpAt()(to_georeader(g), pts)
     with pytest.raises(TypeError, match="from_georeader"):
         gz.InterpAt()(g, to_georeader(g))
+
+
+@pytest.mark.parametrize("method", ["bilinear", "nearest"])
+@pytest.mark.parametrize("dtype", [np.float64, np.float32, np.int16])
+@pytest.mark.parametrize("framed", [False, True])
+def test_the_numpy_read_is_the_jax_read(
+    x64: ModuleType, method: str, dtype: Any, framed: bool
+) -> None:
+    """#1004: one nodata, border, tie and padding rule for the two backends."""
+    rng = np.random.default_rng(0)
+    data = rng.uniform(-50, 50, size=(3, 2, 6, 5)).astype(dtype)
+    data[rng.uniform(size=data.shape) < 0.1] = -9
+    grid = GeoArray(data, T, CRS, fill_value=-9, dims="time band y x")
+    # half-pixel steps put positions on centres, ties, edges and off the grid
+    row, col = np.meshgrid(np.arange(-1, 6.5, 0.5), np.arange(-1, 5.5, 0.5))
+    rowcol = np.stack([row.ravel(), col.ravel()], axis=1)
+    rowcol = np.concatenate([rowcol, rng.uniform(-1, 6, size=(60, 2))])
+    a, _, c, _, e, f = T
+    xy = np.stack([c + a * (rowcol[:, 1] + 0.5), f + e * (rowcol[:, 0] + 0.5)], axis=1)
+    xy[7] = np.nan
+    valid = rng.uniform(size=len(xy)) > 0.1
+    points = GeoPoints(np.zeros(len(xy)), xy=xy, dims="obs", crs=CRS, valid=valid)
+    frame = rng.integers(0, 3, len(xy)) if framed else None
+    on_numpy = interp_at(grid, points, method, frame=frame)
+    on_jax = interp_at(grid.to_jax(), points.to_jax(), method, frame=frame)
+    assert isinstance(on_numpy.data, np.ndarray)
+    assert on_numpy.data.dtype == on_jax.data.dtype
+    assert on_numpy.dims == on_jax.dims
+    np.testing.assert_array_equal(on_numpy.valid, np.asarray(on_jax.valid))
+    np.testing.assert_allclose(
+        on_numpy.data, np.asarray(on_jax.data), rtol=1e-12, atol=1e-12
+    )

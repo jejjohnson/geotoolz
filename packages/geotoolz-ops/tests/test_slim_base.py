@@ -130,11 +130,11 @@ CASES = [
         HEAVY["raster"],
         "gz.geom.coregister.VectorToRasterAgg(agg='count')(None, band)",
     ),
-    # #643: interp_at reads through a functax plan, which needs JAX.
+    # #643: InterpAt's plan, H with its adjoint, is functax's, which needs JAX.
     (
         "interp",
         HEAVY["interp"],
-        "gz.geom.interp_at(band, GeoPoints(np.zeros(1), xy=np.zeros((1, 2)),"
+        "gz.InterpAt().plan(band, GeoPoints(np.zeros(1), xy=np.zeros((1, 2)),"
         " dims='obs', crs=band.crs))",
     ),
     # #645: the functax plans behind the IDW gap fill and the IDW gridders
@@ -186,3 +186,24 @@ for op in (gz.restore.GapFillLaplacian(), gz.restore.GapFillInpaintBiharmonic())
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.split() == ["True", "True"]
+
+
+def test_numpy_point_reads_need_no_extra() -> None:
+    """#1004: a NumPy grid is read at NumPy points without JAX."""
+    result = _run(
+        _BLOCK.format(blocked=list(HEAVY["interp"]))
+        + _SCENE
+        + """
+import geoops as gz
+from geoops.geom._src.coregister.array import raster_to_point_cloud
+
+centre = np.array([[500_005.0, 4_599_995.0]])
+points = GeoPoints(np.zeros(1), xy=centre, dims="obs", crs=band.crs)
+want = float(np.asarray(band)[0, 0])
+print(float(gz.geom.interp_at(band, points).data[0]) == want)
+print(float(gz.InterpAt(method="nearest")(band, points).data[0]) == want)
+print(float(raster_to_point_cloud(np.asarray(band), T, centre)[0]) == want)
+"""
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == ["True"] * 3

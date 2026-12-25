@@ -193,6 +193,21 @@ def test_raster_to_point_cloud_matches_legacy(
     np.testing.assert_allclose(got, want, rtol=0, atol=1e-9)
 
 
+def test_the_nearest_pixel_of_a_point_off_the_raster_is_on_its_edge() -> None:
+    """The k-d tree over the pixel centres agrees, on pixels that are not square."""
+    raster = np.random.default_rng(5).normal(size=(2, 12, 16))
+    transform = Affine(10.0, 0.0, 100.0, 0.0, 4.0, 50.0)
+    xy = np.random.default_rng(6).uniform([60.0, 20.0], [300.0, 130.0], size=(200, 2))
+    kwargs = {"k": 1, "max_radius": 20.0, "method": "nearest", "power": 2.0}
+    got = raster_to_point_cloud(raster, transform, xy, **kwargs)
+    want = _legacy_raster_to_point_cloud(raster, transform, xy, **kwargs)
+    assert np.isnan(want).any() and np.isfinite(want).any()
+    np.testing.assert_array_equal(got, want)
+    # a missing position has no pixel, as before
+    missing = raster_to_point_cloud(raster, transform, np.array([[np.nan, 60.0]]))
+    assert np.isnan(missing).all()
+
+
 @pytest.mark.parametrize("radius", [1, 2, 5])
 @pytest.mark.parametrize("power", [1.0, 2.0, 3.0])
 def test_gap_fill_idw_matches_legacy(radius: int, power: float) -> None:
