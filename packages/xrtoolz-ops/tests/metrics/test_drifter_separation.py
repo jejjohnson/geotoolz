@@ -83,6 +83,16 @@ def test_buoys_that_move_with_the_map_are_not_left() -> None:
     assert (out["baseline_rmse"] > 9.0).all()
 
 
+def test_overlapping_releases_up_to_the_last_day(monkeypatch) -> None:
+    # days 0 to 3 last two days, in two batches, and day 4 lasts one
+    monkeypatch.setattr("xrops.metrics._src.lagrangian._AT_ONCE", 3)
+    ssh = _ssh(days=6)
+    out = drifter_separation(ssh, _buoys(ssh), leads=_days(1, 2), release_every=DAY)
+    np.testing.assert_allclose(out["separation_rmse"], 0.0, atol=1e-3)
+    assert out["n_pairs"].values.tolist() == [10, 8]
+    assert int(out["n_releases"].sum()) == 10
+
+
 def test_the_wind_driven_current_has_to_be_given() -> None:
     ssh = _ssh(days=3)
     buoys = _buoys(ssh, u=0.07)

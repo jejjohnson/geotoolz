@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from itertools import batched, groupby
 
 import numpy as np
 import pandas as pd
@@ -10,7 +11,7 @@ import xarray as xr
 from diagnostix import skill, trajectories
 
 from xrops._src.collocated import whole_circle
-from xrops.lagrangian import advect_particles, make_trajectory, validate_trajectory
+from xrops.lagrangian import advect_releases, make_trajectory, validate_trajectory
 from xrops.metrics._src.residuals import bin_of, bin_residuals_2d
 from xrops.ocn import geostrophic_velocities
 
@@ -20,6 +21,9 @@ _EQUATOR = 5.0
 
 #: The longest time step of the particles.
 _MAX_STEP = pd.to_timedelta("1h")
+
+#: Releases in one run, which holds every step of every buoy in memory.
+_AT_ONCE = 32
 
 
 def drifter_separation(
@@ -35,7 +39,7 @@ def drifter_separation(
 
     A particle is released on each buoy p at time t₀ and moves with the
     geostrophic current û of the map, by fourth-order Runge–Kutta on the sphere
-    (:func:`xrops.lagrangian.advect_particles`)::
+    (:func:`xrops.lagrangian.advect_releases`)::
 
         ds_p/dt = û(s_p, t),  s_p(t₀) = s_p_obs(t₀)
         d_p(t₀, τ) = great-circle distance of s_p and s_p_obs at t₀ + τ
@@ -112,27 +116,38 @@ def drifter_separation(
     if not whole_circle(x, "spherical"):
         can_start &= lon <= x[-1]
 
-    # --- one run per release time ---
+    # --- the releases, together where they last equally long ---
     n_sub = int(np.ceil(step / _MAX_STEP))
     during = np.flatnonzero(
         (times >= current["time"].values[0]) & (times <= current["time"].values[-1])
     )
-    released, starts, separation, baseline, stopped = [], [], [], [], []
-    for first in during[::every]:
-        within = first + ahead <= during[-1]
-        here = np.flatnonzero(can_start[:, first])
-        if not within.any() or not here.size:
-            continue
-        # every buoy, NaN if it is not released, so that JAX compiles one shape
-        seeds = np.where(can_start[:, first, None], buoys[:, first], np.nan)
-        path = advect_particles(
+    lasting = [
+        (first, int(ahead[first + ahead <= during[-1]].max()))
+        for first in during[::every]
+        if first + ahead.min() <= during[-1] and can_start[:, first].any()
+    ]
+    # every buoy, NaN where it is not released
+    seeds = make_trajectory(
+        np.where(can_start, lon, np.nan), np.where(can_start, lat, np.nan), time=times
+    )
+    paths = [
+        path
+        for reach, alike in groupby(lasting, key=lambda release: release[1])
+        for some in batched(alike, _AT_ONCE)
+        for path in advect_releases(
             current,
-            make_trajectory(
-                seeds[:, None, 0], seeds[:, None, 1], time=times[first : first + 1]
-            ),
+            seeds.isel(time=[first for first, _ in some]),
             dt=step / n_sub,
-            steps=int(ahead[within].max()) * n_sub,
-        ).isel(particle=here, time=ahead[within] * n_sub)
+            steps=reach * n_sub,
+        )
+    ]
+
+    # --- the distances of each release: (buoy, lead) ---
+    released, starts, separation, baseline, stopped = [], [], [], [], []
+    for (first, reach), track in zip(lasting, paths, strict=True):
+        within = ahead <= reach
+        here = np.flatnonzero(can_start[:, first])
+        path = track.isel(particle=here, time=ahead[within] * n_sub)
         moved = np.stack([path["lon"].values, path["lat"].values], axis=-1)
         observed = buoys[here][:, first + ahead[within]]
         start = np.broadcast_to(buoys[here, first][:, None], observed.shape)

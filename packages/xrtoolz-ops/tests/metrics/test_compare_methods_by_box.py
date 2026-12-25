@@ -67,7 +67,8 @@ def test_a_worse_method_is_found_where_it_is_worse() -> None:
     assert float(found[n // 2 :].mean()) < 0.1
     # A loses: its loss is larger
     assert (out["loss_difference"][: n // 2] > 0).all()
-    assert (out["p_adjusted"] >= out["p_value"]).all()
+    # never smaller, but for the rounding of m p / m at the largest p
+    assert (out["p_adjusted"] >= out["p_value"] * (1.0 - 1e-15)).all()
 
 
 def test_swapping_the_methods_changes_the_sign_alone() -> None:
