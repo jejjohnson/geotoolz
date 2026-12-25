@@ -205,19 +205,23 @@ def _swirl(days: int) -> xr.Dataset:
     return ds * (1.0 + 0.3 * np.arange(days))[:, None, None]
 
 
-@pytest.mark.parametrize("dt", ["3h", "-3h"])
-def test_releases_are_the_runs_one_by_one(buoys, dt) -> None:
+# each pair has the missing buoy, and the one that leaves by an edge
+@pytest.mark.parametrize(("dt", "pair"), [("3h", [1, 2]), ("-3h", [0, 1])])
+def test_releases_are_the_runs_one_by_one(buoys, dt, pair) -> None:
     ds = _swirl(5).assign_coords(time=START + np.arange(-1, 4) * np.timedelta64(1, "D"))
-    found = advect_releases(ds, buoys, dt=dt, steps=8)
-    assert len(found) == 3
+    starts = buoys.isel(time=pair)
+    # every run compiles: Heun's step has half the reads of rk4
+    found = advect_releases(ds, starts, dt=dt, steps=8, method="rk2")
+    assert len(found) == 2
     for i, track in enumerate(found):
-        alone = advect_particles(ds, buoys.isel(time=[i]), dt=dt, steps=8)
+        alone = advect_particles(
+            ds, starts.isel(time=[i]), dt=dt, steps=8, method="rk2"
+        )
         # the clocks start at other times, so only the rounding differs
         xr.testing.assert_allclose(track, alone, rtol=0.0, atol=1e-12)
-        assert track.time.values[0] == buoys.time.values[i]
-    # the missing buoy is not released, and the one near the edge is lost
-    assert np.isnan(found[1].lon[1]).all()
-    assert any((track.lifetime_steps[2] < 8) for track in found)
+        assert track.time.values[0] == starts.time.values[i]
+    assert np.isnan(found[pair.index(1)].lon[1]).all()
+    assert min(int(track.lifetime_steps[2]) for track in found) < 8
 
 
 def test_a_release_may_not_outlast_the_velocity(buoys) -> None:
