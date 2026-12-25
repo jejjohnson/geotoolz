@@ -336,6 +336,8 @@ project:
                   title: "V3 — Currents Against Drifters"
                 - file: xarray/notebooks/validation_v4_process.ipynb
                   title: "V4 — Process Evaluation"
+                - file: xarray/notebooks/validation_v5_phenomena.ipynb
+                  title: "V5 — Heatwaves as Events"
                 - file: xarray/notebooks/validation_v6_capstone.ipynb
                   title: "V6 — Capstone"
         - title: "Reference"
