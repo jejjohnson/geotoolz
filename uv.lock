@@ -44,7 +44,7 @@ overrides = [
 
 [[manifest.dependency-metadata]]
 name = "diagnostix"
-version = "0.0.14"
+version = "0.0.15"
 requires-dist = ["numpy>=2.0", "jaxtyping>=0.3", "gridax>=0.4.3", "geophysix>=0.0.12", "pipekit-array[numpy,compat]>=0.2.0", "pipekit-ops>=0.3.0", "functax>=0.0.16", "jax>=0.4.38 ; extra == 'jax'", "xarray>=2024.10 ; extra == 'xarray'"]
 provides-extras = ["jax", "xarray"]
 
@@ -1070,8 +1070,8 @@ wheels = [
 
 [[package]]
 name = "diagnostix"
-version = "0.0.14"
-source = { git = "https://github.com/jejjohnson/diagnostix?rev=6babc1a2dc5d436a8313fd448091430b4e1f678e#6babc1a2dc5d436a8313fd448091430b4e1f678e" }
+version = "0.0.15"
+source = { git = "https://github.com/jejjohnson/diagnostix?tag=v0.0.15#b45e4df87bab601a1a7a6ab27bf0f1f49b1b63e4" }
 dependencies = [
     { name = "functax" },
     { name = "geophysix" },
@@ -7814,7 +7814,7 @@ typecheck = [
 requires-dist = [
     { name = "cartopy", marker = "extra == 'maps'", specifier = ">=0.22" },
     { name = "dask", extras = ["array"], specifier = ">=2024.10" },
-    { name = "diagnostix", git = "https://github.com/jejjohnson/diagnostix?rev=6babc1a2dc5d436a8313fd448091430b4e1f678e" },
+    { name = "diagnostix", git = "https://github.com/jejjohnson/diagnostix?tag=v0.0.15" },
     { name = "functax", extras = ["scipy"], git = "https://github.com/jejjohnson/functax?tag=v0.0.23" },
     { name = "geopandas", marker = "extra == 'vector'", specifier = ">=1.1.3" },
     { name = "geophysix", git = "https://github.com/jejjohnson/geophysix?tag=v0.0.14" },
