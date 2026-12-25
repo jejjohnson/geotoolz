@@ -682,8 +682,7 @@ class NLMeans(Operator):
 class GapFillIDW(Operator):
     """Fill NaNs with inverse-distance weighted finite neighbours.
 
-    Wraps :func:`~geoops.restore._src.array.gap_fill_idw` (functax plans,
-    the ``[interp]`` extra). NaNs whose
+    Wraps :func:`~geoops.restore._src.array.gap_fill_idw`. NaNs whose
     neighbourhood within ``radius`` contains no finite pixels are left
     unfilled — chain with :class:`GapFillNearest` for unconditional fill.
     Nodata elements (fill value or non-finite) are the gaps: the output
@@ -777,9 +776,8 @@ class GapFillLaplacian(Operator):
 class GapFillNearest(Operator):
     """Fill NaNs from the nearest finite neighbour.
 
-    Wraps :func:`~geoops.restore._src.array.gap_fill_nearest` (functax
-    plans, the ``[interp]`` extra). Unconditional unless ``max_distance``
-    is set.
+    Wraps :func:`~geoops.restore._src.array.gap_fill_nearest`.
+    Unconditional unless ``max_distance`` is set.
     Nodata elements (fill value or non-finite) are the gaps: the output
     there is the filled value, *not* the fill value; only gaps left
     unfilled hold the output fill.

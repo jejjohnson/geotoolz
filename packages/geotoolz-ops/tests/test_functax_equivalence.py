@@ -1,4 +1,4 @@
-"""Equivalence pins for the gridders and gap fills that run on functax plans (#645).
+"""Equivalence pins for the gridders on functax plans and the gap fills on SciPy (#645).
 
 Each ``_legacy_*`` function is the implementation at ``1e7308b``, copied
 verbatim so the comparison outlives the code it pins: the KD-tree IDW of
@@ -208,9 +208,10 @@ def test_the_nearest_pixel_of_a_point_off_the_raster_is_on_its_edge() -> None:
     assert np.isnan(missing).all()
 
 
-@pytest.mark.parametrize("radius", [1, 2, 5])
-@pytest.mark.parametrize("power", [1.0, 2.0, 3.0])
-def test_gap_fill_idw_matches_legacy(radius: int, power: float) -> None:
+@pytest.mark.parametrize("radius", [1, 2.5, 5, 40])
+@pytest.mark.parametrize("power", [0.0, 2.0, 3.5, 60.0])
+def test_gap_fill_idw_matches_legacy(radius: float, power: float) -> None:
+    """A disc cut by the border, or wider than the raster, reads what is there."""
     arr = _gappy(frac=0.5)
     got = gap_fill_idw(arr, power=power, radius=radius)
     want = _legacy_gap_fill_idw(arr, power=power, radius=radius)
@@ -218,13 +219,20 @@ def test_gap_fill_idw_matches_legacy(radius: int, power: float) -> None:
     np.testing.assert_allclose(got, want, rtol=0, atol=1e-9)
 
 
-@pytest.mark.slow
 def test_gap_fill_idw_matches_legacy_per_plane() -> None:
     arr = _gappy(shape=(2, 3, 16, 16), seed=3)
     got = gap_fill_idw(arr, power=2.0, radius=3)
     for idx in np.ndindex(arr.shape[:-2]):
         want = _legacy_gap_fill_idw(arr[idx], power=2.0, radius=3)
         np.testing.assert_allclose(got[idx], want, rtol=0, atol=1e-9)
+
+
+def test_gap_fill_idw_keeps_the_weight_of_a_far_neighbour() -> None:
+    """A weight as small as 9⁻⁶⁰ still counts when it is the only one."""
+    row = np.full((1, 10), np.nan)
+    row[0, 0] = 7.0
+    filled = gap_fill_idw(row, power=60.0, radius=9)
+    np.testing.assert_allclose(filled, np.full((1, 10), 7.0), rtol=1e-12)
 
 
 @pytest.mark.parametrize("max_distance", [None, 1, 2])

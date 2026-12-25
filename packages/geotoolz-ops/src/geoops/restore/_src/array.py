@@ -1,8 +1,7 @@
 """Tier-A primitives for image restoration.
 
 All functions in this module take and return plain ``ndarray``s and
-run on NumPy / SciPy, except the gap fills, which run on functax plans
-(the ``[interp]`` extra, imported lazily). Spatial filters (despeckle,
+run on NumPy / SciPy. Spatial filters (despeckle,
 destripe, denoise, gap fill, outliers) take ``(..., H, W)`` arrays, filter the trailing two
 axes and return an array of the same shape. The spectral transforms take
 an array with a band axis (``(bands, H, W)`` by default):
@@ -35,7 +34,6 @@ from geoops._src.samples import (
     sample_layout,
     samples_to_cube,
 )
-from geoops._src.scattered import inverse_distance
 
 
 _EPSILON = 1e-12
@@ -43,6 +41,9 @@ _EPSILON = 1e-12
 # weights but risk float overflow; the IDW path short-circuits to the
 # dedicated nearest-neighbour implementation.
 _IDW_POWER_THRESHOLD = 64
+# Pixels read at a time by the IDW gap fill: 2¹⁸ float64 values are 2 MB, which
+# stays in cache (2²⁰ took three times as long).
+_DISC_READS = 2**18
 # Consistency constant 1 / Phi^{-1}(0.75) that scales MAD to a Gaussian
 # standard-deviation estimator.
 _MAD_TO_STD_SCALE = 1.4826
@@ -818,66 +819,16 @@ def _iter_planes(
     return [(idx, values[idx]) for idx in np.ndindex(values.shape[:-2])]
 
 
-def _inclusive(radius: float) -> float:
-    """The plan radius that keeps neighbours at ``d <= radius`` (functax counts ``d < r``)."""
-    return float(np.nextafter(max(float(radius), 0.0), np.inf))
-
-
-def _lattice_neighbours(radius: float) -> int:
-    """How many other pixels lie within ``radius`` of a pixel: k for the plan."""
-    reach = int(np.floor(max(radius, 0.0)))
-    offsets = np.arange(-reach, reach + 1)
-    d2 = offsets[:, None] ** 2 + offsets[None, :] ** 2
-    return max(int(np.count_nonzero(d2 <= radius**2)) - 1, 1)
-
-
-def _fill_from_valid(
-    values: Float[np.ndarray, "*batch h w"],
-    *,
-    k: int,
-    power: float,
-    radius: float | None,
-    feature: str,
-) -> Float[np.ndarray, "*batch h w"]:
-    """Each plane's gaps read from its finite pixels through one IDW plan.
-
-    Sources are the V finite pixel centres, targets the G gap pixels, in
-    pixel units; the plan maps the (V,) finite values to the (G,) gaps, which
-    are written back. Gaps with no neighbour within ``radius`` stay NaN.
-    """
-    out = values.copy()
-    for idx, plane in _iter_planes(values):
-        missing = ~np.isfinite(plane)
-        if not missing.any() or missing.all():
-            continue
-        filled, _ = inverse_distance(
-            np.argwhere(~missing).astype(float),
-            plane[~missing],
-            np.argwhere(missing).astype(float),
-            k=k,
-            power=power,
-            radius=radius,
-            feature=feature,
-        )
-        plane_out = plane.copy()
-        plane_out[missing] = filled
-        if idx is None:
-            out = plane_out
-        else:
-            out[idx] = plane_out
-    return out
-
-
 def gap_fill_nearest(
     arr: Num[np.ndarray, "*batch h w"], *, max_distance: int | None = None
 ) -> Float[np.ndarray, "*batch h w"]:
     """Fill NaNs from the nearest finite neighbour.
 
-    Reads each gap from its nearest finite pixel through a one-neighbour
-    ``functax.interp.InverseDistance`` plan per 2-D plane (the ``[interp]``
-    extra). Where several finite pixels are equally near, the plan's k-d
-    tree picks one of them. Pixels whose nearest finite neighbour is
-    farther than ``max_distance`` (when given) are left as NaN.
+    SciPy's exact Euclidean distance transform finds the nearest finite pixel
+    of each gap, one 2-D plane at a time. Where several finite pixels are
+    equally near, the transform picks one of them. Pixels whose nearest
+    finite neighbour is farther than ``max_distance`` (when given) are left
+    as NaN.
 
     Args:
         arr: Array of shape ``(..., H, W)``. Planes are processed
@@ -888,12 +839,24 @@ def gap_fill_nearest(
 
     Returns:
         Filled array with the same shape as ``arr``.
+
+    Example:
+        >>> import numpy as np
+        >>> row = np.array([[1.0, np.nan, np.nan, np.nan, 5.0]])
+        >>> gap_fill_nearest(row, max_distance=1).tolist()
+        [[1.0, 1.0, nan, 5.0, 5.0]]
     """
-    values = np.asarray(arr, dtype=float)
-    radius = None if max_distance is None else _inclusive(max_distance)
-    return _fill_from_valid(
-        values, k=1, power=1.0, radius=radius, feature="gap_fill_nearest"
-    )
+    out = np.array(arr, dtype=float)
+    for _, plane in _iter_planes(out):
+        gaps = ~np.isfinite(plane)
+        if not gaps.any() or gaps.all():
+            continue
+        distances, nearest = ndimage.distance_transform_edt(gaps, return_indices=True)
+        filled = plane[tuple(nearest)]
+        if max_distance is not None:
+            filled[distances > max_distance] = np.nan
+        plane[gaps] = filled[gaps]
+    return out
 
 
 def gap_fill_idw(
@@ -904,13 +867,11 @@ def gap_fill_idw(
     For each NaN pixel ``p``, takes all finite neighbours within
     ``radius`` pixels (Euclidean) and replaces it with
     :math:`\hat{p} = \sum_i w_i x_i / \sum_i w_i` where
-    :math:`w_i = 1 / \max(d_i, \epsilon)^{\text{power}}`. NaNs whose
-    neighbourhood is empty are left as NaN.
+    :math:`w_i = d_i^{-\text{power}}`. NaNs whose neighbourhood is empty
+    are left as NaN.
 
-    The weights come from one ``functax.interp.InverseDistance`` plan per
-    2-D plane (the ``[interp]`` extra), from the finite pixels to the gaps,
-    with ``k`` the number of pixels within ``radius`` so the neighbourhood is
-    the whole disc.
+    Every gap reads the same disc of pixel offsets, so the weights are
+    computed once and the sums run over the gaps only.
 
     Powers ``>= 64`` numerically converge to nearest-neighbour weights,
     so the function short-circuits to :func:`gap_fill_nearest` in that case.
@@ -924,17 +885,62 @@ def gap_fill_idw(
 
     Returns:
         Filled array with the same shape as ``arr``.
+
+    Example:
+        >>> import numpy as np
+        >>> row = np.array([[1.0, np.nan, 3.0, np.nan]])
+        >>> gap_fill_idw(row, radius=1).tolist()
+        [[1.0, 2.0, 3.0, 3.0]]
     """
     if power >= _IDW_POWER_THRESHOLD:
         return gap_fill_nearest(arr, max_distance=radius)
-    values = np.asarray(arr, dtype=float)
-    return _fill_from_valid(
-        values,
-        k=_lattice_neighbours(radius),
-        power=power,
-        radius=_inclusive(radius),
-        feature="gap_fill_idw",
-    )
+    out = np.array(arr, dtype=float)
+    for _, plane in _iter_planes(out):
+        gaps = ~np.isfinite(plane)
+        if gaps.any() and not gaps.all():
+            plane[gaps] = _disc_mean(plane, gaps, power, radius)
+    return out
+
+
+def _disc_mean(
+    plane: Float[np.ndarray, "h w"],
+    gaps: Bool[np.ndarray, "h w"],
+    power: float,
+    radius: float,
+) -> Float[np.ndarray, " gap"]:
+    """The IDW mean of the finite pixels within ``radius`` of each gap, or NaN."""
+    # an offset longer than the plane only reads the border
+    reach = [int(np.clip(radius, 0, size - 1)) for size in plane.shape]
+    row_step, col_step = np.mgrid[-reach[0] : reach[0] + 1, -reach[1] : reach[1] + 1]
+    distances = np.hypot(row_step, col_step)
+    in_disc = (distances > 0) & (distances <= radius)
+    if not in_disc.any():
+        return np.full(np.count_nonzero(gaps), np.nan)
+    # (r / d)ᵖ in place of d⁻ᵖ: the scale rᵖ cancels in the mean, and keeps every
+    # weight at 1 or more
+    weights = (radius / distances[in_disc]) ** power
+
+    # a border of absent pixels as wide as the disc, so every offset stays inside
+    border = [(width, width) for width in reach]
+    padded = np.pad(np.where(gaps, 0.0, plane), border)
+    observed = np.pad((~gaps).astype(float), border)
+    # flat positions of the gaps, and flat steps to the pixels of the disc
+    centres = np.flatnonzero(np.pad(gaps, border))
+    steps = (row_step * padded.shape[1] + col_step)[in_disc]
+
+    weighted_sum = np.empty(centres.size)
+    weight_sum = np.empty(centres.size)
+    chunk = max(1, _DISC_READS // steps.size)
+    for start in range(0, centres.size, chunk):
+        part = slice(start, start + chunk)
+        reads = centres[part, None] + steps
+        # ∑ᵢ wᵢ xᵢ and ∑ᵢ wᵢ over the finite pixels of the disc
+        weighted_sum[part] = padded.ravel()[reads] @ weights
+        weight_sum[part] = observed.ravel()[reads] @ weights
+    empty = weight_sum == 0
+    weighted_sum[empty] = np.nan
+    weight_sum[empty] = 1.0
+    return weighted_sum / weight_sum
 
 
 def _warn_iterations(iterations: int | None, what: str) -> None:

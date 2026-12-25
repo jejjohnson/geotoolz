@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
 import xarray as xr
 
 from xrops.lagrangian._src import _tracerax as bridge
-from xrops.lagrangian._src.schema import make_trajectory, validate_trajectory
+from xrops.lagrangian._src.schema import (
+    make_trajectory,
+    path_of,
+    validate_trajectory,
+)
 
 
 Method = Literal["rk4", "rk2"]
@@ -85,38 +89,132 @@ def advect_particles(
     """
     feature = "advect_particles"
     validate_trajectory(particles)
-    seconds = bridge.step_seconds(dt)
     if steps is not None and steps < 1:
         raise ValueError(f"steps must be at least 1, got {steps}")
+    last = particles.isel(time=[-1])
+    return _run(ds, last, u_var, v_var, dt, steps, method, feature)[0]
+
+
+def advect_releases(
+    ds: xr.Dataset,
+    particles: xr.Dataset,
+    *,
+    steps: int,
+    u_var: str = "u",
+    v_var: str = "v",
+    dt: str | pd.Timedelta = "1h",
+    method: Method = "rk4",
+) -> list[xr.Dataset]:
+    """Carry particles from each of several release times, in one compiled run.
+
+    A particle starts at every position of ``particles``, at its own time, and moves
+    for ``steps`` steps. The tracks are those of one ``advect_particles`` per time,
+    which would fit the velocity and compile the run again each time.
+
+    To score a current against drifters, release on the drifters every few days: a
+    long track mostly says that the ocean is chaotic.
+
+    Args:
+        ds: The velocity, as for ``advect_particles``.
+        particles: A trajectory Dataset whose times are the release times, such as
+            ``drifters.sel(time=releases)``. A particle is not released where its
+            position is NaN.
+        steps: The number of steps of each release.
+        u_var: The eastward velocity.
+        v_var: The northward velocity.
+        dt: The time step, negative to run backward.
+        method: ``"rk4"`` or ``"rk2"`` (Heun).
+
+    Returns:
+        One trajectory Dataset per release time, in their order, as
+        ``advect_particles`` returns it. Each holds every particle, NaN throughout
+        where it was not released.
+
+    Raises:
+        ImportError: Without the ``[lagrangian]`` extra.
+        ValueError: As ``advect_particles`` does, or if there is no release time.
+
+    Example:
+        A drifter in 1 m s⁻¹ eastward, released again where it was a day later:
+
+        >>> import numpy as np
+        >>> import xarray as xr
+        >>> from xrops.lagrangian import make_trajectory
+        >>> ds = xr.Dataset(
+        ...     {"u": (("lat", "lon"), np.ones((3, 5))),
+        ...      "v": (("lat", "lon"), np.zeros((3, 5)))},
+        ...     coords={"lat": [-1.0, 0.0, 1.0], "lon": np.arange(5.0)})
+        >>> days = np.array(["2020-01-01", "2020-01-02"], dtype="datetime64[ns]")
+        >>> drifter = make_trajectory([[1.0, 2.0]], [[0.0, 0.0]], time=days)
+        >>> tracks = advect_releases(ds, drifter, steps=24)
+        >>> [round(float(track["lon"][0, -1]), 3) for track in tracks]
+        [1.777, 2.777]
+    """
+    feature = "advect_releases"
+    validate_trajectory(particles)
+    if steps < 1:
+        raise ValueError(f"steps must be at least 1, got {steps}")
+    if not particles.sizes["time"]:
+        raise ValueError("particles has no time to release them at")
+    return _run(ds, particles, u_var, v_var, dt, steps, method, feature)
+
+
+def _run(
+    ds: xr.Dataset,
+    releases: xr.Dataset,
+    u_var: str,
+    v_var: str,
+    dt: str | pd.Timedelta,
+    steps: int | None,
+    method: str,
+    feature: str,
+) -> list[xr.Dataset]:
+    """One track Dataset per time of ``releases``."""
+    seconds = bridge.step_seconds(dt)
     solver = bridge.solver(method, feature)
-    last = particles.isel(time=-1)
-    release = last["time"].values
-    start = np.column_stack([last["lon"].values, last["lat"].values]).astype(float)
+    times = releases["time"].values
+    starts = path_of(releases)
     advect = bridge.require("tracerax.advect", feature)
+    jax = bridge.require("jax", feature)
     with bridge.x64(feature):
-        velocity, span = bridge.flow(ds, u_var, v_var, release, feature)
+        velocity, span = bridge.flow(ds, u_var, v_var, times[0], feature)
         n_steps = _count_steps(span, seconds) if steps is None else steps
         if n_steps == 0:
             raise ValueError(f"no step of {dt} fits between the release and the end")
-        bridge.check_span(span, 0.0, n_steps * seconds)
-        result = advect.integrate(
-            bridge.state(start, feature),
-            advect.DeterministicSphere(velocity, solver),
-            t0=0.0,
-            duration=n_steps * seconds,
-            step_size=abs(seconds),
-            save_every=1,
-        )
-        path = np.asarray(result.trajectory)
-    lon, lat = path[..., 0].T, path[..., 1].T
+        begins = (times - times[0]) / np.timedelta64(1, "s")
+        for begin in begins:
+            # on the clock of each release, which the error names
+            left = None if span is None else (span[0] - begin, span[1] - begin)
+            bridge.check_span(left, 0.0, n_steps * seconds)
+
+        def run(begin: Any, start: Any) -> Any:
+            return advect.integrate(
+                bridge.state(start, feature, release_time=begin),
+                advect.DeterministicSphere(velocity, solver),
+                t0=begin,
+                duration=n_steps * seconds,
+                step_size=abs(seconds),
+                save_every=1,
+            ).trajectory
+
+        # (release, time, particle, 2)
+        paths = np.asarray(jax.vmap(run)(begins, starts))
     west = 0.0 if float(ds["lon"].max()) > 180.0 else -180.0
     nanoseconds = np.rint(np.arange(n_steps + 1) * seconds * 1e9)
-    out = make_trajectory(
-        (lon - west) % 360.0 + west,
-        lat,
-        time=release + nanoseconds.astype("timedelta64[ns]"),
-        particle_id=last["particle_id"].values,
-    )
+    offsets = nanoseconds.astype("timedelta64[ns]")
+    ids = releases["particle_id"].values
+    return [
+        _tracks(path, release + offsets, ids, west)
+        for path, release in zip(paths, times, strict=True)
+    ]
+
+
+def _tracks(
+    path: np.ndarray, times: np.ndarray, ids: np.ndarray, west: float
+) -> xr.Dataset:
+    """The trajectory Dataset of positions (time, particle, 2)."""
+    lon, lat = path[..., 0].T, path[..., 1].T
+    out = make_trajectory((lon - west) % 360.0 + west, lat, time=times, particle_id=ids)
     lifetime = np.isfinite(lon)[:, 1:].sum(axis=1)
     return out.assign(
         lifetime_steps=(
@@ -127,4 +225,4 @@ def advect_particles(
     )
 
 
-__all__ = ["Method", "advect_particles"]
+__all__ = ["Method", "advect_particles", "advect_releases"]

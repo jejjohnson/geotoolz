@@ -50,10 +50,10 @@ prior = regrid(inventory)
 
 ## Gap-filling
 
-The Laplace and biharmonic fills run on [functax](https://github.com/jejjohnson/functax)'s SciPy solver, as geoops's do, so a cube pipeline and a raster pipeline give the same answer, and they need no extra. The global RBF and Euclidean inverse-distance fills run on functax plans, which need JAX, so these two need the `functax` extra (`uv add 'xrtoolz-ops[functax]'` in a project that pins functax in `[tool.uv.sources]`, or, with pip, `'xrtoolz-ops[functax]'` plus `'functax[jax,scipy] @ git+https://github.com/jejjohnson/functax.git@v0.0.6'`, since functax is not on PyPI); the base install stays without JAX, and each fill raises an `ImportError` naming the extra when it is missing.
+The Laplace and biharmonic fills run on [functax](https://github.com/jejjohnson/functax)'s SciPy solver, as geoops's do, so a cube pipeline and a raster pipeline give the same answer, and they need no extra. The RBF fill runs on SciPy. The Euclidean inverse-distance fill runs on a functax plan, which needs JAX, so it needs the `functax` extra (`uv add 'xrtoolz-ops[functax]'` in a project that pins functax in `[tool.uv.sources]`, or, with pip, `'xrtoolz-ops[functax]'` plus `'functax[jax,scipy] @ git+https://github.com/jejjohnson/functax.git@v0.0.6'`, since functax is not on PyPI); the base install stays without JAX, and the fill raises an `ImportError` naming the extra when it is missing.
 
 - `FillNaNLaplacian` and `FillNaNBiharmonic` solve Δu = 0 and Δ²u = 0 in the holes with `functax.project.fill_gaps_direct`, with mirror edges and the finite cells as boundary values. `FillNaNLaplacian(boundary="wrap")` makes the longitude periodic. `max_iter`, `tol` and `relaxation` do not change the solve.
-- `FillNaNRBF` with `neighbors=None` and a polyharmonic kernel (`"linear"`, `"thin_plate_spline"`, `"cubic"`, `"quintic"`) uses `functax.interp.RBF`; a local interpolant (`neighbors` set, the default) stays on SciPy's `RBFInterpolator` until functax has a local RBF.
+- `FillNaNRBF` uses SciPy's `RBFInterpolator`. A local interpolant (`neighbors` set, the default) solves one small system per hole; `neighbors=None` solves one dense system over every finite sample, so its memory grows as N² with the N samples.
 - `FillNaNIDW`, `IDWToGrid` and `IDWToPoints` use `functax.interp.InverseDistance` under `metric="euclidean"`. `metric="haversine"` weighs neighbours by great-circle angle, on a SciPy k-d tree, and needs no extra.
 
 ::: xrops.interpolate.operators.FillNaNSpatial

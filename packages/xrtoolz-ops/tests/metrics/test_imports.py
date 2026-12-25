@@ -228,6 +228,7 @@ def test_metrics_operators_submodule_imports():
 def test_metrics_lagrangian_submodule_imports():
     from xrops.metrics import lagrangian, operators
 
+    assert callable(lagrangian.drifter_separation)
     assert callable(lagrangian.endpoint_error)
     assert operators.EndpointError is lagrangian.EndpointError
 
