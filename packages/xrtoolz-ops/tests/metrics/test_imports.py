@@ -262,9 +262,11 @@ _OBJECT_CLASSES = (
     "FalseAlarmRatio",
     "CriticalSuccessIndex",
     "IntersectionOverUnion",
+    "StartError",
     "DurationError",
     "IntensityBias",
     "CentroidDistance",
+    "ScoreEvents",
 )
 
 
