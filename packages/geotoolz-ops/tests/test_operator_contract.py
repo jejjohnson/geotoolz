@@ -123,6 +123,15 @@ def _natural_earth_stub() -> str:
     return path
 
 
+def _worldcover_stub() -> str:
+    """A local WorldCover archive with no tile (all sea), so nothing downloads."""
+    import tempfile
+
+    from _helpers import worldcover_archive
+
+    return worldcover_archive(f"{tempfile.gettempdir()}/geotoolz-contract-cover", {})
+
+
 #: Constructor kwargs for operators that cannot be built with no arguments.
 #: Values are dicts, or zero-arg callables returning one (for runtime objects).
 #: ``forbid_in_yaml`` classes need no entry: their round-trip is checked on
@@ -220,6 +229,7 @@ CTOR_KWARGS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     },
     "mask._src.operators.LandMask": lambda: {"source": _natural_earth_stub()},
     "mask._src.operators.OceanMask": lambda: {"source": _natural_earth_stub()},
+    "mask._src.operators.WorldCoverWaterMask": lambda: {"source": _worldcover_stub()},
     "mask._src.operators.RemoveSmallHoles": {"max_hole_area_px": 4},
     "mask._src.operators.RemoveSmallObjects": {"min_area_px": 4},
     "measure._src.operators.ProfileLine": {"src": (0, 0), "dst": (3, 3)},

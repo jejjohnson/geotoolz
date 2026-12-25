@@ -242,3 +242,48 @@ def all_operator_classes() -> list[type]:
         (c for c in seen if c.__module__.startswith("geoops")),
         key=lambda c: f"{c.__module__}.{c.__qualname__}",
     )
+
+
+def worldcover_archive(root: Any, tiles: dict[str, Any]) -> str:
+    """A local WorldCover archive holding ``tiles``, and nothing else.
+
+    ``tiles`` maps a tile name to ``paint(lon, lat)``, which returns the
+    class codes at pixel centres. Only the 0.1 degree corners of each 3
+    degree tile are written; the rest of the (sparse) file reads as ``0``.
+    """
+    import json
+    from pathlib import Path
+
+    root = Path(root)
+    (root / "map").mkdir(parents=True, exist_ok=True)
+    n, size, step = 1200, 36_000, 1 / 12_000
+    for name, paint in tiles.items():
+        south = int(name[1:3]) * (1 if name[0] == "N" else -1)
+        west = int(name[4:]) * (1 if name[3] == "E" else -1)
+        with rasterio.open(
+            root / "map" / f"ESA_WorldCover_10m_2021_v200_{name}_Map.tif",
+            "w",
+            driver="GTiff",
+            width=size,
+            height=size,
+            count=1,
+            dtype="uint8",
+            nodata=0,
+            crs="EPSG:4326",
+            transform=rasterio.Affine(step, 0, west, 0, -step, south + 3),
+            tiled=True,
+            compress="deflate",
+            sparse_ok=True,
+        ) as dst:
+            for row in (0, size - n):
+                for col in (0, size - n):
+                    lon = west + (np.arange(col, col + n) + 0.5) * step
+                    lat = south + 3 - (np.arange(row, row + n) + 0.5) * step
+                    codes = np.broadcast_to(paint(lon, lat[:, None]), (n, n))
+                    window = rasterio.windows.Window(col, row, n, n)
+                    dst.write(codes.astype(np.uint8), 1, window=window)
+    features = [{"properties": {"ll_tile": name}} for name in tiles]
+    (root / "esa_worldcover_grid.geojson").write_text(
+        json.dumps({"features": features})
+    )
+    return str(root)

@@ -39,6 +39,7 @@ from geoops.mask._src.operators import (
     RemoveSmallHoles,
     RemoveSmallObjects,
     SlopeMask,
+    WorldCoverWaterMask,
     clear_natural_earth_cache,
 )
 
@@ -63,6 +64,7 @@ __all__ = [
     "RemoveSmallHoles",
     "RemoveSmallObjects",
     "SlopeMask",
+    "WorldCoverWaterMask",
     "altitude_mask",
     "apply_mask",
     "buffer_mask",

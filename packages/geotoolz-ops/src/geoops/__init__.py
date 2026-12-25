@@ -258,6 +258,7 @@ from geoops.mask import (
     RemoveSmallHoles,
     RemoveSmallObjects,
     SlopeMask,
+    WorldCoverWaterMask,
 )
 from geoops.measure import (
     RANSAC,
@@ -662,6 +663,7 @@ __all__ = [
     "VectorToRasterAgg",
     "Vectorize",
     "Watershed",
+    "WorldCoverWaterMask",
     "WriteCOG",
     "WriteGeoTIFF",
     "WriteIcechunk",
