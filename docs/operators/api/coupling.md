@@ -32,7 +32,7 @@ declare.
 | spectro-temporal | 13 |
 | spatio-spectral | 11 |
 | spatio-temporal | 11 |
-| spatio-spectro-temporal | 4 |
+| spatio-spectro-temporal | 5 |
 | temporal | 4 |
 | volumetric | 4 |
 
@@ -58,6 +58,7 @@ declare.
 | `compositing` | `MaxNDVIComposite` | spectro-temporal | time reduce |  |  |  |
 | `compositing` | `MedianComposite` | temporal | time reduce |  |  |  |
 | `compositing` | `MinCloudComposite` | spatio-temporal | time reduce | global |  |  |
+| `compositing` | `SelectReferenceScene` | spatio-spectro-temporal | time select | global |  |  |
 | `compositing` | `StackMatched` | pointwise | band join |  |  |  |
 | `einx` | `CHWtoHWC` | pointwise | space regrid |  |  |  |
 | `einx` | `Einx` | spatio-spectro-temporal |  | global |  |  |

@@ -146,6 +146,11 @@ CTOR_KWARGS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
     "augment._src.operators.RandomShift": {"max_shift": (2, 2)},
     "compositing._src.operators.BAPComposite": {"target_doy": 180},
     "compositing._src.operators.MaxNDVIComposite": {"red": 0, "nir": 1},
+    "compositing._src.operators.SelectReferenceScene": {
+        "window_days": 30,
+        "min_clear_fraction": 0.5,
+        "bands": [0],
+    },
     "einx._src.operators.Einx": {"op": "rearrange", "pattern": "c h w -> c w h"},
     "feature._src.operators.HoughCircles": {"radii": [3, 5]},
     "geom._src.coregister.operators.VectorToRasterAgg": {"agg": "count"},
@@ -915,8 +920,10 @@ def test_every_multi_input_operator_is_classified() -> None:
 #: Operators that already took two positional carriers before #141 and are
 #: covered by their own test modules (coregistration, dNBR, overlays, the
 #: matched-filter stages that take a fitted background), and `InterpAt`,
-#: whose second input is points, not a carrier on the first one's grid.
+#: whose second input is points, not a carrier on the first one's grid, and
+#: `SelectReferenceScene`, whose inputs are stacks that carry their times.
 POSITIONAL_PAIR_OPERATORS: tuple[str, ...] = (
+    "compositing._src.operators.SelectReferenceScene",
     "geom._src.coregister.operators.PointCloudToRaster",
     "geom._src.coregister.operators.PointsToRaster",
     "geom._src.coregister.operators.RasterToPointCloud",
