@@ -1881,7 +1881,7 @@ helper is added here, not inline in one caller.
 | `geoops._src.labels` | Shared connected-component, hole, skeleton and region-property primitives. | `connectivity_structure`, `label_components`, `remove_small_holes`, `skeleton_length`, `regionprops_frame` |
 | `geoops._src.optional` | Lazy import of optional-extra dependencies with an actionable error. | `optional_module`, `optional_root`, `optional_name` |
 | `geoops._src.samples` | Shared pixel flattening: ``(c, h, w)`` cubes <-> ``(n, c)`` sample matrices. | `SampleLayout`, `cube_to_samples`, `samples_to_cube`, `sample_layout` |
-| `geoops._src.scattered` | functax for geoops: its import, float64 scope and IDW plan. | `functax_module`, `x64`, `inverse_distance` |
+| `geoops._src.scattered` | functax's JAX side for geoops: its import and its float64 scope. | `functax_module`, `x64` |
 | `geoops._src.shape` | Shared shape-normalisation primitives. | `band_axis`, `band_dim`, `dim_axis`, `require_ndim`, `keep_band_axis`, `map_frames`, `over_frames`, `single_band`, `gather_inputs` |
 | `geoops._src.signature` | Output signatures: what an operator gives, predicted without running it. | `as_float`, `with_dtype`, `collapse`, `resize`, `insert_dim`, `float_like`, `band_map`, `bands_changed`, `spatial`, `without`, `resize_spatial`, `scale_res`, `regrid` |
 | `geoops._src.stretch` | Shared percentile clip-and-stretch core. | `check_percentiles`, `stretch_between`, `percentile_stretch` |

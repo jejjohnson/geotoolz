@@ -275,7 +275,7 @@ class PointsToRaster(Operator):
     ``"binned_stat"`` uses ``scipy.stats.binned_statistic_2d`` with the
     ``like`` raster's pixel-edge grid as bins. ``"idw"`` takes, at each
     pixel centre, the inverse-distance weighted mean of the ``k`` nearest
-    points (``functax.interp.InverseDistance``, the ``[interp]`` extra),
+    points (``functax.interp.inverse_distance_direct``, on SciPy),
     as `PointCloudToRaster` does; a pixel centre on a point takes that
     point's value.
 
@@ -307,6 +307,9 @@ class PointsToRaster(Operator):
         k: For ``"idw"``: how many nearest points contribute to each pixel.
         max_radius: For ``"idw"``: distance ceiling in CRS units; pixels
             whose nearest point is farther are NaN.
+        workers: For ``"idw"``: threads of the neighbour search, ``-1`` for
+            every core. Leave it at 1 when the operator already runs in
+            parallel (dask, a data loader).
     """
 
     backends: ClassVar[tuple[str, ...]] = ("numpy",)
@@ -324,6 +327,7 @@ class PointsToRaster(Operator):
         power: float = 2.0,
         k: int = 8,
         max_radius: float | None = None,
+        workers: int = 1,
     ) -> None:
         if method not in {"binned_stat", "idw"}:
             raise ValueError(
@@ -337,6 +341,7 @@ class PointsToRaster(Operator):
         self.power = power
         self.k = k
         self.max_radius = max_radius
+        self.workers = workers
 
     def _apply(self, points: Any, like: GeoArray) -> GeoArray:
         require_geoarray(like, "PointsToRaster", arg="like")
@@ -358,6 +363,7 @@ class PointsToRaster(Operator):
                 k=self.k,
                 power=self.power,
                 max_radius=self.max_radius,
+                workers=self.workers,
             )
             return wrap_like(like, result, fill_value=np.nan)
         result = points_to_raster_binned(
@@ -465,9 +471,13 @@ class RasterToPointCloud(Operator):
         max_radius: Optional distance ceiling in CRS units. Points
             farther than this from any pixel center get ``NaN``.
             ``None`` disables the radius gate.
-        method: ``"nearest"`` (k=1; KDTree single-NN), ``"bilinear"``
+        method: ``"nearest"`` (k=1; the pixel the point falls in), ``"bilinear"``
             (k=1; bilinear interp via xarray.interp), or ``"idw"``
             (k>=1; inverse-distance weighted mean of the k nearest).
+        power: For ``"idw"``: inverse-distance exponent.
+        workers: For ``"idw"``: threads of the neighbour search, ``-1`` for
+            every core. Leave it at 1 when the operator already runs in
+            parallel (dask, a data loader).
     """
 
     backends: ClassVar[tuple[str, ...]] = ("numpy",)
@@ -483,6 +493,7 @@ class RasterToPointCloud(Operator):
         max_radius: float | None = None,
         method: Literal["nearest", "bilinear", "idw"] = "nearest",
         power: float = 2.0,
+        workers: int = 1,
     ) -> None:
         if k < 1:
             raise ValueError(f"k must be >= 1; got {k}")
@@ -495,6 +506,7 @@ class RasterToPointCloud(Operator):
         self.max_radius = max_radius
         self.method = method
         self.power = power
+        self.workers = workers
 
     def _apply(self, raster: GeoArray, cloud: Any) -> Any:
         require_geoarray(raster, "RasterToPointCloud")
@@ -509,6 +521,7 @@ class RasterToPointCloud(Operator):
             max_radius=self.max_radius,
             method=self.method,
             power=self.power,
+            workers=self.workers,
         )
 
 
@@ -595,7 +608,7 @@ class PointCloudToRaster(Operator):
         method: ``"binned_stat"`` (scipy ``binned_statistic_2d`` —
             fast, no smoothing) or ``"idw"`` (inverse-distance weighting
             of the ``k`` nearest points through
-            ``functax.interp.InverseDistance``, the ``[interp]`` extra;
+            ``functax.interp.inverse_distance_direct``, on SciPy;
             smoother but slower).
         stat: For ``"binned_stat"``: one of ``"mean"``, ``"median"``,
             ``"sum"``, ``"count"``, ``"max"``, ``"min"``.
@@ -605,6 +618,9 @@ class PointCloudToRaster(Operator):
             smoothness and locality).
         max_radius: For ``"idw"``: distance ceiling in CRS units.
             Pixels with no points within this radius receive NaN.
+        workers: For ``"idw"``: threads of the neighbour search, ``-1`` for
+            every core. Leave it at 1 when the operator already runs in
+            parallel (dask, a data loader).
     """
 
     backends: ClassVar[tuple[str, ...]] = ("numpy",)
@@ -621,6 +637,7 @@ class PointCloudToRaster(Operator):
         power: float = 2.0,
         k: int = 8,
         max_radius: float | None = None,
+        workers: int = 1,
     ) -> None:
         if method not in {"binned_stat", "idw"}:
             raise ValueError(
@@ -634,6 +651,7 @@ class PointCloudToRaster(Operator):
         self.power = power
         self.k = k
         self.max_radius = max_radius
+        self.workers = workers
 
     def _apply(self, cloud: Any, like: GeoArray) -> GeoArray:
         require_geoarray(like, "PointCloudToRaster", arg="like")
@@ -656,6 +674,7 @@ class PointCloudToRaster(Operator):
             k=self.k,
             power=self.power,
             max_radius=self.max_radius,
+            workers=self.workers,
         )
         return wrap_like(like, result, fill_value=np.nan)
 
@@ -673,11 +692,10 @@ class SwathToGrid(Operator):
 
     Each swath pixel is a source at its geolocation (``swath.lon``,
     ``swath.lat``, transformed from ``swath.crs`` into ``target.crs``); each
-    target is a pixel centre of ``target``. One plan,
-    ``functax.interp.InverseDistance(k, power).plan(sources, targets)``
-    (the ``[interp]`` extra), reads every band, with distances measured in
-    the target CRS's units (``ε = 10⁻¹²``, so a pixel centre on a swath
-    pixel takes its value). ``"nearest"`` is the ``k = 1`` case.
+    target is a pixel centre of ``target``. One search,
+    ``functax.interp.inverse_distance_direct`` (SciPy), serves every band, with
+    distances measured in the target CRS's units (``ε = 10⁻¹²``, so a pixel
+    centre on a swath pixel takes its value). ``"nearest"`` is the ``k = 1`` case.
 
     Nodata: a swath pixel that is invalid in any band (non-finite or the
     swath's fill) or has a non-finite geolocation is skipped, so its
@@ -700,6 +718,9 @@ class SwathToGrid(Operator):
         k: For ``"idw"``: swath pixels per target.
         power: For ``"idw"``: inverse-distance exponent.
         max_radius: Distance ceiling in the target CRS's units, or ``None``.
+        workers: Threads of the neighbour search, ``-1`` for
+            every core. Leave it at 1 when the operator already runs in
+            parallel (dask, a data loader).
 
     Raises:
         ValueError: An unknown ``method``, ``k < 1`` or a ``target`` with
@@ -707,7 +728,6 @@ class SwathToGrid(Operator):
             ``(row, col)`` or ``(band, row, col)`` with one geolocation.
         TypeError: ``target`` is not a `geoarray.Grid`; at call time,
             ``swath`` is not a `geoarray.GeoSwath`.
-        ImportError: Without the ``[interp]`` extra (functax).
 
     Examples:
         >>> grid = ga.Grid((10.0, 0.0, 500000.0, 0.0, -10.0, 4e6), "EPSG:32629", (8, 10))
@@ -729,6 +749,7 @@ class SwathToGrid(Operator):
         k: int = 4,
         power: float = 2.0,
         max_radius: float | None = None,
+        workers: int = 1,
     ) -> None:
         if isinstance(target, Mapping):
             # a Grid's get_config, as from_state and YAML hand it back
@@ -750,6 +771,7 @@ class SwathToGrid(Operator):
         self.k = k
         self.power = power
         self.max_radius = max_radius
+        self.workers = workers
 
     def _apply(self, swath: GeoSwath) -> GeoArray:
         if not isinstance(swath, geoarray.GeoSwath):
@@ -778,6 +800,7 @@ class SwathToGrid(Operator):
             k=1 if self.method == "nearest" else self.k,
             power=self.power,
             max_radius=self.max_radius,
+            workers=self.workers,
             valid=valid.ravel(),
         )
         # no carrier holds the target grid, so the output is built on it: the
@@ -800,6 +823,7 @@ class SwathToGrid(Operator):
             "k": self.k,
             "power": self.power,
             "max_radius": self.max_radius,
+            "workers": self.workers,
         }
 
 

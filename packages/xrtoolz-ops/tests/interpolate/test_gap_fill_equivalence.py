@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import xarray as xr
+from functax.interp import inverse_distance_direct
 from scipy.spatial.distance import cdist
 
 from xrops.interpolate import (
@@ -26,9 +27,8 @@ from xrops.interpolate import (
     idw_to_grid,
     idw_to_points,
 )
+from xrops.interpolate._src import knn
 
-
-pytest.importorskip("functax.interp")
 
 FIXTURES = np.load(Path(__file__).parent / "fixtures" / "gap_fill_b3855d7.npz")
 
@@ -208,14 +208,32 @@ def test_dask_cube_fills_slice_by_slice(case: str) -> None:
     _assert_close(out.compute().values, FIXTURES[case], atol)
 
 
-def test_a_missing_functax_names_the_extra(monkeypatch) -> None:
-    monkeypatch.setitem(sys.modules, "functax.interp", None)
-    with pytest.raises(ImportError, match=r"xrtoolz-ops\[functax\]"):
-        fillnan_idw(_cube())
+def test_the_idw_fill_needs_no_jax(monkeypatch) -> None:
+    monkeypatch.setitem(sys.modules, "jax", None)
+    filled = fillnan_idw(_cube())
+    assert np.isfinite(filled.values).all()
 
 
-def test_the_global_rbf_fill_needs_no_functax_plan(monkeypatch) -> None:
-    monkeypatch.setitem(sys.modules, "functax.interp", None)
+def test_a_dask_cube_searches_on_one_core(monkeypatch) -> None:
+    """dask already runs the blocks in parallel; NumPy input takes the setting."""
+    pytest.importorskip("dask.array")
+    seen = []
+
+    def recording(*args, workers, **kwargs):
+        seen.append(workers)
+        return inverse_distance_direct(*args, workers=workers, **kwargs)
+
+    monkeypatch.setattr(knn, "inverse_distance_direct", recording)
+    lazy = fillnan_idw(_cube().chunk({"time": 1}), workers=2).compute()
+    assert set(seen) == {1}
+    seen.clear()
+    eager = fillnan_idw(_cube(), workers=2)
+    assert set(seen) == {2}
+    np.testing.assert_array_equal(lazy.values, eager.values)
+
+
+def test_the_global_rbf_fill_needs_no_jax(monkeypatch) -> None:
+    monkeypatch.setitem(sys.modules, "jax", None)
     filled = fillnan_rbf(_cube(), neighbors=None)
     assert np.isfinite(filled.values).all()
 

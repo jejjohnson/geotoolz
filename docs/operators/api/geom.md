@@ -147,8 +147,8 @@ coregistration callables for `geopatcher.matched.MatchedField`:
 `RasterToRasterLike`, `RasterToPoints` / `PointsToRaster` (`[vector-cube]`
 extra), `RasterToPointCloud` / `PointCloudToRaster`, `VectorToRasterAgg`, and
 `SwathToGrid(target=grid)`, which grids a `GeoSwath` onto a `geoarray.Grid`
-(pass `raster.grid` to match a raster). The IDW paths run on functax plans
-(`[interp]` extra); `RasterToPointCloud(method="nearest")` finds its pixels by
-index arithmetic and needs no extra.
+(pass `raster.grid` to match a raster). The IDW paths search a k-d tree on
+SciPy, on every core with `workers=-1`, and `RasterToPointCloud(method="nearest")`
+finds its pixels by index arithmetic. None of them needs an extra.
 
 ::: geoops.geom.coregister

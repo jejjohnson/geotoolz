@@ -44,7 +44,7 @@ pipekit-train = { git = "https://github.com/jejjohnson/pipekit", subdirectory = 
 # not on PyPI either, so it comes from GitHub at a release tag. Its base
 # install is NumPy-only (geoarray's affine kernels); `functax[jax]` brings
 # the plans (geoops' `interp` extra).
-functax = { git = "https://github.com/jejjohnson/functax", tag = "v0.0.20" }
+functax = { git = "https://github.com/jejjohnson/functax", tag = "v0.0.23" }
 # geophysix (constants and closed-form Earth and air maths on any array library
 # and on DataArrays, JAX optional) is not on PyPI either, so it comes from GitHub
 # at a release tag, the one of the override in [tool.uv]. It and radiomax source
@@ -184,11 +184,11 @@ dev = [
     "geotoolz-contracts[xarray]",
     # The xarray lane. The tests exercise xrops.learn, the decomposition
     # presets and knn/KDE gridding ([sklearn] extra of xrtoolz-ops), the JAX
-    # ModelOp adapter, and the functax gap fills and IDW ([functax] extra);
+    # ModelOp adapter, and the functax plans ([interp] extra of geotoolz-ops);
     # the published bases stay without them.
     "scikit-learn>=1.4",
     "jax>=0.4",
-    "functax[jax,scipy]>=0.0.20",
+    "functax[jax,scipy]>=0.0.23",
     # xrtoolz test fixtures (HTTP mocks, vector IO, Zarr round-trips).
     "httpx>=0.28.1",
     "geopandas>=1.1.3",

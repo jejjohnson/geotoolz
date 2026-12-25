@@ -13,12 +13,12 @@ from typing import TYPE_CHECKING, Any, Literal
 import einx
 import numpy as np
 from functax.geometry import to_pixel
+from functax.interp import inverse_distance_direct
 from geoarray import DIMS, GeoArray
 
 from geoops._src.engine import reproject_onto
 from geoops._src.geo import affine_of
 from geoops._src.optional import optional_module
-from geoops._src.scattered import inverse_distance
 from geoops._src.shape import require_ndim
 from geoops.geom._src.array import resolve_resampling
 from geoops.geom._src.stencil import pixel_stencil
@@ -239,13 +239,14 @@ def points_to_raster_idw(
     power: float = 2.0,
     max_radius: float | None = None,
     valid: Bool[np.ndarray, " n"] | None = None,
+    workers: int = 1,
 ) -> Float[np.ndarray, "*batch h w"]:
     """Inverse-distance-weight scattered points onto a regular grid.
 
     Each pixel centre takes the IDW mean of its ``k`` nearest points,
     ``ŷ = ∑ⱼ wⱼ yⱼ`` with ``wⱼ ∝ max(dⱼ, 10⁻¹²)⁻ᵖ``, through
-    ``functax.interp.InverseDistance`` (`geoops._src.scattered`): a pixel
-    centre on a point takes that point's value.
+    ``functax.interp.inverse_distance_direct`` (SciPy): a pixel centre on a
+    point takes that point's value.
 
     Args:
         points_xy: Point coordinates as an ``(N, 2)`` XY array in the
@@ -260,6 +261,8 @@ def points_to_raster_idw(
         max_radius: Optional distance ceiling in CRS units; pixels whose
             nearest point is farther than this are ``NaN``.
         valid: Optional ``(N,)`` mask; ``False`` points are left out.
+        workers: Threads of the neighbour search, ``-1`` for every core. Leave it
+            at 1 when the calls already run in parallel (dask, a data loader).
 
     Returns:
         The ``float64`` ``(*batch, H, W)`` grid; all-``NaN`` for an empty
@@ -267,7 +270,6 @@ def points_to_raster_idw(
 
     Raises:
         ValueError: If ``dst_transform`` has rotation / shear terms.
-        ImportError: Without the ``[interp]`` extra (functax).
     """
     _require_axis_aligned(dst_transform, "points_to_raster_idw")
     xy = np.asarray(points_xy, dtype=np.float64)
@@ -276,14 +278,14 @@ def points_to_raster_idw(
     # Empty cloud → all-NaN raster (well-defined rather than an empty search).
     if xy.shape[0] == 0 or (valid is not None and not np.any(valid)):
         return np.full((*values.shape[:-1], h, w), np.nan, dtype=np.float64)
-    result, nearest = inverse_distance(
+    result, nearest = inverse_distance_direct(
         xy,
         values,
         _pixel_center_xy(dst_transform, (h, w)),
         k=k,
         power=power,
-        source_valid=valid,
-        feature="points_to_raster_idw",
+        valid=valid,
+        workers=workers,
     )
     if max_radius is not None:
         # Mask pixels whose nearest point exceeds the radius.
@@ -300,12 +302,13 @@ def raster_to_point_cloud(
     max_radius: float | None = None,
     method: Literal["nearest", "bilinear", "idw"] = "nearest",
     power: float = 2.0,
+    workers: int = 1,
 ) -> Float[np.ndarray, "*batch n"]:
     """Sample raster values onto each point in a point cloud.
 
     ``"nearest"`` finds the pixel by index arithmetic, the closest edge pixel
     for a point off the raster; ``"idw"`` reads the pixel centres through the
-    ``functax.interp.InverseDistance`` plan of `points_to_raster_idw`;
+    inverse-distance weights of `points_to_raster_idw`;
     ``"bilinear"`` interpolates between pixel centers with
     ``xarray.DataArray.interp`` (points outside the pixel-center hull
     are ``NaN``).
@@ -322,6 +325,8 @@ def raster_to_point_cloud(
             farther than this from any pixel centre get ``NaN``.
         method: ``"nearest"``, ``"bilinear"``, or ``"idw"``.
         power: Inverse-distance exponent for ``method="idw"``.
+        workers: Threads of the ``"idw"`` neighbour search, ``-1`` for every core. Leave it
+            at 1 when the calls already run in parallel (dask, a data loader).
 
     Returns:
         Sampled values, ``(N,)`` for 2-D input or ``(C, N)`` for
@@ -332,7 +337,6 @@ def raster_to_point_cloud(
     Raises:
         ValueError: If the raster is not 2-D / 3-D or its affine has
             rotation / shear terms.
-        ImportError: ``"idw"`` without the ``[interp]`` extra (functax).
     """
     arr = np.asarray(raster_values)
     xy = np.asarray(cloud_xy, dtype=np.float64)[:, :2]
@@ -348,13 +352,13 @@ def raster_to_point_cloud(
         result, nearest = _nearest_pixels(flat, raster_transform, arr.shape[-2:], xy)
     else:
         # k is clamped to the H * W pixels
-        result, nearest = inverse_distance(
+        result, nearest = inverse_distance_direct(
             _pixel_center_xy(raster_transform, arr.shape),
             flat,
             xy,
             k=k,
             power=power,
-            feature="raster_to_point_cloud",
+            workers=workers,
         )
     # Out-of-radius gate: use the *closest* pixel's distance.
     if max_radius is not None:

@@ -273,6 +273,8 @@ class FillNaNIDW(Operator):
         max_distance: Optional neighbour cutoff (radians for
             ``"haversine"``, index units for ``"euclidean"``).
         eps: Small non-negative offset for non-exact distance weights.
+        workers: Threads of the neighbour search, ``-1`` for every core; a dask
+            array searches on one.
     """
 
     def __init__(
@@ -285,6 +287,7 @@ class FillNaNIDW(Operator):
         metric: _knn.Metric = "euclidean",
         max_distance: float | None = None,
         eps: float = 1e-12,
+        workers: int = 1,
     ):
         _knn._validate_idw_args(k, power, metric, max_distance, eps)
         self.lon = lon
@@ -294,6 +297,7 @@ class FillNaNIDW(Operator):
         self.metric = metric
         self.max_distance = max_distance
         self.eps = eps
+        self.workers = workers
 
     def _apply(self, da):
         return _knn.fillnan_idw(
@@ -305,6 +309,7 @@ class FillNaNIDW(Operator):
             metric=self.metric,
             max_distance=self.max_distance,
             eps=self.eps,
+            workers=self.workers,
         )
 
 
@@ -1117,6 +1122,7 @@ class IDWToGrid(Operator):
         metric: _knn.Metric = "euclidean",
         max_distance: float | None = None,
         eps: float = 1e-12,
+        workers: int = 1,
     ):
         _knn._validate_idw_args(k, power, metric, max_distance, eps)
         self.grid = grid
@@ -1125,6 +1131,7 @@ class IDWToGrid(Operator):
         self.metric = metric
         self.max_distance = max_distance
         self.eps = eps
+        self.workers = workers
 
     def _apply(self, payload):
         lons, lats, values = payload
@@ -1138,6 +1145,7 @@ class IDWToGrid(Operator):
             metric=self.metric,
             max_distance=self.max_distance,
             eps=self.eps,
+            workers=self.workers,
         )
 
     def get_config(self) -> dict[str, Any]:
@@ -1148,6 +1156,7 @@ class IDWToGrid(Operator):
             "metric": self.metric,
             "max_distance": self.max_distance,
             "eps": self.eps,
+            "workers": self.workers,
         }
 
     def compute_output_signature(self, input_signature: Signature) -> Signature:
@@ -1173,6 +1182,7 @@ class IDWToPoints(Operator):
         metric: _knn.Metric = "euclidean",
         max_distance: float | None = None,
         eps: float = 1e-12,
+        workers: int = 1,
     ):
         _knn._validate_idw_args(k, power, metric, max_distance, eps)
         self.dst_lons = np.asarray(dst_lons)
@@ -1182,6 +1192,7 @@ class IDWToPoints(Operator):
         self.metric = metric
         self.max_distance = max_distance
         self.eps = eps
+        self.workers = workers
 
     def _apply(self, payload):
         lons, lats, values = payload
@@ -1196,6 +1207,7 @@ class IDWToPoints(Operator):
             metric=self.metric,
             max_distance=self.max_distance,
             eps=self.eps,
+            workers=self.workers,
         )
 
     def get_config(self) -> dict[str, Any]:
@@ -1207,6 +1219,7 @@ class IDWToPoints(Operator):
             "metric": self.metric,
             "max_distance": self.max_distance,
             "eps": self.eps,
+            "workers": self.workers,
         }
 
     def compute_output_signature(self, input_signature: Any) -> Signature:
