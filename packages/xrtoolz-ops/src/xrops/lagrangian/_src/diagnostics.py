@@ -109,38 +109,21 @@ def _region_time(
 ) -> Any:
     """The seconds each particle spends in each region [particle, region].
 
-    An interval counts when both its ends are known. With ``after_gaps`` its end
-    is enough: the time is then no residence, but it is positive wherever the
-    particle was seen.
+    :func:`tracerax.analysis.region_time`, compiled: about twice as fast as its
+    operations one by one. ``after_gaps`` is its own.
     """
-    jnp = bridge.require("jax.numpy", feature)
     jax = bridge.require("jax", feature)
-    n_particles = path.shape[1]
-    spent = bridge.require("tracerax.analysis", feature).RegionTime(
-        regions, n_particles=n_particles
+    run = jax.jit(
+        bridge.require("tracerax.analysis", feature).region_time,
+        static_argnames="after_gaps",
     )
     times = trajectories["time"].values
-    seconds = np.abs(np.diff(times) / np.timedelta64(1, "s"))
-    known = np.isfinite(path[..., 0])
-    template = bridge.state(np.zeros((n_particles, 2)), feature)
-
-    def add(total: Any, saved: Any) -> tuple[Any, None]:
-        position, active, duration = saved
-        moved = type(template)(
-            position, template.velocity, template.mass, template.release_time, active
-        )
-        return spent.update(total, moved, jnp.full(n_particles, duration)), None
-
-    total, _ = jax.lax.scan(
-        add,
-        spent.init(),
-        (
-            jnp.asarray(np.nan_to_num(path[1:])),
-            jnp.asarray(known[1:] & (after_gaps | known[:-1])),
-            jnp.asarray(seconds),
-        ),
-    )
-    return total
+    seconds = (times - times[0]) / np.timedelta64(1, "s")
+    steps = np.diff(seconds)
+    # compiled code can only say so in an XLA error
+    if not ((steps >= 0.0).all() or (steps <= 0.0).all()):
+        raise ValueError("the times of the trajectories must be in order")
+    return run(path, seconds, regions, after_gaps=after_gaps)
 
 
 def _wrapped(path: np.ndarray, west: float) -> np.ndarray:
@@ -156,7 +139,7 @@ def residence_time(
     """How long each particle spends in each region.
 
     τ_{p,i} = ∑ₖ (t_k − t_{k−1}) 1[x_p(t_k) in region i], by
-    :class:`tracerax.analysis.RegionTime`: right to one saved step per crossing,
+    :func:`tracerax.analysis.region_time`: right to one saved step per crossing,
     so save often enough to see a crossing. The residence time of a region is the
     mean of its column over the particles released in it.
 
@@ -173,8 +156,8 @@ def residence_time(
 
     Raises:
         ImportError: Without the ``[lagrangian]`` extra.
-        ValueError: If the Dataset does not follow the schema, or the regions
-            label no cell.
+        ValueError: If the Dataset does not follow the schema, its times are not
+            in order, or the regions label no cell.
     """
     feature = "residence_time"
     validate_trajectory(trajectories)
@@ -218,8 +201,8 @@ def connectivity_matrix(
 
     Raises:
         ImportError: Without the ``[lagrangian]`` extra.
-        ValueError: If the Dataset does not follow the schema, or the regions
-            label no cell.
+        ValueError: If the Dataset does not follow the schema, the regions label
+            no cell, or, with ``visited``, its times are not in order.
     """
     feature = "connectivity_matrix"
     validate_trajectory(trajectories)

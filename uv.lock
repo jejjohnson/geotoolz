@@ -55,7 +55,7 @@ requires-dist = ["jax>=0.10", "jaxlib>=0.10", "equinox>=0.13.8", "jaxtyping>=0.3
 
 [[manifest.dependency-metadata]]
 name = "tracerax"
-version = "0.2.1"
+version = "0.2.3"
 requires-dist = ["jax>=0.10", "equinox>=0.13.8", "jaxtyping>=0.3", "einx>=0.4.3", "diffrax>=0.7.2,<0.8", "functax[jax]>=0.0.15", "integrix @ git+https://github.com/jejjohnson/integrix@v0.0.13", "geophysix>=0.0.10", "pipekit-array[numpy,compat]>=0.3.0", "pipekit-ops>=0.4.0"]
 
 [[package]]
@@ -7163,8 +7163,8 @@ wheels = [
 
 [[package]]
 name = "tracerax"
-version = "0.2.1"
-source = { git = "https://github.com/jejjohnson/tracerax?tag=v0.2.1#65d0c22859f1421b339a2e25bd3b358f48ff73d6" }
+version = "0.2.3"
+source = { git = "https://github.com/jejjohnson/tracerax?tag=v0.2.3#3d5512f98c6b85c0f21bc7ad259da64b6d5f3ee1" }
 dependencies = [
     { name = "diffrax" },
     { name = "einx" },
@@ -7840,7 +7840,7 @@ requires-dist = [
     { name = "scikit-learn", marker = "extra == 'sklearn'", specifier = ">=1.4" },
     { name = "scipy", specifier = ">=1.12" },
     { name = "shapely", marker = "extra == 'vector'", specifier = ">=2.0" },
-    { name = "tracerax", marker = "extra == 'lagrangian'", git = "https://github.com/jejjohnson/tracerax?tag=v0.2.1" },
+    { name = "tracerax", marker = "extra == 'lagrangian'", git = "https://github.com/jejjohnson/tracerax?tag=v0.2.3" },
     { name = "xarray", specifier = ">=2024.10" },
 ]
 provides-extras = ["wavelets", "image", "lagrangian", "maps", "vector", "sklearn"]
@@ -7856,7 +7856,7 @@ dev = [
     { name = "pytest", specifier = ">=9.0.3" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "scikit-learn", specifier = ">=1.4" },
-    { name = "tracerax", git = "https://github.com/jejjohnson/tracerax?tag=v0.2.1" },
+    { name = "tracerax", git = "https://github.com/jejjohnson/tracerax?tag=v0.2.3" },
     { name = "zarr", specifier = ">=3.1.6" },
 ]
 docs = [
