@@ -103,6 +103,13 @@ class TestObjectProperties:
         xr.testing.assert_identical(op(events, ds), object_properties(events, ds))
         assert json.dumps(op.get_config())
 
+    def test_a_record_does_not_fit_the_events_of_one_map(self) -> None:
+        ds = grid(n_time=3)
+        mask = bump(ds, -50.0, 37.0, 100 * KM) > 0.5
+        depth = (ds["time"].dt.day * xr.ones_like(mask, dtype=float)).rename("depth")
+        with pytest.raises(ValueError, match="select a time of 'depth'"):
+            object_properties(label_objects(mask), depth.to_dataset())
+
 
 class TestContingencyTable:
     def test_identical_events_are_all_hits(self) -> None:

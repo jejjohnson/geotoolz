@@ -78,6 +78,8 @@ def object_properties(
     for name in fields.data_vars if variables is None else variables:
         field = fields[name]
         xr.align(objects["label"], field, join="exact")
+        if timeless and "time" in field.dims:
+            raise ValueError(f"the events are of one map: select a time of {name!r}")
         spread = planes(field.broadcast_like(objects["label"]).compute())
         values = spread.values.astype(np.float64)[cells.where]
         units = {"units": field.attrs["units"]} if "units" in field.attrs else {}
