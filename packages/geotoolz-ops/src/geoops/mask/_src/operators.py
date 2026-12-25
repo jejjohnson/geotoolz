@@ -13,12 +13,13 @@ from urllib.request import urlopen
 from zipfile import ZipFile
 
 import numpy as np
-from geoarray import GeoArray
+from geoarray import GeoArray, PixelWindow
 from pipekit_ops import Operator
+from pyproj import Transformer
 
 from geoops._src.config import jsonable, nested_config
 from geoops._src.coupling import Coupling
-from geoops._src.engine import to_engine
+from geoops._src.engine import reproject_onto, to_engine
 from geoops._src.geo import (
     ground_pixel_size,
     require_geoarray,
@@ -49,6 +50,12 @@ from geoops.mask._src.array import (
     remove_small_holes,
     remove_small_objects,
     slope_mask,
+)
+from geoops.mask._src.worldcover import (
+    UNCLASSIFIED,
+    WORLDCOVER_ARCHIVE,
+    WORLDCOVER_ATTRIBUTION,
+    read_worldcover,
 )
 
 
@@ -373,6 +380,135 @@ class CountryMask(_NaturalEarthMask):
         iso_a3: str | list[str]
         iso_a3 = self.iso_a3[0] if len(self.iso_a3) == 1 else list(self.iso_a3)
         return {"iso_a3": iso_a3, "source": self.source, "keep": self.keep}
+
+
+class WorldCoverWaterMask(Operator):
+    r"""Mask water from ESA WorldCover 2021, a 10 m land-cover map.
+
+    The 10 m counterpart of :class:`LandMask` / :class:`OceanMask`, whose
+    1:10m coastline misplaces the near-shore band and holds no rivers or
+    reservoirs. A water class pixel is
+    :math:`W(s) = \mathbf{1}[c(s) \in \mathcal{K}]`; each scene pixel
+    :math:`p` gets the share of its area under water,
+
+    .. math::
+
+        \bar{W}_p = \frac{1}{|p|} \int_p W \, dA,
+
+    and is water where :math:`\bar{W}_p` reaches ``fraction``. The water is
+    then grown by ``buffer_m``, water just outside the scene included.
+
+    Follows the package polarity (True = drop): with the default
+    ``keep="outside"`` the mask is True on water, ready to leave it out of a
+    matched filter's background.
+
+    WorldCover leaves the open sea unclassified and publishes no tile that
+    is all sea, so an unclassified pixel counts as water. The product stops
+    at 60° S.
+
+    Geo-dependent: requires a georeferenced ``GeoArray`` with a CRS.
+    Returns one boolean ``(H, W)`` mask with ``fill_value=False`` whatever
+    the carrier's rank, and the credit line the CC BY 4.0 licence asks for
+    in ``attrs["attribution"]``. Tiles are read on call, never in the
+    constructor, and only over the scene.
+
+    Args:
+        classes: WorldCover codes that count as water. The default ``(80,)``
+            is "permanent water bodies"; ``90`` ("herbaceous wetland") and
+            ``95`` ("mangroves") are the usual additions.
+        fraction: Least share of a pixel under water, in ``(0, 1]``. The
+            default ``0.5`` gives each pixel its majority surface.
+        buffer_m: Distance to grow the water by, in metres; needs a
+            projected CRS when it is not ``0``.
+        source: The archive's root: the public one, or a local copy with
+            the same layout (``esa_worldcover_grid.geojson`` and ``map/``).
+        keep: ``"outside"`` (default) drops water; ``"inside"`` drops
+            everything else.
+
+    Raises:
+        ValueError: ``fraction`` or ``buffer_m`` is out of range, or on the
+            call, the scene has no CRS, is in a geographic one with a
+            buffer, or reaches south of 60° S.
+
+    Examples:
+        >>> water = WorldCoverWaterMask(buffer_m=120.0)(scene)  # doctest: +SKIP
+        >>> land_only = ApplyMask()(scene, water)  # doctest: +SKIP
+
+    References:
+        Zanaga, D., et al. (2022). ESA WorldCover 10 m 2021 v200. Zenodo.
+        doi:10.5281/zenodo.7254221 (class codes and grid).
+
+        Thompson, D. R., et al. (2015). Atmos. Meas. Tech., 8, 4383-4397
+        (background statistics of the matched filter).
+    """
+
+    backends: ClassVar[tuple[str, ...]] = ("numpy",)
+    # depends only on the grid and the land-cover map
+    coupling: ClassVar[Coupling] = Coupling(reads_values=False)
+
+    def __init__(
+        self,
+        *,
+        classes: Sequence[int] = (80,),
+        fraction: float = 0.5,
+        buffer_m: float = 0.0,
+        source: str | Path = WORLDCOVER_ARCHIVE,
+        keep: Keep = "outside",
+    ) -> None:
+        if not 0 < fraction <= 1:
+            raise ValueError(
+                f"WorldCoverWaterMask: `fraction` must be in (0, 1]; got {fraction}"
+            )
+        if buffer_m < 0:
+            raise ValueError("WorldCoverWaterMask: `buffer_m` must be non-negative")
+        self.classes = tuple(classes)
+        self.fraction = fraction
+        self.buffer_m = buffer_m
+        self.source = str(source).rstrip("/")
+        self.keep = _check_keep(keep, type(self).__name__)
+
+    def compute_output_signature(self, input_signature: Any) -> Any:
+        """A boolean map of the grid."""
+        return spatial(input_signature, bool)
+
+    def _apply(self, gt: GeoArray) -> GeoArray:
+        name = type(self).__name__
+        gt = require_geoarray(gt, name)
+        if gt.crs is None:
+            raise ValueError(f"{name} needs a CRS to place the scene on the map")
+        pixel_size, pad = (1.0, 1.0), 0
+        if self.buffer_m > 0:
+            require_projected_crs(gt, name, what="the buffer")
+            pixel_size = ground_pixel_size(gt.transform, name)
+            pad = int(np.ceil(self.buffer_m / min(pixel_size)))
+
+        # the scene's grid, grown so water beyond the edge buffers into it
+        height, width = (n + 2 * pad for n in gt.shape[-2:])
+        grid = gt.grid.crop(PixelWindow(-pad, -pad, width, height))
+        lonlat = Transformer.from_crs(gt.crs, "EPSG:4326", always_xy=True)
+        bounds = lonlat.transform_bounds(*grid.bounds)
+
+        cover = read_worldcover(bounds, self.source)
+        codes = np.asarray(cover)
+        is_water = np.isin(codes, (UNCLASSIFIED, *self.classes))
+        share = reproject_onto(
+            cover.replace(data=is_water.astype(np.float32), fill_value=np.nan),
+            dst_crs=gt.crs,
+            dst_transform=grid.affine,
+            shape=(height, width),
+            resampling=optional_name(
+                "rasterio.enums", "Resampling", "raster", feature="geoops.mask"
+            ).average,
+            feature="geoops.mask",
+        )
+        water = buffer_mask(
+            np.asarray(share) >= self.fraction,
+            self.buffer_m,
+            unit="meters",
+            pixel_size=pixel_size,
+        )[pad : height - pad, pad : width - pad]
+        out = wrap_like(gt, _drop_polarity(water, self.keep, name), fill_value=False)
+        return out.with_attrs(attribution=WORLDCOVER_ATTRIBUTION)
 
 
 class AltitudeMask(Operator):

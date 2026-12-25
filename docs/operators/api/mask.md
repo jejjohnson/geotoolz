@@ -11,6 +11,12 @@ Geometry-based masks, morphological mask ops, and boolean mask algebra. Conventi
   lifetime — `mask.clear_natural_earth_cache()` releases them.
   `AltitudeMask` / `SlopeMask` take the DEM as a second positional carrier on the scene's grid:
   `SlopeMask(max_slope_deg=10.0)(scene, dem)`.
+- **10 m water mask:** `WorldCoverWaterMask` reads [ESA WorldCover 2021](https://esa-worldcover.org)
+  over the scene and marks each pixel by its share of water, rivers and reservoirs included. It
+  drops water by default: `ApplyMask(mask=WorldCoverWaterMask(buffer_m=120.0))(scene)`. For
+  offline use, `source=` takes a local copy with the archive's layout. To list the tiles
+  themselves, search the `esa-worldcover` collection of a STAC API with
+  `geocatalog.sources.STACSource`.
 - **Morphology:** `DilateMask`, `ErodeMask`, `OpenMask`, `CloseMask`, `BufferMask`,
   `RemoveSmallObjects`, `RemoveSmallHoles`, `CleanMask`
 - **Algebra:** `CombineMasks(op="or" | "and" | "xor")(m1, m2, ...)` (masks on one pixel grid), `InvertMask`

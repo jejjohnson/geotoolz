@@ -26,7 +26,7 @@ declare.
 
 | Class | Operators |
 |---|---|
-| pointwise | 94 |
+| pointwise | 95 |
 | spatial | 82 |
 | spectral | 32 |
 | spectro-temporal | 13 |
@@ -188,6 +188,7 @@ declare.
 | `mask` | `RemoveSmallHoles` | spatial |  | global |  |  |
 | `mask` | `RemoveSmallObjects` | spatial |  | global |  |  |
 | `mask` | `SlopeMask` | spatial |  | 1 |  | grid only |
+| `mask` | `WorldCoverWaterMask` | pointwise |  |  |  | grid only |
 | `measure` | `FindContours` | spatial |  | 1 |  | conversion |
 | `measure` | `LabelConnectedComponents` | spatial |  | global |  |  |
 | `measure` | `ProfileLine` | spatial |  | global |  | conversion |
