@@ -15,9 +15,10 @@ from typing import Any, Literal
 import numpy as np
 import xarray as xr
 from gridax.analysis import Extrapolate
-from pipekit_ops import Signature
+from pipekit_ops import Signature, array_digest
 
 from xrops._src import signature as _sig
+from xrops._src.identity import coordinate_digests
 from xrops._src.operator import Operator
 from xrops.interpolate._src import (
     binning as _binning,
@@ -55,6 +56,11 @@ def _json_fill_value(value: float | None) -> float | str | None:
     if np.isnan(value):
         return "nan"
     return float(value)
+
+
+def _grid_digests(grid: _binning.Grid) -> dict[str, str]:
+    """Digests of the cell centres of a grid the points are put on."""
+    return {name: array_digest(values) for name, values in grid.coords().items()}
 
 
 # ---------- gap fill -------------------------------------------------------
@@ -782,6 +788,10 @@ class RegridLike(Operator):
             "method": self.method,
         }
 
+    def fingerprint(self) -> dict[str, str]:
+        """Digests of the coordinates of ``target``, which the config leaves out."""
+        return coordinate_digests(self.target, self.dims)
+
     def compute_output_signature(self, input_signature: Signature) -> Signature:
         updates = {
             dim: int(self.target.sizes[dim])
@@ -934,6 +944,10 @@ class Bin2D(Operator):
             "lat": self.lat,
         }
 
+    def fingerprint(self) -> dict[str, str]:
+        """Digests of the grid's coordinates, which the config leaves out."""
+        return _grid_digests(self.grid)
+
     def compute_output_signature(self, input_signature: Signature) -> Signature:
         return _sig.make(
             {self.lat: len(self.grid.lat), self.lon: len(self.grid.lon)},
@@ -954,6 +968,10 @@ class Histogram2D(Operator):
 
     def get_config(self) -> dict[str, Any]:
         return {"grid": "<Grid>", "lon": self.lon, "lat": self.lat}
+
+    def fingerprint(self) -> dict[str, str]:
+        """Digests of the grid's coordinates, which the config leaves out."""
+        return _grid_digests(self.grid)
 
     def compute_output_signature(self, input_signature: Signature) -> Signature:
         return _sig.make(
@@ -983,6 +1001,10 @@ class PointsToGrid(Operator):
 
     def get_config(self) -> dict[str, Any]:
         return {"grid": "<Grid>", "statistic": self.statistic}
+
+    def fingerprint(self) -> dict[str, str]:
+        """Digests of the grid's coordinates, which the config leaves out."""
+        return _grid_digests(self.grid)
 
     def compute_output_signature(self, input_signature: Signature) -> Signature:
         return _sig.make(
@@ -1026,6 +1048,10 @@ class GriddataToGrid(Operator):
             "method": self.method,
             "fill_value": _json_fill_value(self.fill_value),
         }
+
+    def fingerprint(self) -> dict[str, str]:
+        """Digests of the grid's coordinates, which the config leaves out."""
+        return _grid_digests(self.grid)
 
     def compute_output_signature(self, input_signature: Signature) -> Signature:
         # griddata_to_grid casts its inputs to float64 before triangulating,
@@ -1100,6 +1126,10 @@ class KDEToGrid(Operator):
             "rtol": self.rtol,
         }
 
+    def fingerprint(self) -> dict[str, str]:
+        """Digests of the grid's coordinates, which the config leaves out."""
+        return _grid_digests(self.grid)
+
     def compute_output_signature(self, input_signature: Signature) -> Signature:
         return _sig.make(
             {"lat": len(self.grid.lat), "lon": len(self.grid.lon)},
@@ -1158,6 +1188,10 @@ class IDWToGrid(Operator):
             "eps": self.eps,
             "workers": self.workers,
         }
+
+    def fingerprint(self) -> dict[str, str]:
+        """Digests of the grid's coordinates, which the config leaves out."""
+        return _grid_digests(self.grid)
 
     def compute_output_signature(self, input_signature: Signature) -> Signature:
         return _sig.make(
@@ -1286,6 +1320,10 @@ class SampleAtPoints(Operator):
             "point_dim": self.point_dim,
         }
 
+    def fingerprint(self) -> dict[str, str]:
+        """Digests of the coordinates of ``points``, which the config leaves out."""
+        return coordinate_digests(self.points, self.coords)
+
     def compute_output_signature(self, input_signature: Signature) -> Signature:
         dims = {
             dim: size
@@ -1337,6 +1375,10 @@ class AlongTrack(Operator):
             "fill_value": _json_fill_value(self.fill_value),
             "point_dim": self.point_dim,
         }
+
+    def fingerprint(self) -> dict[str, str]:
+        """Digests of the coordinates of ``track``, which the config leaves out."""
+        return coordinate_digests(self.track, self.coords)
 
     def compute_output_signature(self, input_signature: Signature) -> Signature:
         dims = {

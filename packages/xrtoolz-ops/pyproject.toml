@@ -72,7 +72,7 @@ dependencies = [
     # pipekit-ops (formerly xrops.core). Every per-domain operator subclasses
     # `pipekit_ops.Operator`; the dependency is load-bearing. See
     # [tool.uv.sources] below for the dev-time source.
-    "pipekit-ops>=0.4.0",
+    "pipekit-ops>=0.4.3",
     # The CF Variable registry, BBox and the validators, shared with the
     # archive readers.
     "geotoolz-contracts[xarray]>=0.0.0",
