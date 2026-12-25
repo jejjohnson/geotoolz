@@ -94,10 +94,10 @@ image = [
     "scikit-image>=0.21",
 ]
 
-# ``pip install xrtoolz-ops[functax]`` — functax plans behind the global RBF
-# fill and inverse-distance gridding in :mod:`xrops.interpolate`
-# (``fillnan_rbf``, ``fillnan_idw``, ``idw_to_points``, ``idw_to_grid``); the
-# Laplace, biharmonic and great-circle fills run on SciPy without it. functax runs on JAX
+# ``pip install xrtoolz-ops[functax]`` — functax plans behind Euclidean
+# inverse-distance gridding in :mod:`xrops.interpolate`
+# (``fillnan_idw``, ``idw_to_points``, ``idw_to_grid``); the Laplace,
+# biharmonic, RBF and great-circle fills run on SciPy without it. functax runs on JAX
 # and builds its neighbour trees with SciPy, so the extra brings both;
 # imported when used, so the base install stays without JAX (geostack gate
 # B1). functax is pre-PyPI: uv resolves it from the git tag in the root

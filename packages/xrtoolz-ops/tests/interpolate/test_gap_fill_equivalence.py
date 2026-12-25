@@ -72,14 +72,12 @@ CUBE_CASES = {
     "rbf_tps_global": (fillnan_rbf, {"neighbors": None}, 1e-10),
     "rbf_linear_global": (fillnan_rbf, {"kernel": "linear", "neighbors": None}, 1e-10),
     "rbf_cubic_global": (fillnan_rbf, {"kernel": "cubic", "neighbors": None}, 1e-10),
-    # the quintic system is ill-conditioned: measured 3.8e-9 against SciPy's LU
+    # the quintic system is ill-conditioned, so another BLAS moves more digits
     "rbf_quintic_global": (
         fillnan_rbf,
         {"kernel": "quintic", "neighbors": None},
         1e-8,
     ),
-    # SciPy's own local RBF: the same code, so only the round-off of another
-    # SciPy release (measured 2.4e-15)
     "rbf_tps_local": (fillnan_rbf, {"neighbors": 16}, 1e-12),
 }
 
@@ -214,6 +212,12 @@ def test_a_missing_functax_names_the_extra(monkeypatch) -> None:
     monkeypatch.setitem(sys.modules, "functax.interp", None)
     with pytest.raises(ImportError, match=r"xrtoolz-ops\[functax\]"):
         fillnan_idw(_cube())
+
+
+def test_the_global_rbf_fill_needs_no_functax_plan(monkeypatch) -> None:
+    monkeypatch.setitem(sys.modules, "functax.interp", None)
+    filled = fillnan_rbf(_cube(), neighbors=None)
+    assert np.isfinite(filled.values).all()
 
 
 def test_biharmonic_without_a_finite_pixel_outside_the_mask_raises() -> None:
