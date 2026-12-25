@@ -13,8 +13,7 @@ from urllib.request import urlopen
 from zipfile import ZipFile
 
 import numpy as np
-from affine import Affine
-from geoarray import GeoArray
+from geoarray import GeoArray, PixelWindow
 from pipekit_ops import Operator
 from pyproj import Transformer
 
@@ -22,7 +21,6 @@ from geoops._src.config import jsonable, nested_config
 from geoops._src.coupling import Coupling
 from geoops._src.engine import reproject_onto, to_engine
 from geoops._src.geo import (
-    affine_of,
     ground_pixel_size,
     require_geoarray,
     require_grid_match,
@@ -486,11 +484,9 @@ class WorldCoverWaterMask(Operator):
 
         # the scene's grid, grown so water beyond the edge buffers into it
         height, width = (n + 2 * pad for n in gt.shape[-2:])
-        transform = affine_of(gt) * Affine.translation(-pad, -pad)
-        corners = [transform * (col, row) for col in (0, width) for row in (0, height)]
-        xs, ys = zip(*corners, strict=True)
+        grid = gt.grid.crop(PixelWindow(-pad, -pad, width, height))
         lonlat = Transformer.from_crs(gt.crs, "EPSG:4326", always_xy=True)
-        bounds = lonlat.transform_bounds(min(xs), min(ys), max(xs), max(ys))
+        bounds = lonlat.transform_bounds(*grid.bounds)
 
         cover = read_worldcover(bounds, self.source)
         codes = np.asarray(cover)
@@ -498,7 +494,7 @@ class WorldCoverWaterMask(Operator):
         share = reproject_onto(
             cover.replace(data=is_water.astype(np.float32), fill_value=np.nan),
             dst_crs=gt.crs,
-            dst_transform=transform,
+            dst_transform=grid.affine,
             shape=(height, width),
             resampling=optional_name(
                 "rasterio.enums", "Resampling", "raster", feature="geoops.mask"
