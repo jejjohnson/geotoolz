@@ -11,6 +11,7 @@ import xarray as xr
 from geophysix.earth import SPHERE, cell_area
 
 from xrops._src.collocated import whole_circle
+from xrops.interpolate._src.binning import _cell_edges
 
 
 HORIZONTAL = ("lat", "lon")
@@ -56,17 +57,9 @@ class LonLatGrid:
                 )
             axes.append(values)
         lat, lon = axes
-        lat_edges = np.clip(_edges(lat), -90.0, 90.0)
-        area = np.abs(cell_area(lat_edges, _edges(lon), earth=SPHERE))
+        lat_edges = np.clip(_cell_edges(lat), -90.0, 90.0)
+        area = np.abs(cell_area(lat_edges, _cell_edges(lon), earth=SPHERE))
         return cls(lat, lon, area, whole_circle(lon, "spherical"))
-
-
-def _edges(centres: np.ndarray) -> np.ndarray:
-    """The edges of cells: halfway between the centres, and half a step beyond."""
-    middle = 0.5 * (centres[:-1] + centres[1:])
-    first = centres[0] - (middle[0] - centres[0])
-    last = centres[-1] + (centres[-1] - middle[-1])
-    return np.concatenate([[first], middle, [last]])
 
 
 def planes(field: xr.DataArray) -> xr.DataArray:
@@ -89,7 +82,8 @@ def planes(field: xr.DataArray) -> xr.DataArray:
         ):
             raise ValueError("'time' must increase")
     else:
-        field = field.drop_vars("time", errors="ignore").expand_dims("time")
+        # a map picked from a record keeps its date, for a baseline of the season
+        field = field.expand_dims("time")
     return field.transpose("time", *HORIZONTAL)
 
 

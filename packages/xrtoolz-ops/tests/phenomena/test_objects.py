@@ -343,3 +343,24 @@ class TestMatchObjects:
         with pytest.raises(ValueError, match="objects_ref must be"):
             match_objects(events, blobs(grid()))
         assert MatchObjects().get_config() == {"method": "iou", "threshold": None}
+
+
+@pytest.mark.parametrize("freq", ["day", "month"])
+def test_one_map_with_a_seasonal_baseline(freq: str) -> None:
+    ds = grid(n_time=40)
+    sst = ds["time"].dt.dayofyear + 5.0 * bump(ds, -50.0, 37.0, 200 * KM)
+    ds = sst.to_dataset(name="sst")
+    normal = ds["time"].dt.dayofyear.astype(float) * xr.ones_like(sst)
+    baseline = calculate_climatology(normal.to_dataset(name="sst"), freq)
+    one = ds.isel(time=20)
+    shift = float(
+        (
+            normal.isel(time=20)
+            - baseline["sst"].isel({"dayofyear": 20} if freq == "day" else {"month": 0})
+        )[0, 0]
+    )
+    events = detect_anomaly_objects(
+        one, EventDefinition("sst", 2.5 + shift, baseline=baseline)
+    )
+    assert "time" not in events.dims and events.sizes["event"] == 1
+    np.testing.assert_allclose(events["intensity_max"], 5.0 + shift, rtol=0.01)
