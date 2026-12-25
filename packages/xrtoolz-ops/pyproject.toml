@@ -29,7 +29,7 @@ dependencies = [
     # vertical remap: gridax has the collocated grids and the calculus on
     # them, diagnostix what is built on it. Neither brings JAX.
     "gridax>=0.4.8",
-    "diagnostix>=0.0.14",
+    "diagnostix>=0.0.15",
     # The 2-D Morlet transform, its scales and cone, and the 1-D mothers under
     # xrops.wavelets (functax.transform), and the smoothing, band-pass, FIR and
     # Butterworth filters (functax.filter), and the Laplace and biharmonic gap

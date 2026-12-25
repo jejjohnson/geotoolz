@@ -58,7 +58,7 @@ radiomax = { git = "https://github.com/jejjohnson/radiomax", tag = "v0.0.18" }
 # diagnostics built on it) are not on PyPI either, and source pipekit at the tag
 # above: they move with it.
 gridax = { git = "https://github.com/jejjohnson/gridax", subdirectory = "packages/gridax", tag = "gridax-v0.4.8" }
-diagnostix = { git = "https://github.com/jejjohnson/diagnostix", tag = "v0.0.14" }
+diagnostix = { git = "https://github.com/jejjohnson/diagnostix", tag = "v0.0.15" }
 # tracerax (particles in JAX: advection, residence, connectivity, FTLE), behind
 # xrops's `lagrangian` extra. See its dependency-metadata below.
 tracerax = { git = "https://github.com/jejjohnson/tracerax", tag = "v0.2.3" }
@@ -75,7 +75,7 @@ tracerax = { git = "https://github.com/jejjohnson/tracerax", tag = "v0.2.3" }
 # radiomax, geophysix, gridax and diagnostix pin pipekit-array-v0.3.6 or later.
 # geophysix is held on the tag above for the same reason: radiomax, gridax and
 # diagnostix source it at v0.0.13. Drop it once they pin v0.0.14 or later.
-# gridax too: diagnostix v0.0.14 sources it at gridax-v0.4.6.
+# gridax too: diagnostix v0.0.15 sources it at gridax-v0.4.6.
 override-dependencies = [
     "geophysix @ git+https://github.com/jejjohnson/geophysix@v0.0.14",
     "gridax @ git+https://github.com/jejjohnson/gridax@gridax-v0.4.8#subdirectory=packages/gridax",
@@ -91,14 +91,14 @@ constraint-dependencies = [
 ]
 
 # tracerax v0.2.3 and integrix v0.0.13 fix functax v0.0.15 and geophysix v0.0.10
-# by URL, and diagnostix v0.0.14 fixes functax v0.0.16, which uv reports as
+# by URL, and diagnostix v0.0.15 fixes functax v0.0.16, which uv reports as
 # conflicting with the tags above. This gives uv their own requirements with
 # those as version floors, so that they take the workspace's tags. An override
 # would do it too, but it would also bring functax's JAX into every base
 # install. Drop each one once its library pins the tags above.
 [[tool.uv.dependency-metadata]]
 name = "diagnostix"
-version = "0.0.14"
+version = "0.0.15"
 requires-dist = [
     "numpy>=2.0",
     "jaxtyping>=0.3",

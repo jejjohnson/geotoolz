@@ -54,12 +54,14 @@ from xrops.phenomena._src.eddies import detect_eddies
 from xrops.phenomena._src.fronts import detect_fronts
 from xrops.phenomena._src.label import label_objects
 from xrops.phenomena._src.match import match_objects
+from xrops.phenomena._src.mhw import detect_marine_heatwaves, heatwave_climatology
 from xrops.phenomena._src.properties import contingency_table, object_properties
 from xrops.phenomena.operators import (
     ContingencyTable,
     DetectAnomalyObjects,
     DetectEddies,
     DetectFronts,
+    DetectMarineHeatwaves,
     LabelObjects,
     MatchObjects,
     ObjectProperties,
@@ -71,6 +73,7 @@ __all__ = [
     "DetectAnomalyObjects",
     "DetectEddies",
     "DetectFronts",
+    "DetectMarineHeatwaves",
     "EventDefinition",
     "LabelObjects",
     "MatchObjects",
@@ -79,6 +82,8 @@ __all__ = [
     "detect_anomaly_objects",
     "detect_eddies",
     "detect_fronts",
+    "detect_marine_heatwaves",
+    "heatwave_climatology",
     "label_objects",
     "match_objects",
     "object_properties",
