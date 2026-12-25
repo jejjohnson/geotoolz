@@ -811,3 +811,58 @@ def test_natural_earth_download_and_extract_are_atomic(
         mask_operators._load_natural_earth.cache_clear()
     assert len(land) == 1
     assert not [p for p in cache.iterdir() if p.name.startswith(".")]
+
+
+def _utm_scene(epsg: int, x: float, y: float) -> GeoArray:
+    """A 20 x 20 scene of 3 km pixels with its upper-left corner at (x, y)."""
+    return GeoArray(
+        np.zeros((20, 20), dtype=np.float32),
+        transform=rasterio.Affine(3_000.0, 0.0, x, 0.0, -3_000.0, y),
+        crs=f"EPSG:{epsg}",
+        dims=("y", "x"),
+    )
+
+
+@pytest.mark.parametrize("as_frame", [True, False])
+@pytest.mark.parametrize(
+    ("epsg", "x", "y", "land"),
+    [
+        # Off Louisiana, with land over the western part of the scene.
+        (32615, 745_000.0, 3_260_000.0, box(-95.0, 25.0, -90.0, 33.0)),
+        # UTM zone 1S west of its first meridian: across the antimeridian.
+        (32701, 150_000.0, 8_200_000.0, box(-180.0, -20.0, -179.9, -10.0)),
+        # The same scene with the land in 0..360 longitudes.
+        (32701, 150_000.0, 8_200_000.0, box(180.0, -20.0, 180.1, -10.0)),
+        # Land nowhere near the scene.
+        (32615, 745_000.0, 3_260_000.0, box(100.0, -30.0, 140.0, 10.0)),
+    ],
+)
+def test_global_polygon_is_not_inverted_on_utm(
+    epsg: int, x: float, y: float, land, as_frame: bool
+) -> None:
+    """A global lon/lat ocean is the complement of its land on a UTM grid."""
+    scene = _utm_scene(epsg, x, y)
+    west = -180.0 if land.bounds[2] <= 180.0 else 0.0
+    ocean = box(west, -90.0, west + 360.0, 90.0).difference(land)
+
+    def inside(geometry) -> np.ndarray:
+        if as_frame:
+            geometry = gpd.GeoDataFrame(geometry=[geometry], crs="EPSG:4326")
+            op = PolygonMask(geometry=geometry, all_touched=False)
+        else:
+            op = PolygonMask(geometry=geometry, crs="EPSG:4326", all_touched=False)
+        return ~np.asarray(op(scene))
+
+    # The reference: each pixel centre's longitude and latitude.
+    from pyproj import Transformer
+
+    rows, cols = np.mgrid[0:20, 0:20]
+    lon, lat = Transformer.from_crs(epsg, 4326, always_xy=True).transform(
+        x + 3_000.0 * (cols + 0.5), y - 3_000.0 * (rows + 0.5)
+    )
+    lon = (lon - west) % 360.0 + west
+    left, bottom, right, top = land.bounds
+    on_land = (lon > left) & (lon < right) & (lat > bottom) & (lat < top)
+
+    np.testing.assert_array_equal(inside(land), on_land)
+    np.testing.assert_array_equal(inside(ocean), ~on_land)
