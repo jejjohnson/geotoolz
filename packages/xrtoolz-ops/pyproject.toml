@@ -100,7 +100,7 @@ image = [
 # on JAX, so it is imported when used. The schema, the seeding and
 # ``pair_dispersion`` need no extra.
 lagrangian = [
-    "tracerax>=0.2.1",
+    "tracerax>=0.2.3",
 ]
 
 # ``pip install xrtoolz-ops[maps]`` — cartopy for projected map panels
@@ -148,7 +148,7 @@ dev = [
     # For the tests of the [sklearn] extra (xrops.learn, presets, KDE).
     "scikit-learn>=1.4",
     # For the tests of the [lagrangian] extra (particle advection).
-    "tracerax>=0.2.1",
+    "tracerax>=0.2.3",
 ]
 lint = [
     "ruff>=0.15.10",

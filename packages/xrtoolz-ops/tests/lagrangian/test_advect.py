@@ -295,6 +295,15 @@ def test_residence_time_in_labelled_regions(tracks, halves) -> None:
     np.testing.assert_allclose(residence_time(far, regions=halves), out)
 
 
+def test_the_times_of_a_residence_go_one_way(tracks, halves) -> None:
+    backward = tracks.isel(time=slice(None, None, -1))
+    out = residence_time(backward, regions=halves)
+    # an interval counts where it ends: the last particle now comes in from outside
+    np.testing.assert_allclose(out.sum("region") / 86400, [2, 2, 2])
+    with pytest.raises(ValueError, match="in order"):
+        residence_time(tracks.isel(time=[0, 2, 1]), regions=halves)
+
+
 def test_connectivity_at_the_end_and_on_the_way(tracks, halves) -> None:
     end = connectivity_matrix(tracks, regions=halves)
     np.testing.assert_allclose(end, [[0.5, 0.5], [0.0, 0.0]])

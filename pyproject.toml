@@ -61,7 +61,7 @@ gridax = { git = "https://github.com/jejjohnson/gridax", subdirectory = "package
 diagnostix = { git = "https://github.com/jejjohnson/diagnostix", tag = "v0.0.14" }
 # tracerax (particles in JAX: advection, residence, connectivity, FTLE), behind
 # xrops's `lagrangian` extra. See its dependency-metadata below.
-tracerax = { git = "https://github.com/jejjohnson/tracerax", tag = "v0.2.1" }
+tracerax = { git = "https://github.com/jejjohnson/tracerax", tag = "v0.2.3" }
 
 [tool.uv]
 # The graph is held on `pipekit-array-v0.3.6`, which carries pipekit-ops 0.4.4
@@ -90,7 +90,7 @@ constraint-dependencies = [
     "pyhdf>=0.11.7; python_version >= '3.14'",
 ]
 
-# tracerax v0.2.1 and integrix v0.0.13 fix functax v0.0.15 and geophysix v0.0.10
+# tracerax v0.2.3 and integrix v0.0.13 fix functax v0.0.15 and geophysix v0.0.10
 # by URL, and diagnostix v0.0.14 fixes functax v0.0.16, which uv reports as
 # conflicting with the tags above. This gives uv their own requirements with
 # those as version floors, so that they take the workspace's tags. An override
@@ -130,7 +130,7 @@ requires-dist = [
 
 [[tool.uv.dependency-metadata]]
 name = "tracerax"
-version = "0.2.1"
+version = "0.2.3"
 requires-dist = [
     "jax>=0.10",
     "equinox>=0.13.8",
