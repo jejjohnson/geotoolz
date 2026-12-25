@@ -49,6 +49,26 @@ so a dask input is computed.
 
 ::: xrops.phenomena.operators.DetectAnomalyObjects
 
+## Eddies and fronts
+
+```python
+from xrops.phenomena import DetectEddies, DetectFronts
+
+# ssh: (time, lat, lon) in metres, daily
+eddies = DetectEddies(ssh_var="ssh", min_radius=25e3, min_lifetime="28D")(ds)
+anticyclones = eddies.isel(event=(eddies["polarity"] == 1).values)
+# at least 1 K in 50 km, over 200 km
+fronts = DetectFronts(variable="sst", gradient_threshold=2e-5, min_length=200e3)(ds)
+```
+
+::: xrops.phenomena.detect_eddies
+
+::: xrops.phenomena.operators.DetectEddies
+
+::: xrops.phenomena.detect_fronts
+
+::: xrops.phenomena.operators.DetectFronts
+
 ## Labelling
 
 ::: xrops.phenomena.label_objects
