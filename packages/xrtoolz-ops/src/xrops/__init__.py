@@ -5,8 +5,8 @@ Each family is a subpackage: :mod:`xrops.anomaly`, :mod:`xrops.atm`,
 :mod:`xrops.budgets`, :mod:`xrops.cf`, :mod:`xrops.geom`,
 :mod:`xrops.inference`, :mod:`xrops.interpolate`, :mod:`xrops.lagrangian`,
 :mod:`xrops.mask`, :mod:`xrops.metrics`, :mod:`xrops.ocn`,
-:mod:`xrops.transforms`, :mod:`xrops.utils`, :mod:`xrops.viz` and
-:mod:`xrops.wavelets`. The composition layer
+:mod:`xrops.phenomena`, :mod:`xrops.transforms`, :mod:`xrops.utils`,
+:mod:`xrops.viz` and :mod:`xrops.wavelets`. The composition layer
 (``Sequential``, ``Graph``, ``Input``, ``Tap``) and ``Signature`` are
 :mod:`pipekit_ops`; :class:`Operator` is the xarray-aware base every xrops
 operator subclasses (``DataTree`` dispatch on top of ``pipekit_ops.Operator``).

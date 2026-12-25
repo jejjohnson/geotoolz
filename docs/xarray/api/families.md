@@ -28,6 +28,7 @@ geoops and xrops are organised in families. A family name used by both means the
 | `metrics` |  | — | Evaluation metrics, grouped by scientific diagnostic family |
 | `normalize` |  | Normalization operators for remote-sensing GeoArrays | — |
 | `ocn` |  | — | Oceanography physics operators |
+| `phenomena` |  | — | Events in gridded fields: definition, detection, labelling and matching |
 | `qa` |  | QA bit decoding, SCL classes, and sensor mask presets | — |
 | `radiometry` |  | Sensor-agnostic radiometric transforms | — |
 | `restore` |  | Restoration primitives and Operators for imperfect remote-sensing data | — |

@@ -204,6 +204,7 @@ nav:
       - Diagnostics:
           - Metrics: xarray/api/metrics.md
           - Budgets: xarray/api/budgets.md
+          - Phenomena: xarray/api/phenomena.md
       - Bridges & Integration:
           - scikit-learn on xarray (xrops.learn): xarray/api/learn.md
           - Inference: xarray/api/inference.md
