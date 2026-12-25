@@ -5,10 +5,8 @@ nearest, or cubic). Temporal NaN filling delegates to xarray's native
 ``interpolate_na``. ``fillnan_laplacian`` and ``fillnan_biharmonic`` solve
 Δu = 0 and Δ²u = 0 in the holes with
 ``functax.project.fill_gaps_direct``, a sparse direct solve on SciPy, in the
-base install. ``fillnan_rbf`` uses functax's ``RBF`` plan (the
-``[functax]`` extra) for a global polyharmonic interpolant and
-:class:`scipy.interpolate.RBFInterpolator` for a local one (``neighbors``)
-or any other kernel.
+base install. ``fillnan_rbf`` uses
+:class:`scipy.interpolate.RBFInterpolator`.
 
 These deliberately avoid heavy C++ dependencies (``pyinterp``,
 ``xesmf``); for ESMF-conservative regridding, use those libraries
@@ -25,10 +23,6 @@ from functax.project import fill_gaps_direct
 from scipy.interpolate import RBFInterpolator, griddata
 
 from xrops._src.calendar import day_of_year
-from xrops.interpolate._src._functax import (
-    POLYHARMONIC_ORDERS,
-    polyharmonic_rbf,
-)
 from xrops.interpolate._src.knn import fillnan_idw
 from xrops.utils._src.finite import _finite_mask, _floating_output_dtype
 from xrops.utils._src.validation import _require_dims
@@ -349,13 +343,10 @@ def fillnan_rbf(
     """Fill NaNs using a radial-basis-function interpolator.
 
     More expensive than ``fillnan_spatial`` but extrapolates smoothly and
-    respects the global shape of the signal. With ``neighbors=None`` and a
-    polyharmonic ``kernel`` (``"linear"``, ``"thin_plate_spline"``,
-    ``"cubic"``, ``"quintic"``) the global interpolant is functax's ``RBF``
-    plan (the ``[functax]`` extra), with SciPy's default polynomial tail.
-    A local interpolant (``neighbors`` set) or any other kernel uses
-    :class:`scipy.interpolate.RBFInterpolator`, until functax has a local
-    RBF.
+    respects the global shape of the signal. Uses
+    :class:`scipy.interpolate.RBFInterpolator`, with its default polynomial
+    tail. With ``neighbors=None`` it solves one dense system over all N
+    finite samples, so memory grows as N² and time as N³.
 
     Args:
         da: Input DataArray with at least ``lon`` and ``lat`` dims.
@@ -367,10 +358,6 @@ def fillnan_rbf(
 
     Returns:
         Same-shaped DataArray with NaNs filled; observed values untouched.
-
-    Raises:
-        ImportError: If the global polyharmonic path needs the
-            ``[functax]`` extra and it is missing.
     """
     lon_vals = da[lon].values
     lat_vals = da[lat].values
@@ -388,11 +375,6 @@ def fillnan_rbf(
             [lon_grid[missing].ravel(), lat_grid[missing].ravel()]
         )
         out = arr.copy()
-        if neighbors is None and kernel in POLYHARMONIC_ORDERS:
-            out[missing] = polyharmonic_rbf(
-                samples, values, missing_points, order=POLYHARMONIC_ORDERS[kernel]
-            )
-            return out
         rbf = RBFInterpolator(samples, values, kernel=kernel, neighbors=neighbors)
         out[missing] = rbf(missing_points)
         return out

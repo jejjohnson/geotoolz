@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import warnings
 from functools import lru_cache
 
+import gridax
 import numpy as np
 import regionmask
 import xarray as xr
@@ -12,20 +14,144 @@ from shapely.geometry import MultiPolygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
+from xrops._src.collocated import Grid, on_grid
+
 
 #: One degree on the IUGG mean sphere, km (111.195).
 KM_PER_DEGREE_AT_EQUATOR = float(meridian_degree_length(0.0, earth=SPHERE)) / 1e3
 
 
-@lru_cache
+def distance_to_coast(ocean: xr.DataArray) -> xr.DataArray:
+    """The great-circle distance from each sea cell to the nearest land cell.
+
+    Only land inside the grid is seen, so give a domain that is wider than the box
+    you score by the distance you care about, and select the box afterwards.
+
+    Args:
+        ocean: True (or 1) over the sea, and False, 0 or NaN on land, on evenly
+            spaced ``(lat, lon)`` in degrees.
+            Longitudes that go round the Earth wrap.
+
+    Returns:
+        The distance between cell centres [km], 0 on land, and infinity where
+        the grid has no land.
+
+    Raises:
+        ValueError: If ``lat`` or ``lon`` is missing or not evenly spaced.
+    """
+
+    def kernel(wet: np.ndarray, grid: Grid) -> np.ndarray:
+        return gridax.distance_to_coast(wet, grid) / 1e3
+
+    # in memory: the nearest land can be in any chunk
+    distance = on_grid(
+        kernel,
+        (ocean > 0).compute(),
+        dims=("lon", "lat"),
+        geometry="spherical",
+        wrap=True,
+    )
+    distance.attrs = {"long_name": "distance to the coast", "units": "km"}
+    return distance.rename("distance_to_coast")
+
+
+def ocean_regimes(
+    ocean: xr.DataArray,
+    ssh_variance: xr.DataArray,
+    *,
+    coast_km: float = 200.0,
+    equator_deg: float = 10.0,
+    variance_threshold: float = 0.02,
+) -> xr.DataArray:
+    """The regime of each sea cell, as in the 2024 SWOT mapping challenge.
+
+    The first rule that holds names the cell, with d the distance to the coast and
+    v the variance of the sea-level anomaly over time:
+
+    - ``"coastal"``: d ≤ ``coast_km``.
+    - ``"equatorial"``: |latitude| ≤ ``equator_deg``.
+    - ``"strong_eddies"``: v ≥ ``variance_threshold``.
+    - ``"weak_eddies"``: v < ``variance_threshold``.
+
+    So each cell has one regime, while those of the challenge may overlap.
+
+    Args:
+        ocean: True over the sea, on ``(lat, lon)``. Its domain must reach
+            ``coast_km`` beyond the box you score: land outside it is not seen, and
+            its coastal strip is lost.
+        ssh_variance: v on the same grid [m²], over a year or more. Take it from a
+            reference product and never from the maps being scored, or each
+            method gets regimes of its own.
+        coast_km: Width of the coastal strip [km].
+        equator_deg: Half-width of the equatorial band [degrees].
+        variance_threshold: The variance that separates strong from weak eddies
+            [m²].
+
+    Returns:
+        The names, NaN on land, and on open sea whose variance is missing.
+
+    Raises:
+        ValueError: If the two are not on the same evenly spaced grid.
+
+    Examples:
+        Scores of a map along a track, by regime. The labels are on the grid, so
+        each point takes that of its nearest cell first:
+
+        ```pycon
+        >>> regimes = ocean_regimes(ocean, sla.var("time"))
+        >>> at_track = regimes.sel(
+        ...     lat=track["lat"], lon=track["lon"], method="nearest"
+        ... )
+        >>> scores_by_region(
+        ...     track, var_ref="ssh", var_pred="ssh_map", regions=at_track
+        ... )
+        ```
+    """
+    ocean, variance = xr.align(ocean > 0, ssh_variance, join="exact")
+    rules = {
+        "coastal": distance_to_coast(ocean) <= coast_km,
+        "equatorial": np.abs(ocean["lat"]) <= equator_deg,
+        "strong_eddies": variance >= variance_threshold,
+        "weak_eddies": variance < variance_threshold,
+    }
+    regimes = xr.full_like(ocean, np.nan, dtype=object)
+    # the last first, so that the first rule that holds is the one that stays
+    for name, holds in reversed(rules.items()):
+        regimes = xr.where(ocean & holds, name, regimes)
+    regimes = regimes.transpose(*ocean.dims)
+    regimes.attrs = {
+        "long_name": "ocean regime",
+        "coast_km": coast_km,
+        "equator_deg": equator_deg,
+        "variance_threshold": variance_threshold,
+    }
+    return regimes.rename("regime")
+
+
 def coastal_regions(*, distance_km: float = 200.0) -> regionmask.Regions:
     """Return a coarse two-region coastal/open-ocean partition.
+
+    Deprecated: the continents are rectangles, which makes the whole Gulf Stream
+    land. Use :func:`ocean_regimes`, or :func:`distance_to_coast` of a real land
+    mask.
 
     Built from a hand-rolled bounding-box approximation of the major
     land masses (see :func:`_coarse_land_polygons`). The geometry is
     fixed; ``distance_km`` controls the buffer width applied to the
     landmasses to delimit the coastal band.
     """
+    warnings.warn(
+        "coastal_regions draws the continents as rectangles and will be removed in "
+        "the next release: use xrops.mask.ocean_regimes, or "
+        "xrops.mask.distance_to_coast of a land mask.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return _coastal_regions(distance_km)
+
+
+@lru_cache
+def _coastal_regions(distance_km: float) -> regionmask.Regions:
     if distance_km < 0:
         raise ValueError("distance_km must be non-negative.")
 
@@ -72,7 +198,11 @@ def eddy_regions(
     lon: str = "lon",
     lat: str = "lat",
 ) -> xr.DataArray:
-    """Return a two-class mask from local rolling variance of ``variable``."""
+    """Return a two-class mask from local rolling variance of ``variable``.
+
+    The variance is between neighbouring cells at one time, not of a cell over time:
+    for the regimes of strong and weak eddies, use :func:`ocean_regimes`.
+    """
     da = ds[variable]
     dims = (lat, lon)
     missing = [dim for dim in dims if dim not in da.dims]
@@ -118,4 +248,10 @@ def _coarse_land_polygons() -> list[BaseGeometry]:
     ]
 
 
-__all__ = ["coastal_regions", "eddy_regions", "equatorial_regions"]
+__all__ = [
+    "coastal_regions",
+    "distance_to_coast",
+    "eddy_regions",
+    "equatorial_regions",
+    "ocean_regimes",
+]

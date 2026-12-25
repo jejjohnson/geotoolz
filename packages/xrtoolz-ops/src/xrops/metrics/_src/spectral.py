@@ -230,6 +230,49 @@ def psd_score(
     return score.rename(None).to_dataset(name="score")
 
 
+def psd_ratio(
+    pred: xr.DataArray,
+    ref: xr.DataArray,
+    *,
+    dim: str = "lon",
+    avg_dims: Sequence[str] = ("time", "lat"),
+    **kwargs: Any,
+) -> xr.DataArray:
+    """The energy of a map over that of the truth, at each wavenumber.
+
+    R(κ) = PSD(η̂)(κ) / PSD(η)(κ), of spectra averaged over ``avg_dims`` first.
+    Beside a low :func:`psd_score` it says what went wrong: a ratio below 1 is a
+    map that damps these scales, and a ratio near 1 a map that has them in the
+    wrong place.
+
+    Args:
+        pred: Prediction DataArray.
+        ref: Reference DataArray, on the same grid.
+        dim: Dimension of the spectra.
+        avg_dims: Dims the spectra are averaged over before the ratio. A spectrum
+            that is missing in one field, for a NaN on its line, is left out of
+            both.
+        **kwargs: ``window`` and ``detrend``, forwarded to
+            :func:`xrops.transforms.power_spectrum`.
+
+    Returns:
+        R over the positive wavenumbers, ``freq_<dim>``.
+
+    Examples:
+        ```pycon
+        >>> psd_ratio(ssh_map, ssh_truth)  # (freq_lon,)
+        ```
+    """
+    pred, ref = xr.align(pred, ref, join="exact")
+    spectra_of = [power_spectrum(field, dim=dim, **kwargs) for field in (pred, ref)]
+    known = spectra_of[0].notnull() & spectra_of[1].notnull()
+    of_map, of_truth = (
+        drop_negative_frequencies(power.where(known), dims=avg_dims)
+        for power in spectra_of
+    )
+    return (of_map / of_truth).rename("psd_ratio")
+
+
 def resolved_scale(
     score: xr.DataArray | xr.Dataset,
     frequency: str,
