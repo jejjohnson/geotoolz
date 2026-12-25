@@ -1,7 +1,7 @@
 """Spectral evaluation metrics — public re-export.
 
-Layer-0 functions: :func:`psd_error`, :func:`psd_score`,
-:func:`psd_score_spacetime`, :func:`along_track_psd_score`,
+Layer-0 functions: :func:`psd_error`, :func:`psd_ratio`,
+:func:`psd_score`, :func:`psd_score_spacetime`, :func:`along_track_psd_score`,
 :func:`psd_score_by_region`, :func:`resolved_scale`,
 :func:`resolved_scale_2d`,
 :func:`find_intercept_2D`, :func:`evaluate_by_frequency_band`,
@@ -35,6 +35,7 @@ from xrops.metrics._src.spectral import (
     evaluate_by_frequency_band,
     find_intercept_2D,
     psd_error,
+    psd_ratio,
     psd_score,
     resolved_scale,
     resolved_scale_2d,
@@ -54,6 +55,7 @@ __all__ = [
     "evaluate_by_frequency_band",
     "find_intercept_2D",
     "psd_error",
+    "psd_ratio",
     "psd_score",
     "psd_score_by_region",
     "psd_score_spacetime",
