@@ -27,11 +27,11 @@ declare.
 | Class | Operators |
 |---|---|
 | pointwise | 95 |
-| spatial | 82 |
+| spatial | 83 |
 | spectral | 32 |
 | spectro-temporal | 13 |
+| spatio-spectral | 11 |
 | spatio-temporal | 11 |
-| spatio-spectral | 10 |
 | spatio-spectro-temporal | 4 |
 | temporal | 4 |
 | volumetric | 4 |
@@ -243,6 +243,7 @@ declare.
 | `radiometry` | `SimpleAtmosphericCorrection` | spatial |  | global |  |  |
 | `radiometry` | `ToFloat32` | pointwise |  |  |  |  |
 | `restore` | `BilateralDenoise` | spatial |  | global |  |  |
+| `restore` | `CalibrateDenoiser` | spatio-spectral |  | global |  |  |
 | `restore` | `DenoisePCA` | spatio-spectro-temporal | band mix | global |  |  |
 | `restore` | `DespeckleFrost` | spatial |  | 3 (by argument) |  |  |
 | `restore` | `DespeckleLee` | spatial |  | 3 (by argument) |  |  |
@@ -259,6 +260,7 @@ declare.
 | `restore` | `NLMeans` | spatial |  | global |  |  |
 | `restore` | `OutlierMask` | spatio-temporal |  | global |  |  |
 | `restore` | `ReplaceOutliers` | spatio-temporal |  | global |  |  |
+| `restore` | `TVDenoise` | spatial |  | global |  |  |
 | `segment` | `ChanVese` | spatial |  | global |  |  |
 | `segment` | `ExpandLabels` | spatial |  | 1 (by argument) |  |  |
 | `segment` | `Felzenszwalb` | spatio-spectral | band reduce | global |  |  |

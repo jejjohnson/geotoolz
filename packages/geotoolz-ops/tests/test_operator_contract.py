@@ -271,6 +271,7 @@ CTOR_KWARGS: dict[str, dict[str, Any] | Callable[[], dict[str, Any]]] = {
         "sza_deg": 30.0,
     },
     "restore._src.operators.DenoisePCA": {"n_components": 2},
+    "restore._src.operators.TVDenoise": {"weight": 0.1},
     "spectral._src.operators.BandMath": {"expression": "b0 + b1"},
     "spectral._src.operators.BandRatio": {"numerator": 0, "denominator": 1},
     "spectral._src.operators.ReorderBands": {"order": [1, 0]},
@@ -371,6 +372,11 @@ RUNTIME_CTOR_KWARGS: dict[str, Callable[[], dict[str, Any]]] = {
     },
     "radiometry._src.operators.IntegratedIrradiance": lambda: {
         "srf": __import__("pandas").DataFrame({"B1": [1.0]}, index=[500.0])
+    },
+    "restore._src.operators.CalibrateDenoiser": lambda: {
+        "denoiser": lambda s: __import__("geoops").GaussianDenoise(sigma=s),
+        "grid": [0.5, 1.0],
+        "stride": 2,
     },
     "viz._src.operators.AnnotatePoints": _runtime(points=lambda: [(0.0, 0.0)]),
     "viz._src.operators.AnnotatePolygons": _runtime(geometries=lambda: [_square()]),

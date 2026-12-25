@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from geoops.restore._src.array import (
     bilateral_denoise,
+    calibrate_denoiser,
     despeckle_frost,
     despeckle_lee,
     despeckle_refined_lee,
@@ -18,10 +19,12 @@ from geoops.restore._src.array import (
     outlier_mask,
     pca_denoise,
     replace_outliers,
+    tv_denoise,
 )
 from geoops.restore._src.operators import (
     MNF,
     BilateralDenoise,
+    CalibrateDenoiser,
     DenoisePCA,
     DespeckleFrost,
     DespeckleLee,
@@ -37,12 +40,14 @@ from geoops.restore._src.operators import (
     NLMeans,
     OutlierMask,
     ReplaceOutliers,
+    TVDenoise,
 )
 
 
 __all__ = [
     "MNF",
     "BilateralDenoise",
+    "CalibrateDenoiser",
     "DenoisePCA",
     "DespeckleFrost",
     "DespeckleLee",
@@ -58,7 +63,9 @@ __all__ = [
     "NLMeans",
     "OutlierMask",
     "ReplaceOutliers",
+    "TVDenoise",
     "bilateral_denoise",
+    "calibrate_denoiser",
     "despeckle_frost",
     "despeckle_lee",
     "despeckle_refined_lee",
@@ -73,4 +80,5 @@ __all__ = [
     "outlier_mask",
     "pca_denoise",
     "replace_outliers",
+    "tv_denoise",
 ]

@@ -35,6 +35,7 @@ import warnings
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
 
 import numpy as np
+from geoarray import GeoArray
 from pipekit_ops import FittedAttr, Operator, Signature
 
 from geoops._src.coupling import Coupling
@@ -50,6 +51,7 @@ from geoops._src.valid import (
 )
 from geoops.restore._src.array import (
     bilateral_denoise,
+    calibrate_denoiser,
     despeckle_frost,
     despeckle_lee,
     despeckle_refined_lee,
@@ -67,13 +69,12 @@ from geoops.restore._src.array import (
     project_bands,
     reconstruct_bands,
     replace_outliers,
+    tv_denoise,
 )
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
-    from geoarray import GeoArray
+    from collections.abc import Callable, Sequence
 
 
 def _valid(gt: Any) -> np.ndarray:
@@ -677,6 +678,136 @@ class NLMeans(Operator):
                 h=self.h,
             ),
         )
+
+
+class TVDenoise(Operator):
+    r"""Total-variation denoiser over the trailing two spatial axes.
+
+    Wraps :func:`~geoops.restore._src.array.tv_denoise`: the image
+    closest to the input among those of small total variation, so noise is
+    flattened and edges stay sharp. Suited to a matched-filter enhancement
+    map before plumes are segmented; note that it also lowers a plume's
+    peak, so measure amounts on the original map. Nodata (fill / non-finite)
+    pixels never reach their neighbours and hold the output fill. Each band
+    is denoised on its own.
+
+    Args:
+        weight: Strength :math:`\lambda`, in the units of the data. ``0``
+            changes nothing; see :class:`CalibrateDenoiser` to pick it from
+            the image.
+        n_iter: Projection steps. Raise it with large weights.
+
+    Examples:
+        >>> gz.restore.TVDenoise(weight=200.0)(enhancement)  # ppm m
+    """
+
+    backends: ClassVar[tuple[str, ...]] = ("numpy",)
+    # each step reads the neighbours, so the reach grows with the steps
+    coupling: ClassVar[Coupling] = Coupling(couples={"space"}, reach=None)
+
+    def __init__(self, *, weight: float, n_iter: int = 100) -> None:
+        if weight < 0:
+            raise ValueError("TVDenoise: `weight` must be non-negative")
+        if n_iter < 1:
+            raise ValueError("TVDenoise: `n_iter` must be at least 1")
+        self.weight = weight
+        self.n_iter = n_iter
+
+    def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
+        return _filter(
+            gt, lambda a: tv_denoise(a, weight=self.weight, n_iter=self.n_iter)
+        )
+
+
+class CalibrateDenoiser(Operator):
+    r"""Denoise with the strength that suits this image's own noise.
+
+    Tries every strength in ``grid`` and keeps the one that best predicts
+    pixels the denoiser was not shown
+    (:func:`~geoops.restore._src.array.calibrate_denoiser`, after Batson &
+    Royer, 2019), so neither a clean reference nor a hand-tuned constant is
+    needed. The whole image is then denoised once with that strength. One
+    strength serves all bands.
+
+    Works when noise is independent from pixel to pixel. Stripes, or an
+    image that was resampled or smoothed before, break that: a neighbour
+    then predicts the noise and the strength comes out too small. Destripe
+    first (:class:`DestripeColumn`), and calibrate before reprojecting.
+
+    A GeoArray output carries ``attrs["weight"]``, the strength chosen, and
+    ``attrs["loss"]``, the loss of each entry of ``grid``. A minimum at
+    either end of ``grid`` means the grid should be extended that way. For
+    a plain array, call :func:`~geoops.restore.calibrate_denoiser` to get
+    them.
+
+    The denoiser runs ``stride**2`` times per strength, so on a large scene
+    calibrate on a representative crop and denoise the scene with
+    ``attrs["weight"]``.
+
+    Nodata pixels are left out of the loss and hold the output fill. A
+    ``(T, C, H, W)`` stack is refused, since each frame has its own noise:
+    calibrate frame by frame.
+
+    Args:
+        denoiser: Builds the denoiser for a strength, e.g.
+            ``lambda s: TVDenoise(weight=s)``. Any operator that keeps the
+            image's shape will do.
+        grid: Strengths to try, in the denoiser's own units.
+        stride: Spacing of the held-out pixels, at least 2.
+
+    Raises:
+        ValueError: ``grid`` is empty or ``stride`` is below 2.
+
+    Examples:
+        >>> calibrate = gz.restore.CalibrateDenoiser(
+        ...     denoiser=lambda s: gz.restore.TVDenoise(weight=s),
+        ...     grid=[50.0, 100.0, 200.0, 400.0],  # ppm m
+        ... )
+        >>> clean = calibrate(enhancement)
+        >>> clean.attrs["weight"]
+        200.0
+
+    References:
+        Batson, J. & Royer, L. (2019). Noise2Self: blind denoising by
+        self-supervision. Proc. 36th ICML, PMLR 97, 524-533.
+    """
+
+    backends: ClassVar[tuple[str, ...]] = ("numpy",)
+    # the strength is chosen from every value of every band
+    coupling: ClassVar[Coupling] = Coupling(couples={"band", "space"}, reach=None)
+
+    forbid_in_yaml: ClassVar[bool] = True
+
+    def __init__(
+        self,
+        *,
+        denoiser: Callable[[float], Operator],
+        grid: Sequence[float],
+        stride: int = 4,
+    ) -> None:
+        if len(grid) == 0:
+            raise ValueError("CalibrateDenoiser: `grid` must not be empty")
+        if stride < 2:
+            raise ValueError("CalibrateDenoiser: `stride` must be at least 2")
+        self.denoiser = denoiser
+        self.grid = tuple(float(strength) for strength in grid)
+        self.stride = stride
+
+    def _apply(self, gt: GeoArray | np.ndarray) -> GeoArray | np.ndarray:
+        require_ndim(gt, (2, 3), type(self).__name__)
+        arr, valid = _masked(gt)
+
+        def denoise(values: np.ndarray, strength: float) -> np.ndarray:
+            image = wrap_filled(gt, values, fill_value=np.nan, valid=valid)
+            return np.asarray(self.denoiser(strength)(image))
+
+        weight, loss = calibrate_denoiser(
+            arr, denoise, grid=self.grid, stride=self.stride
+        )
+        out = self.denoiser(weight)(gt)
+        if not isinstance(out, GeoArray):
+            return out
+        return out.with_attrs(weight=weight, loss=tuple(loss.tolist()))
 
 
 class GapFillIDW(Operator):

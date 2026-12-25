@@ -20,6 +20,7 @@ with a finite estimate.
 from __future__ import annotations
 
 import warnings
+from collections.abc import Callable, Sequence
 from typing import Literal, cast
 
 import einx
@@ -47,6 +48,9 @@ _DISC_READS = 2**18
 # Consistency constant 1 / Phi^{-1}(0.75) that scales MAD to a Gaussian
 # standard-deviation estimator.
 _MAD_TO_STD_SCALE = 1.4826
+# Chambolle's projection converges for steps up to 1/8, since the squared norm
+# of the 2-D forward difference is at most 8 (Chambolle 2004, Theorem 3.1).
+_TV_STEP = 1 / 8
 
 
 def _nanmean_filter(
@@ -437,6 +441,164 @@ def nl_means(
     values = np.asarray(arr, dtype=float)
     weights = np.exp(-0.5 * ((values - smooth) / max(float(h), _EPSILON)) ** 2)
     return _preserve_nan(values, weights * values + (1.0 - weights) * smooth)
+
+
+def tv_denoise(
+    arr: Num[np.ndarray, "*batch h w"], *, weight: float, n_iter: int = 100
+) -> Float[np.ndarray, "*batch h w"]:
+    r"""Total-variation denoising over the trailing two (spatial) axes.
+
+    Solves the Rudin-Osher-Fatemi problem
+
+    .. math::
+
+        \hat{u} = \arg\min_u \tfrac{1}{2} \lVert u - x \rVert_2^2
+            + \lambda \sum_i \lVert (\nabla u)_i \rVert_2
+
+    with Chambolle's (2004) projection: :math:`\hat{u} = x - \lambda\,
+    \mathrm{div}\, p`, where the dual field :math:`p` (two components per
+    pixel, :math:`\lVert p_i \rVert \le 1`) is the fixed point of
+
+    .. math::
+
+        p \leftarrow \frac{p + \tau g}{1 + \tau \lVert g \rVert_2},
+        \quad g = \nabla(\mathrm{div}\, p - x / \lambda).
+
+    It flattens noise and keeps edges, and lowers a plume's peak by an
+    amount that grows with ``weight``. Differences to a NaN neighbour or
+    across the image border are left out of the penalty, so gaps do not
+    leak. Leading axes (e.g. bands) are denoised independently.
+
+    Args:
+        arr: Array of shape ``(..., H, W)``. NaNs are preserved.
+        weight: :math:`\lambda`, in the units of ``arr``. ``0`` returns the
+            input.
+        n_iter: Number of projection steps. Larger weights need more: at a
+            weight of one noise standard deviation, 100 steps bring the
+            objective within about 1 % of its minimum; at five, within
+            about 13 %, and 400 steps within 5 %.
+
+    Returns:
+        Denoised array with the same shape and NaN positions as ``arr``.
+
+    References:
+        Rudin, L. I., Osher, S. & Fatemi, E. (1992). Nonlinear total
+        variation based noise removal algorithms. Physica D 60, 259-268.
+
+        Chambolle, A. (2004). An algorithm for total variation minimization
+        and applications. J. Math. Imaging Vis. 20, 89-97.
+    """
+    values = np.asarray(arr, dtype=float)
+    if weight == 0:
+        return values.copy()
+    valid = np.isfinite(values)
+    filled = np.where(valid, values, 0.0)
+    # forward differences that join two valid pixels, along y and x
+    pairs_y = valid[..., 1:, :] & valid[..., :-1, :]
+    pairs_x = valid[..., :, 1:] & valid[..., :, :-1]
+    scaled = filled / weight
+    dual_y, dual_x = np.zeros_like(filled), np.zeros_like(filled)
+    grad_y, grad_x = np.zeros_like(filled), np.zeros_like(filled)
+
+    def divergence() -> Float[np.ndarray, "*batch h w"]:
+        # minus the adjoint of the forward difference
+        out = dual_y + dual_x
+        out[..., 1:, :] -= dual_y[..., :-1, :]
+        out[..., :, 1:] -= dual_x[..., :, :-1]
+        return out
+
+    for _ in range(n_iter):
+        step = divergence() - scaled
+        grad_y[..., :-1, :] = np.diff(step, axis=-2) * pairs_y
+        grad_x[..., :, :-1] = np.diff(step, axis=-1) * pairs_x
+        shrink = 1.0 + _TV_STEP * np.sqrt(grad_y**2 + grad_x**2)
+        dual_y = (dual_y + _TV_STEP * grad_y) / shrink
+        dual_x = (dual_x + _TV_STEP * grad_x) / shrink
+    return _preserve_nan(values, filled - weight * divergence())
+
+
+def calibrate_denoiser(
+    arr: Num[np.ndarray, "*batch h w"],
+    denoise: Callable[[np.ndarray, float], np.ndarray],
+    *,
+    grid: Sequence[float],
+    stride: int = 4,
+) -> tuple[float, Float[np.ndarray, " n"]]:
+    r"""Pick a denoiser's strength from the noisy image alone (Noise2Self).
+
+    The pixels are split into ``stride**2`` sets :math:`J`, each a regular
+    grid of points ``stride`` apart. For each set, :math:`\Pi_J` replaces
+    :math:`x_J` with the mean of its valid 4-neighbours, none of which is in
+    :math:`J`, and the denoised image is compared with the pixels it never
+    saw:
+
+    .. math::
+
+        \mathcal{L}(\lambda) = \frac{1}{N} \sum_J
+            \lVert g_\lambda(\Pi_J(x))_J - x_J \rVert^2 .
+
+    For noise that is zero-mean and independent between pixels this is the
+    error against the clean image plus the noise variance, a constant, so
+    both have the same minimiser (Batson & Royer, 2019, Prop. 1).
+
+    Spatially correlated noise breaks that assumption: a neighbour then
+    predicts the noise itself, and the chosen strength is too small.
+    Destripe first (:func:`destripe_column`).
+
+    Args:
+        arr: Noisy array of shape ``(..., H, W)``. NaNs are left out of the
+            loss. A held-out pixel is held out in every leading axis.
+        denoise: ``denoise(values, strength)``, returning an array of the
+            same shape.
+        grid: Strengths to try.
+        stride: Spacing of the held-out pixels, at least 2. The denoiser
+            runs ``stride**2`` times per strength; a wider spacing changes
+            each input less.
+
+    Returns:
+        ``(best, loss)``: the strength with the least loss, and the loss of
+        every entry of ``grid``, in the units of ``arr`` squared.
+
+    Raises:
+        ValueError: ``grid`` is empty, ``stride`` is below 2, or no
+            strength gives a finite loss.
+
+    References:
+        Batson, J. & Royer, L. (2019). Noise2Self: blind denoising by
+        self-supervision. Proc. 36th ICML, PMLR 97, 524-533.
+    """
+    if len(grid) == 0:
+        raise ValueError("calibrate_denoiser: `grid` must not be empty")
+    if stride < 2:
+        raise ValueError(
+            "calibrate_denoiser: `stride` must be at least 2, or a held-out "
+            f"pixel's neighbours are held out too; got {stride}"
+        )
+    values = np.asarray(arr, dtype=float)
+    valid = np.isfinite(values)
+    cross = np.array([[0.0, 1.0, 0.0], [1.0, 0.0, 1.0], [0.0, 1.0, 0.0]])
+    cross = cross.reshape((1,) * (values.ndim - 2) + (3, 3))
+    total = ndimage.convolve(np.where(valid, values, 0.0), cross, mode="constant")
+    count = ndimage.convolve(valid.astype(float), cross, mode="constant")
+    scored = valid & (count > 0)
+    from_neighbours = total / np.maximum(count, 1.0)
+
+    loss = np.zeros(len(grid))
+    for row, col in np.ndindex(stride, stride):
+        held_out = np.zeros(values.shape, dtype=bool)
+        held_out[..., row::stride, col::stride] = True
+        held_out &= scored
+        masked = np.where(held_out, from_neighbours, values)
+        for i, strength in enumerate(grid):
+            residual = np.asarray(denoise(masked, strength)) - values
+            loss[i] += np.sum(residual[held_out] ** 2)
+    loss /= max(int(scored.sum()), 1)
+    if not scored.any() or not np.isfinite(loss).any():
+        raise ValueError(
+            "calibrate_denoiser: no strength gives a finite loss (no valid "
+            "pixel with a valid neighbour, or the denoiser returned NaN there)"
+        )
+    return float(grid[int(np.nanargmin(loss))]), loss
 
 
 def pca_denoise(
