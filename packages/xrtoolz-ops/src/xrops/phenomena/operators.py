@@ -13,6 +13,7 @@ from xrops.phenomena._src.eddies import EddyMethod, detect_eddies
 from xrops.phenomena._src.fronts import detect_fronts
 from xrops.phenomena._src.label import label_objects
 from xrops.phenomena._src.match import MatchMethod, match_objects
+from xrops.phenomena._src.mhw import detect_marine_heatwaves
 from xrops.phenomena._src.properties import contingency_table, object_properties
 
 
@@ -138,6 +139,61 @@ class DetectFronts(Operator):
         }
 
 
+class DetectMarineHeatwaves(Operator):
+    """Marine heatwaves of daily temperature; see `detect_marine_heatwaves`.
+
+    Args:
+        sst_var: The variable.
+        climatology: The Dataset of `heatwave_climatology`, the same for a model
+            and its reference; that of the input if not given.
+        percentile: The percentile of the threshold where no climatology is given.
+        min_duration: The shortest heatwave of a cell, days.
+        max_gap: The longest gap that is bridged, days.
+        min_area: Leaves out events whose area never reaches it, m².
+    """
+
+    # the config names the climatology only
+    forbid_in_yaml: ClassVar[bool] = True
+
+    def __init__(
+        self,
+        *,
+        sst_var: str = "sst",
+        climatology: xr.Dataset | None = None,
+        percentile: float = 90.0,
+        min_duration: int = 5,
+        max_gap: int = 2,
+        min_area: float | None = None,
+    ) -> None:
+        self.sst_var = sst_var
+        self.climatology = climatology
+        self.percentile = percentile
+        self.min_duration = min_duration
+        self.max_gap = max_gap
+        self.min_area = min_area
+
+    def _apply(self, ds: xr.Dataset) -> xr.Dataset:
+        return detect_marine_heatwaves(
+            ds,
+            sst_var=self.sst_var,
+            climatology=self.climatology,
+            percentile=self.percentile,
+            min_duration=self.min_duration,
+            max_gap=self.max_gap,
+            min_area=self.min_area,
+        )
+
+    def get_config(self) -> dict[str, Any]:
+        return {
+            "sst_var": self.sst_var,
+            "climatology": None if self.climatology is None else "<xr object>",
+            "percentile": self.percentile,
+            "min_duration": self.min_duration,
+            "max_gap": self.max_gap,
+            "min_area": self.min_area,
+        }
+
+
 class MatchObjects(Operator):
     """The predicted events paired with the reference's; see `match_objects`.
 
@@ -195,6 +251,7 @@ __all__ = [
     "DetectAnomalyObjects",
     "DetectEddies",
     "DetectFronts",
+    "DetectMarineHeatwaves",
     "LabelObjects",
     "MatchObjects",
     "ObjectProperties",

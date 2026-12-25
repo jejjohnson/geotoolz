@@ -69,6 +69,27 @@ fronts = DetectFronts(variable="sst", gradient_threshold=2e-5, min_length=200e3)
 
 ::: xrops.phenomena.operators.DetectFronts
 
+## Marine heatwaves
+
+The model and the reference share the reference's climatology; with its own, a
+model that is 4 K too cold would score as well as one with no bias.
+
+```python
+from xrops.metrics.object import probability_of_detection
+from xrops.phenomena import DetectMarineHeatwaves, MatchObjects, heatwave_climatology
+
+base = heatwave_climatology(ref.sel(time=slice("1991", "2020")))
+detect = DetectMarineHeatwaves(climatology=base)
+matches = MatchObjects()(detect(model), detect(ref))
+probability_of_detection(matches)
+```
+
+::: xrops.phenomena.heatwave_climatology
+
+::: xrops.phenomena.detect_marine_heatwaves
+
+::: xrops.phenomena.operators.DetectMarineHeatwaves
+
 ## Labelling
 
 ::: xrops.phenomena.label_objects

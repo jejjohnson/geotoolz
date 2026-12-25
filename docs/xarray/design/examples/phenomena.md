@@ -3,12 +3,10 @@ status: draft
 version: 0.2.0
 ---
 
-:::{note} Module paths shown are proposed design targets
-The snippets below import from `xrtoolz.phenomena`, `xrtoolz.metrics.object`,
-and other submodules that **do not exist in the current export surface** — the
-current domain-agnostic functionality still lives under `xrtoolz.geo.*`.
-Treat these imports as design-target aliases; until the modules ship, map each
-`xrtoolz.<topic>` path to its equivalent under today's `xrtoolz.geo.<topic>`.
+:::{note} This is the design; the code is in xrops
+The detectors, the matching and the scores are built, in `xrops.phenomena` and
+`xrops.metrics.object`: [their page](../../api/phenomena.md) has the signatures and
+snippets that run. The names and arguments below are those of the design.
 :::
 
 # Phenomena-Based Validation Examples

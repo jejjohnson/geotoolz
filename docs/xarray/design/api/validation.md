@@ -18,12 +18,14 @@ Every other class referenced on this page (`NashSutcliffe`,
 detectors, panels, …) is a **design target** that lands with its
 respective view epic. The taxonomy submodules (`forecast`,
 `multiscale`, `structural`, `probabilistic`, `distributional`,
-`masked`, `lagrangian`, `physical`, `object`) are importable today
+`masked`, `lagrangian`, `physical`) are importable today
 but empty — `from xrtoolz.metrics.forecast import RMSEByLead` will
 succeed at the module import but fail on the symbol. Sibling
-packages `xrtoolz.budgets`, `xrtoolz.phenomena`,
+packages `xrtoolz.budgets`,
 `xrtoolz.lagrangian`, and `xrtoolz.viz.validation` are still
-proposed layouts and not yet on the export surface.
+proposed layouts and not yet on the export surface. The event detectors and
+their scores are built: see [`xrops.phenomena`](../../api/phenomena.md) and
+`xrops.metrics.object`.
 :::
 
 # Validation API Map
