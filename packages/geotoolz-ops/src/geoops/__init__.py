@@ -331,6 +331,7 @@ from geoops.radiometry import (
 from geoops.restore import (
     MNF,
     BilateralDenoise,
+    CalibrateDenoiser,
     DenoisePCA,
     DespeckleFrost,
     DespeckleLee,
@@ -346,6 +347,7 @@ from geoops.restore import (
     NLMeans,
     OutlierMask,
     ReplaceOutliers,
+    TVDenoise,
 )
 from geoops.segment import (
     SLIC,
@@ -451,6 +453,7 @@ __all__ = [
     "BrightnessJitter",
     "BufferMask",
     "CHWtoHWC",
+    "CalibrateDenoiser",
     "Canny",
     "Carrier",
     "ChanVese",
@@ -653,6 +656,7 @@ __all__ = [
     "SunAngleJitter",
     "SwathToGrid",
     "Switch",
+    "TVDenoise",
     "Tap",
     "TerrainCorrect",
     "Threshold",

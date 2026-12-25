@@ -10,7 +10,7 @@ returns JAX; `pipekit_ops.guard` reports the copies, and under
 `jax.jit` for same-shape inputs on different grids (the contract test
 checks both).
 
-56 of 255 operators run on JAX today.
+56 of 257 operators run on JAX today.
 
 | Family | Operator | Backends |
 |---|---|---|
@@ -219,6 +219,7 @@ checks both).
 | `radiometry` | `SimpleAtmosphericCorrection` | numpy |
 | `radiometry` | `ToFloat32` | numpy |
 | `restore` | `BilateralDenoise` | numpy |
+| `restore` | `CalibrateDenoiser` | numpy |
 | `restore` | `DenoisePCA` | numpy |
 | `restore` | `DespeckleFrost` | numpy |
 | `restore` | `DespeckleLee` | numpy |
@@ -235,6 +236,7 @@ checks both).
 | `restore` | `NLMeans` | numpy |
 | `restore` | `OutlierMask` | numpy |
 | `restore` | `ReplaceOutliers` | numpy |
+| `restore` | `TVDenoise` | numpy |
 | `segment` | `ChanVese` | numpy |
 | `segment` | `ExpandLabels` | numpy |
 | `segment` | `Felzenszwalb` | numpy |
