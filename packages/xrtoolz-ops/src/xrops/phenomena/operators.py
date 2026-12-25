@@ -9,6 +9,8 @@ import xarray as xr
 
 from xrops._src.operator import Operator
 from xrops.phenomena._src.definition import EventDefinition, detect_anomaly_objects
+from xrops.phenomena._src.eddies import EddyMethod, detect_eddies
+from xrops.phenomena._src.fronts import detect_fronts
 from xrops.phenomena._src.label import label_objects
 from xrops.phenomena._src.match import MatchMethod, match_objects
 from xrops.phenomena._src.properties import contingency_table, object_properties
@@ -54,6 +56,86 @@ class DetectAnomalyObjects(Operator):
 
     def get_config(self) -> dict[str, Any]:
         return {"definition": self.definition.to_dict()}
+
+
+class DetectEddies(Operator):
+    """Eddies in sea-surface height, followed through time; see `detect_eddies`.
+
+    Args:
+        ssh_var: The variable, m.
+        method: ``"closed_contour"``.
+        min_radius: Leaves out eddies whose radius never reaches it, m.
+        min_lifetime: Leaves out eddies that live shorter: a number of maps, or a
+            time such as ``"28D"``.
+        min_amplitude: The smallest height above the last contour, m.
+        interval: The step between contours, m.
+        max_radius: The largest radius of a contour, m.
+    """
+
+    def __init__(
+        self,
+        *,
+        ssh_var: str = "ssh",
+        method: EddyMethod = "closed_contour",
+        min_radius: float | None = None,
+        min_lifetime: int | str | None = None,
+        min_amplitude: float = 0.01,
+        interval: float = 0.01,
+        max_radius: float | None = None,
+    ) -> None:
+        self.ssh_var = ssh_var
+        self.method: EddyMethod = method
+        self.min_radius = min_radius
+        self.min_lifetime = min_lifetime
+        self.min_amplitude = min_amplitude
+        self.interval = interval
+        self.max_radius = max_radius
+
+    def _apply(self, ds: xr.Dataset) -> xr.Dataset:
+        return detect_eddies(ds, **self.get_config())
+
+    def get_config(self) -> dict[str, Any]:
+        return {
+            "ssh_var": self.ssh_var,
+            "method": self.method,
+            "min_radius": self.min_radius,
+            "min_lifetime": self.min_lifetime,
+            "min_amplitude": self.min_amplitude,
+            "interval": self.interval,
+            "max_radius": self.max_radius,
+        }
+
+
+class DetectFronts(Operator):
+    """Bands of a large horizontal gradient; see `detect_fronts`.
+
+    Args:
+        variable: The variable.
+        gradient_threshold: The smallest gradient, the unit of the variable per
+            metre; the 90th percentile of the record if not given.
+        min_length: Leaves out shorter fronts, m.
+    """
+
+    def __init__(
+        self,
+        *,
+        variable: str,
+        gradient_threshold: float | None = None,
+        min_length: float | None = None,
+    ) -> None:
+        self.variable = variable
+        self.gradient_threshold = gradient_threshold
+        self.min_length = min_length
+
+    def _apply(self, ds: xr.Dataset) -> xr.Dataset:
+        return detect_fronts(ds, **self.get_config())
+
+    def get_config(self) -> dict[str, Any]:
+        return {
+            "variable": self.variable,
+            "gradient_threshold": self.gradient_threshold,
+            "min_length": self.min_length,
+        }
 
 
 class MatchObjects(Operator):
@@ -111,6 +193,8 @@ class ContingencyTable(Operator):
 __all__ = [
     "ContingencyTable",
     "DetectAnomalyObjects",
+    "DetectEddies",
+    "DetectFronts",
     "LabelObjects",
     "MatchObjects",
     "ObjectProperties",

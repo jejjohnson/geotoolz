@@ -50,12 +50,16 @@ of any field inside the events.
 """
 
 from xrops.phenomena._src.definition import EventDefinition, detect_anomaly_objects
+from xrops.phenomena._src.eddies import detect_eddies
+from xrops.phenomena._src.fronts import detect_fronts
 from xrops.phenomena._src.label import label_objects
 from xrops.phenomena._src.match import match_objects
 from xrops.phenomena._src.properties import contingency_table, object_properties
 from xrops.phenomena.operators import (
     ContingencyTable,
     DetectAnomalyObjects,
+    DetectEddies,
+    DetectFronts,
     LabelObjects,
     MatchObjects,
     ObjectProperties,
@@ -65,12 +69,16 @@ from xrops.phenomena.operators import (
 __all__ = [
     "ContingencyTable",
     "DetectAnomalyObjects",
+    "DetectEddies",
+    "DetectFronts",
     "EventDefinition",
     "LabelObjects",
     "MatchObjects",
     "ObjectProperties",
     "contingency_table",
     "detect_anomaly_objects",
+    "detect_eddies",
+    "detect_fronts",
     "label_objects",
     "match_objects",
     "object_properties",
