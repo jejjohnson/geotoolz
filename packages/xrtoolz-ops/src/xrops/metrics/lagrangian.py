@@ -2,9 +2,10 @@
 
 Each takes two trajectory Datasets (see :mod:`xrops.lagrangian`), the one to score
 and its reference, which can be the drifters that ``xrops.lagrangian.from_gdp``
-reads.
+reads. :func:`drifter_separation` makes its trajectories from the currents of a map.
 """
 
+from xrops.metrics._src.lagrangian import drifter_separation
 from xrops.metrics._src.trajectories import (
     ConnectivityError,
     CumulativeSeparation,
@@ -40,6 +41,7 @@ __all__ = [
     "connectivity_error",
     "cumulative_separation",
     "dispersion_error",
+    "drifter_separation",
     "endpoint_error",
     "endpoint_error_map",
     "residence_time_error",

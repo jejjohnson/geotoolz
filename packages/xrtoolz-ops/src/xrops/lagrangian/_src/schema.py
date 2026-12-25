@@ -128,3 +128,12 @@ def validate_trajectory(ds: xr.Dataset) -> xr.Dataset:
             "not a trajectory Dataset (see xrops.lagrangian): " + "; ".join(found)
         )
     return ds
+
+
+def path_of(ds: xr.Dataset) -> np.ndarray:
+    """The positions as (time, particle, 2), NaN in both columns or in none."""
+    path = np.stack(
+        [ds[name].transpose("time", "particle").values for name in ("lon", "lat")],
+        axis=-1,
+    ).astype(float)
+    return np.where(np.isfinite(path).all(axis=-1, keepdims=True), path, np.nan)

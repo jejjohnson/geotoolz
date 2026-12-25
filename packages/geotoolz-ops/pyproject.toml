@@ -138,9 +138,9 @@ zarr = ["zarr>=3", "geotoolz-array[xarray]>=0.6"]
 icechunk = ["geotoolz-cloud[icechunk]>=0.7.2", "geotoolz-array[xarray]>=0.6"]
 # functax plans (JAX; SciPy for the k-d tree that `InverseDistance.plan`
 # builds on the host): `geom.interp_at` / `InterpAt` read a JAX grid at
-# points through a plan, which brings H and its adjoint; `geom.coregister.SwathToGrid`,
-# the IDW and nearest paths of `PointsToRaster` / `PointCloudToRaster` /
-# `RasterToPointCloud`, and the `restore.GapFill*` operators.
+# points through a plan, which brings H and its adjoint, and `Reproject(engine="interp")`
+# warps one; `geom.coregister.SwathToGrid`, and the IDW paths of `PointsToRaster` /
+# `PointCloudToRaster` / `RasterToPointCloud`.
 interp = ["functax[jax,scipy]>=0.0.20"]
 # Every extra above.
 all = [
