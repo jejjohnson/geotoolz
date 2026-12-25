@@ -1,4 +1,4 @@
-"""Private bridge to the functax plans behind the global RBF fill and IDW.
+"""Private bridge to the functax plan behind Euclidean IDW.
 
 functax (the ``[functax]`` extra) runs on JAX, which the base install of
 xrops does not carry, so it is imported when a fill runs, never at module
@@ -16,16 +16,6 @@ import numpy as np
 from jaxtyping import Float
 
 from xrops.utils._src.optional_imports import _require_optional
-
-
-#: SciPy's ``RBFInterpolator`` kernel names that are polyharmonic splines,
-#: with their order k in functax's ``Polyharmonic(k)``
-POLYHARMONIC_ORDERS: dict[str, int] = {
-    "linear": 1,
-    "thin_plate_spline": 2,
-    "cubic": 3,
-    "quintic": 5,
-}
 
 
 def _require_functax(module: str, feature: str) -> Any:
@@ -79,27 +69,4 @@ def inverse_distance(
         return np.asarray(plan(np.asarray(src_values, dtype=np.float64)))
 
 
-def polyharmonic_rbf(
-    src_xy: Float[np.ndarray, "src two"],
-    src_values: Float[np.ndarray, "src"],
-    query_xy: Float[np.ndarray, "query two"],
-    *,
-    order: int,
-) -> Float[np.ndarray, "query"]:
-    """Global polyharmonic RBF by ``functax.interp.RBF``, SciPy's default tail."""
-    feature = "fillnan_rbf(neighbors=None)"
-    interp = _require_functax("interp", feature)
-    geometry = _require_functax("geometry", feature)
-    with _x64(feature):
-        plan = interp.RBF(interp.Polyharmonic(order)).plan(
-            geometry.Points(np.asarray(src_xy, dtype=np.float64)),
-            geometry.Points(np.asarray(query_xy, dtype=np.float64)),
-        )
-        return np.asarray(plan(np.asarray(src_values, dtype=np.float64)))
-
-
-__all__ = [
-    "POLYHARMONIC_ORDERS",
-    "inverse_distance",
-    "polyharmonic_rbf",
-]
+__all__ = ["inverse_distance"]
