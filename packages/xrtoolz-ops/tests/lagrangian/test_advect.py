@@ -24,6 +24,7 @@ from xrops.lagrangian import (
     PairDispersion,
     ResidenceTime,
     advect_particles,
+    advect_releases,
     connectivity_matrix,
     ftle,
     make_trajectory,
@@ -177,6 +178,68 @@ def test_errors_name_the_argument(northward) -> None:
         advect_particles(northward.expand_dims(depth=[0.0]), seeds)
     with pytest.raises(ValueError, match="not a trajectory"):
         advect_particles(northward, northward)
+
+
+# --- several releases ---
+
+
+@pytest.fixture
+def buoys() -> xr.Dataset:
+    """Three tracks over three days: one with a gap, one near the edges."""
+    lon = np.array([[0.0, 0.5, 1.0], [-1.0, np.nan, -0.5], [-2.9, 0.0, 2.9]])
+    lat = np.array([[0.0, 0.5, -1.0], [1.0, np.nan, 0.0], [0.0, -1.0, 0.0]])
+    return make_trajectory(
+        lon,
+        lat,
+        time=START + np.arange(3) * np.timedelta64(1, "D"),
+        particle_id=[7, 3, 5],
+    )
+
+
+def _swirl(days: int) -> xr.Dataset:
+    """A current that varies in space and from day to day."""
+    grid = np.arange(-3.0, 4.0)
+    ds = _flow(
+        lambda x, y: np.cos(y), lambda x, y: np.sin(x), lat=grid, lon=grid, days=days
+    )
+    return ds * (1.0 + 0.3 * np.arange(days))[:, None, None]
+
+
+@pytest.mark.parametrize("dt", ["3h", "-3h"])
+def test_releases_are_the_runs_one_by_one(buoys, dt) -> None:
+    ds = _swirl(5).assign_coords(time=START + np.arange(-1, 4) * np.timedelta64(1, "D"))
+    found = advect_releases(ds, buoys, dt=dt, steps=8)
+    assert len(found) == 3
+    for i, track in enumerate(found):
+        alone = advect_particles(ds, buoys.isel(time=[i]), dt=dt, steps=8)
+        # the clocks start at other times, so only the rounding differs
+        xr.testing.assert_allclose(track, alone, rtol=0.0, atol=1e-12)
+        assert track.time.values[0] == buoys.time.values[i]
+    # the missing buoy is not released, and the one near the edge is lost
+    assert np.isnan(found[1].lon[1]).all()
+    assert any((track.lifetime_steps[2] < 8) for track in found)
+
+
+def test_a_release_may_not_outlast_the_velocity(buoys) -> None:
+    ds = _swirl(3)
+    # the last release is on the last day of the data
+    with pytest.raises(ValueError, match="covers 0 s to 21600 s from the release"):
+        advect_releases(ds, buoys, dt="6h", steps=1)
+    assert len(advect_releases(ds, buoys.isel(time=[0, 1]), dt="6h", steps=4)) == 2
+    with pytest.raises(ValueError, match="steps must be"):
+        advect_releases(ds, buoys, steps=0)
+    with pytest.raises(ValueError, match="no time to release"):
+        advect_releases(ds, buoys.isel(time=[]), steps=1)
+
+
+def test_a_release_may_end_on_the_last_sample_to_rounding(buoys) -> None:
+    # 7294.965 + 6 × 4.856 rounds past 7324.101 s
+    later = START + np.array([0, 7_294_965], "timedelta64[ms]")
+    end = START + np.array([0, 7_324_101], "timedelta64[ms]")
+    starts = buoys.isel(time=[0, 0]).assign_coords(time=later.astype("M8[ns]"))
+    ds = _swirl(2).assign_coords(time=end.astype("M8[ns]"))
+    last = advect_releases(ds, starts, dt="4856ms", steps=6)[-1]
+    assert last.time.values[-1] == ds.time.values[-1] and last.lifetime_steps[0] == 6
 
 
 # --- diagnostics ---

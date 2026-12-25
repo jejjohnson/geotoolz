@@ -15,16 +15,7 @@ from diagnostix import trajectories as scores
 
 from xrops.lagrangian._src import _tracerax as bridge
 from xrops.lagrangian._src.advect import Method
-from xrops.lagrangian._src.schema import validate_trajectory
-
-
-def _path(ds: xr.Dataset) -> np.ndarray:
-    """The positions as (time, particle, 2), NaN in both columns or in none."""
-    path = np.stack(
-        [ds[name].transpose("time", "particle").values for name in ("lon", "lat")],
-        axis=-1,
-    ).astype(float)
-    return np.where(np.isfinite(path).all(axis=-1, keepdims=True), path, np.nan)
+from xrops.lagrangian._src.schema import path_of, validate_trajectory
 
 
 def pair_dispersion(trajectories: xr.Dataset, *, pairs: Any = None) -> xr.DataArray:
@@ -55,7 +46,7 @@ def pair_dispersion(trajectories: xr.Dataset, *, pairs: Any = None) -> xr.DataAr
             raise ValueError("pair dispersion needs at least two particles")
         pairs = np.column_stack(np.triu_indices(n_particles, k=1))
     values = scores.pair_dispersion(
-        _path(trajectories), np.asarray(pairs), distance="sphere"
+        path_of(trajectories), np.asarray(pairs), distance="sphere"
     )
     return xr.DataArray(
         values,
@@ -189,7 +180,7 @@ def residence_time(
     validate_trajectory(trajectories)
     with bridge.x64(feature):
         made, names, west = _regions(regions, grid, feature)
-        path = _wrapped(_path(trajectories), west)
+        path = _wrapped(path_of(trajectories), west)
         values = np.asarray(_region_time(trajectories, path, made, feature))
     return xr.DataArray(
         values,
@@ -236,7 +227,7 @@ def connectivity_matrix(
     jnp = bridge.require("jax.numpy", feature)
     with bridge.x64(feature):
         made, names, west = _regions(regions, grid, feature)
-        path = _wrapped(_path(trajectories), west)
+        path = _wrapped(path_of(trajectories), west)
         start = jnp.asarray(path[0])
         if visited:
             spent = _region_time(trajectories, path, made, feature, after_gaps=True)
@@ -305,7 +296,7 @@ def ftle(
     jnp = bridge.require("jax.numpy", feature)
     earth = bridge.require("geophysix.earth", feature).SPHERE
     last = particles.isel(time=-1)
-    seeds = _path(particles)[-1]
+    seeds = path_of(particles)[-1]
     with bridge.x64(feature):
         velocity, span = bridge.flow(ds, u_var, v_var, last["time"].values, feature)
         bridge.check_span(span, 0.0, duration)
