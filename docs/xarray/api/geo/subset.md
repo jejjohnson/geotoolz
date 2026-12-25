@@ -56,6 +56,10 @@ These pure functions back the operators above; each takes `xr.DataArray`/`xr.Dat
 
 ::: xrops.mask.bathymetry_to_mask
 
+::: xrops.mask.distance_to_coast
+
+::: xrops.mask.ocean_regimes
+
 ## Region registry
 
 `REGIONS` is the built-in named-region table; `RegionSpec` is the frozen

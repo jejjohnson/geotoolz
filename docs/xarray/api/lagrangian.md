@@ -64,6 +64,17 @@ barriers = ftle(ds, seeds, integration_time="10D", u_var="uo", v_var="vo")
 
 Advection, residence, connectivity and FTLE are computed by [tracerax](https://github.com/jejjohnson/tracerax) on JAX: install the `lagrangian` extra. The schema, the readers, the seeding and the pair dispersion (diagnostix) need no extra.
 
+To score a current against drifters, release particles on them again and again, because a long track mostly says that the ocean is chaotic. `advect_releases` starts at every time of the Dataset it is given, in one compiled run, and returns one trajectory Dataset per release:
+
+```python
+import pandas as pd
+from xrops.lagrangian import advect_releases
+
+every_five_days = pd.date_range("2019-06-02", periods=5, freq="5D")
+starts = with_drogue.sel(time=every_five_days)
+releases = advect_releases(ds, starts, dt="1h", steps=5 * 24)  # five Datasets
+```
+
 - **On the sphere.** Positions move as unit vectors, so a pole or the date line is no special place.
 - **At the coast.** A missing velocity is left out of the bilinear mean, so a particle still moves in the last half cell of water. Where all four neighbours are missing, it stops: NaN from then on.
 - **At the edge.** A particle that leaves the grid is NaN from then on, and `lifetime_steps` says when. A run may not leave the times of the data.
@@ -79,6 +90,7 @@ Advection, residence, connectivity and FTLE are computed by [tracerax](https://g
         - SeedParticles
         - advect_particles
         - AdvectParticles
+        - advect_releases
         - pair_dispersion
         - PairDispersion
         - residence_time

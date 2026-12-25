@@ -99,6 +99,7 @@ def test_regime_constructors_mask_expected_points() -> None:
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", FutureWarning)
+        warnings.simplefilter("ignore", DeprecationWarning)
         coastal_mask = coastal_regions().mask(lons[:2], lats[:2], method="shapely")
         equatorial_mask = equatorial_regions(lat_threshold=5.0).mask(
             lons[2:],
