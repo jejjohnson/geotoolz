@@ -20,7 +20,7 @@ map](../design/api/validation.md).
 | [`metrics.distributional`](#distributional-distances) | Distributional distances (CRPS, Wasserstein, …) | shipped |
 | `metrics.structural` | Structural / geometric similarity (SSIM, …) | partial |
 | `metrics.probabilistic` | Ensemble calibration | partial |
-| `metrics.object` | Event / object verification (POD, FAR, CSI, IoU, duration, intensity and centroid errors) | done |
+| `metrics.object` | Event / object verification (POD, FAR, CSI, IoU, start, duration, intensity and centroid errors), and `score_events` from fields to scores in one call | done |
 | `metrics.forecast` | Lead-time skill | stub |
 | [`metrics.lagrangian`](#trajectories-against-drifters) | Trajectories and transport against a reference | shipped |
 
@@ -207,6 +207,39 @@ Distance between predicted and reference distributions.
 ::: xrops.metrics.operators.CentroidDisplacement
 
 ::: xrops.metrics.operators.MaskIoU
+
+### Events of `xrops.phenomena`
+
+`score_events` detects the events of a prediction and a reference, matches them and scores them. The functions after it read the matches of [`match_objects`](phenomena.md), and each has an operator of the same name in capitals (`ProbabilityOfDetection`). See [Ocean events](https://jejjohnson.github.io/geotoolz/ocean-events/) for the method and what the scores say.
+
+```python
+from xrops.metrics.object import score_events
+from xrops.phenomena import DetectMarineHeatwaves, heatwave_climatology
+
+normal = heatwave_climatology(ref.sel(time=slice("1991", "2020")))
+detect = DetectMarineHeatwaves(climatology=normal)
+scores = score_events(model, ref, detect)  # a Dataset of five numbers
+```
+
+::: xrops.metrics.object.score_events
+
+::: xrops.metrics.object.ScoreEvents
+
+::: xrops.metrics.object.probability_of_detection
+
+::: xrops.metrics.object.false_alarm_ratio
+
+::: xrops.metrics.object.critical_success_index
+
+::: xrops.metrics.object.intersection_over_union
+
+::: xrops.metrics.object.start_error
+
+::: xrops.metrics.object.duration_error
+
+::: xrops.metrics.object.intensity_bias
+
+::: xrops.metrics.object.centroid_distance
 
 ## Trajectories — against drifters
 

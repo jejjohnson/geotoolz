@@ -31,6 +31,10 @@ late = DurationError()(matches)  # (pair,), a time; .mean() for all of them
 weak = IntensityBias(variable="sst")(matches)  # (pair,), the peak, K
 ```
 
+`xrops.metrics.object.score_events(ds_pred, ds_ref, detect)` detects, matches and scores
+in one call. It returns the probability of detection, the false alarm ratio, the critical
+success index, the median start error and the equitable threat score of the cells.
+
 Fields are on 1-D `lat` and `lon` in degrees, and optionally `time`. A grid that goes
 once around the globe has no edge at the dateline. The labels are found in memory,
 so a dask input is computed.

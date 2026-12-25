@@ -2,8 +2,9 @@
 
 ``ProbabilityOfDetection``, ``FalseAlarmRatio``, ``CriticalSuccessIndex`` and
 ``IntersectionOverUnion`` score events through diagnostix's contingency table.
-``DurationError``, ``IntensityBias`` and ``CentroidDistance`` compare the two
-events of each pair that `xrops.phenomena.match_objects` found.
+``StartError``, ``DurationError``, ``IntensityBias`` and ``CentroidDistance``
+compare the two events of each pair that `xrops.phenomena.match_objects` found.
+``ScoreEvents`` detects, matches and scores the events of two fields in one call.
 """
 
 from xrops.metrics._src.object import (
@@ -14,6 +15,8 @@ from xrops.metrics._src.object import (
     IntensityBias,
     IntersectionOverUnion,
     ProbabilityOfDetection,
+    ScoreEvents,
+    StartError,
     centroid_distance,
     critical_success_index,
     duration_error,
@@ -21,6 +24,8 @@ from xrops.metrics._src.object import (
     intensity_bias,
     intersection_over_union,
     probability_of_detection,
+    score_events,
+    start_error,
 )
 
 
@@ -32,6 +37,8 @@ __all__ = [
     "IntensityBias",
     "IntersectionOverUnion",
     "ProbabilityOfDetection",
+    "ScoreEvents",
+    "StartError",
     "centroid_distance",
     "critical_success_index",
     "duration_error",
@@ -39,4 +46,6 @@ __all__ = [
     "intensity_bias",
     "intersection_over_union",
     "probability_of_detection",
+    "score_events",
+    "start_error",
 ]

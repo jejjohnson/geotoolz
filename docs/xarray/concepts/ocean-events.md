@@ -90,7 +90,7 @@ The method is four moves:
 
 ## The contract
 
-Seen from outside, the method is one function: two sets of maps and a detector go in, and a handful of scores comes out. `score_events` is not in `xrops`: you write it from library calls, and its body is under [Calling it](#ocean-events-calling-it). In the comments, `today` marks a call that a library has now, and `user` a function that you write.
+Seen from outside, the method is one function, [`score_events`](xref:api#xrops.metrics.object.score_events): two sets of maps and a detector go in, and five scores come out. Its body is under [Calling it](#ocean-events-calling-it). In the comments, `today` marks a call that a library has now.
 
 :::{note} Symbols in the code
 :class: dropdown
@@ -105,27 +105,29 @@ Seen from outside, the method is one function: two sets of maps and a detector g
 | N_hit | number of pairs | scalar |
 | t_P, t_R | first days of the two events of a pair | N_hit |
 | a, b, c, a_r | area-weighted hits, false alarms, misses and lucky hits, over seen cells and days | scalars |
-| w | weight of a cell, cos of its latitude φ | T × N_lat × N_lon |
+| w | weight of a cell, its area | N_lat × N_lon |
 :::
 
 ```python
 from collections.abc import Callable
-from dataclasses import dataclass
 
 import xarray as xr
 from jaxtyping import Bool, Float
 
 from xrops import phenomena
+from xrops.metrics import object as object_scores
 
 # Shapes: T days; N_lat × N_lon cells; N_P, N_R events; N_hit pairs
 
 # Types
-# x ∈ ℝ^(T×N_lat×N_lon)
-SSTMaps = Float[xr.DataArray, "time lat lon"]
+# x ∈ ℝ^(T×N_lat×N_lon), the variable "sst" of a Dataset
+SSTMaps = xr.Dataset
 # m ∈ {0, 1}^(T×N_lat×N_lon)
 SeenMask = Bool[xr.DataArray, "time lat lon"]
 # E = {P_1, …, P_N_P}, each with its dates, area, centre and strength
 Events = xr.Dataset
+# one number per score
+EventScores = xr.Dataset
 
 
 # Input
@@ -133,11 +135,9 @@ Events = xr.Dataset
 maps: SSTMaps
 # x_ref(s, t), on the same grid and days, °C
 maps_ref: SSTMaps
-# m(s, t) = 1 where the satellite saw the sea
-seen: SeenMask
 # today (xrops)
 # x ↦ {P_i}: x(s, t) > y_thr(s, d(t)) for 5 days or more
-detect: Callable[[xr.Dataset], Events] = phenomena.DetectMarineHeatwaves(
+detect: Callable[[SSTMaps], Events] = phenomena.DetectMarineHeatwaves(
     climatology=normal
 )
 
@@ -147,47 +147,35 @@ detect: Callable[[xr.Dataset], Events] = phenomena.DetectMarineHeatwaves(
 method: str = "iou"
 # a pair needs IoU ≥ 0.1, or a distance ≤ threshold in metres
 threshold: float = 0.1
+# m(s, t) = 1 where the satellite saw the sea; where both have data if not given
+valid: SeenMask
 
 
-# Output
-@dataclass
-class EventScores:
-    # POD = N_hit / N_R
-    found: float
-    # FAR = 1 - N_hit / N_P
-    false_alarms: float
-    # CSI = N_hit / (N_P + N_R - N_hit)
-    success: float
-    # median over the pairs of t_P - t_R, days
-    start_error: float
-    # ETS = (a - a_r) / (a + b + c - a_r), on seen cells and days
-    day_score: float
+# Output, the variables of EventScores
+# POD = N_hit / N_R
+probability_of_detection: Float[xr.DataArray, ""]
+# FAR = 1 - N_hit / N_P
+false_alarm_ratio: Float[xr.DataArray, ""]
+# CSI = N_hit / (N_P + N_R - N_hit)
+critical_success_index: Float[xr.DataArray, ""]
+# median over the pairs of t_P - t_R, a time difference
+start_error: xr.DataArray
+# ETS = (a - a_r) / (a + b + c - a_r), on seen cells and days
+equitable_threat_score: Float[xr.DataArray, ""]
 
 
-# Function
-# user
-# (x, x_ref, m) → {P_i}, {R_j} → N_hit pairs → scores
-score_events: Callable[
-    # inputs: maps, maps_ref, seen, detect
-    # parameters: method, threshold
-    [SSTMaps, SSTMaps, SeenMask, Callable[[xr.Dataset], Events], str, float],
-    # output: POD, FAR, CSI, start error, ETS
-    EventScores,
-] = ...
-
-
-# Use
-# user
-# (x, x_ref, m) → (POD, FAR, CSI, start error, ETS)
-scores: EventScores = score_events(
-    maps, maps_ref, seen, detect, method, threshold
+# Function and use
+# today (xrops)
+# (x, x_ref, m) → {P_i}, {R_j} → N_hit pairs → (POD, FAR, CSI, start error, ETS)
+scores: EventScores = object_scores.score_events(
+    maps, maps_ref, detect, method=method, threshold=threshold, valid=valid
 )
 ```
 
 | | |
 |---|---|
 | **Takes** | Two daily products on the same grid and days, in the unit of the normal; a mask of what was really seen |
-| **Gives** | Five numbers. Keep the lists of events too, since a map of the misses says more than any of the five |
+| **Gives** | Five numbers. Keep the lists of events too (`detect(maps)`), since a map of the misses says more than any of the five |
 | **Needs** | One normal for both products, and maps one day apart. A missing day ends a heatwave, so gaps break long events into short ones |
 | **Promises** | A product scored against itself gets POD 1, FAR 0, start error 0 and ETS 1. Each event has at most one partner |
 | **Does not promise** | That the reference is the truth, or that two scores compare across regions, grids or smallest areas |
@@ -196,10 +184,11 @@ scores: EventScores = score_events(
 (ocean-events-calling-it)=
 ## Calling it
 
-Build the normal once from the reference, put it in the detector, and make the one call. `method` swaps the adverb. To score eddies instead, pass `DetectEddies` and sea-level maps named `ssh`; the pairing and event scores stay as they are, while the day score is meant for heatwaves.
+Build the normal once from the reference, put it in the detector, and make the one call. Here `maps` and `maps_ref` are Datasets with the variable `sst`, and `seen` is true where the satellite saw the sea. `method` swaps the adverb. To score eddies instead, pass `DetectEddies` and sea-level maps named `ssh`; the pairing and event scores stay as they are, while the day score is meant for heatwaves.
 
 ```python
 from xrops import phenomena
+from xrops.metrics import object as object_scores
 
 # Shapes: T days; N_lat × N_lon cells; 366 calendar days
 
@@ -212,13 +201,17 @@ normal = phenomena.heatwave_climatology(archive.to_dataset())
 # x ↦ {P_i}, each at least 10,000 km² on its largest day
 detect = phenomena.DetectMarineHeatwaves(climatology=normal, min_area=1e10)
 
-# user
+# today (xrops)
 # (x, x_ref, m) → (POD, FAR, CSI, start error, ETS)
-scores = score_events(maps, maps_ref, seen, detect, method="iou")
+scores = object_scores.score_events(
+    maps, maps_ref, detect, method="iou", valid=seen
+)
 ```
 
-:::{note} The body of the function, in library calls
+:::{note} What the function does, in library calls
 :class: dropdown
+
+Use these calls yourself to keep the lists of events, or to add another score.
 
 ```python
 import numpy as np
@@ -228,64 +221,46 @@ from xrops import phenomena
 from xrops.metrics import object as object_scores
 
 # Shapes: T days; N_lat × N_lon cells; N_P, N_R events; N_hit pairs
-def score_events(
-    maps: SSTMaps,
-    maps_ref: SSTMaps,
-    seen: SeenMask,
-    detect: Callable[[xr.Dataset], Events],
-    method: str = "iou",
-    threshold: float = 0.1,
-) -> EventScores:
-    # today (xrops)
-    # E = {P_i}
-    events = detect(maps.to_dataset())
-    # today (xrops)
-    # E_ref = {R_j}
-    events_ref = detect(maps_ref.to_dataset())
 
-    # today (xrops)
-    # pairs (i, j), the largest IoU(P_i, R_j) first, one partner each
-    matches = phenomena.match_objects(
-        events, events_ref, method=method, threshold=threshold
-    )
+# today (xrops)
+# E = {P_i}
+events = detect(maps)
+# today (xrops)
+# E_ref = {R_j}
+events_ref = detect(maps_ref)
 
-    # t_P
-    # (N_P,) → (N_hit,)
-    starts = events["start_time"].sel(event=matches["pred"])
-    # t_R
-    # (N_R,) → (N_hit,)
-    starts_ref = events_ref["start_time"].sel(event=matches["ref"])
-    # t_P - t_R, days
-    # → (N_hit,)
-    start_errors = (starts.values - starts_ref.values) / np.timedelta64(1, "D")
+# today (xrops)
+# pairs (i, j), the largest IoU(P_i, R_j) first, one partner each
+matches = phenomena.match_objects(events, events_ref, method="iou")
 
-    # w = cos φ
-    # (N_lat,) → (T, N_lat, N_lon)
-    cell_weights = np.cos(np.deg2rad(maps_ref["lat"])).broadcast_like(maps_ref)
-    # today (diagnostix)
-    # a, b, c, d = sums of w m over hits, false alarms, misses, neither
-    table = skill.contingency_table(
-        (events["label"] > 0).values,
-        (events_ref["label"] > 0).values,
-        weights=cell_weights.values,
-        valid=seen.values,
-    )
-    return EventScores(
-        # today (xrops)
-        # N_hit / N_R
-        found=float(object_scores.probability_of_detection(matches)),
-        # today (xrops)
-        # 1 - N_hit / N_P
-        false_alarms=float(object_scores.false_alarm_ratio(matches)),
-        # today (xrops)
-        # N_hit / (N_P + N_R - N_hit)
-        success=float(object_scores.critical_success_index(matches)),
-        # median of t_P - t_R
-        start_error=float(np.median(start_errors)),
-        # today (diagnostix)
-        # (a - a_r) / (a + b + c - a_r)
-        day_score=float(skill.equitable_threat_score(table)),
-    )
+# today (xrops)
+# N_hit / N_R
+found = object_scores.probability_of_detection(matches)
+# today (xrops)
+# 1 - N_hit / N_P
+false_alarms = object_scores.false_alarm_ratio(matches)
+# today (xrops)
+# N_hit / (N_P + N_R - N_hit)
+success = object_scores.critical_success_index(matches)
+# today (xrops)
+# median of t_P - t_R
+# (N_hit,) → ()
+late = object_scores.start_error(matches).median()
+
+# w ∝ cell area = cos φ, on a grid of equal steps
+# (N_lat,) → (N_lat, 1)
+cell_weights = np.cos(np.deg2rad(maps_ref["lat"].values))[:, None]
+# today (diagnostix)
+# a, b, c, d = sums of w m over hits, false alarms, misses, neither
+table = skill.contingency_table(
+    (events["label"] > 0).values,
+    (events_ref["label"] > 0).values,
+    weights=cell_weights,
+    valid=seen.values,
+)
+# today (diagnostix)
+# (a - a_r) / (a + b + c - a_r)
+day_score = skill.equitable_threat_score(table)
 ```
 :::
 
@@ -364,20 +339,20 @@ The three versions differ only in what counts as an event.
 
 | Piece | Role | Kind | Used by |
 |---|---|---|---|
-| `SSTMaps`, `SeenMask` | {span .role-noun}`noun` | array types | the detectors, the day score |
+| `SSTMaps`, `SeenMask` | {span .role-noun}`noun` | Dataset, array type | the detectors, the day score |
 | `Events` | {span .role-noun}`noun` | Dataset | pairing and scoring |
 | `heatwave_climatology` | setup | function | `DetectMarineHeatwaves` |
 | `detect_marine_heatwaves`, `detect_eddies`, `detect_fronts` | {span .role-verb}`verb` | functions | the detectors |
 | `match_objects` | {span .role-verb}`verb` | function | `score_events` |
-| `probability_of_detection`, `false_alarm_ratio`, `critical_success_index` | {span .role-verb}`verb` | functions, on events | `score_events` |
+| `probability_of_detection`, `false_alarm_ratio`, `critical_success_index`, `start_error` | {span .role-verb}`verb` | functions, on events | `score_events` |
 | `equitable_threat_score` | {span .role-verb}`verb` | function, on days (from diagnostix) | `score_events` |
 | `"iou"`, `"centroid"` | {span .role-adverb}`adverb` | options of `method` | `match_objects`; state which one |
 | `DetectMarineHeatwaves`, `DetectEddies` | {span .role-model}`noun phrase` | classes | `score_events`; one for both products |
-| `score_events` | the sentence | function | the caller |
+| `score_events`, `ScoreEvents` | the sentence | function, and its operator | the caller |
 
 ## Where to go next
 
 - **See it run**: [heatwaves as events](../notebooks/validation_v5_phenomena.ipynb), the notebook behind the numbers above.
-- **Look up an argument**: the [`xrops.phenomena` reference](https://jejjohnson.github.io/geotoolz/reference/xarray/api/phenomena/).
+- **Look up an argument**: the [`xrops.phenomena` reference](https://jejjohnson.github.io/geotoolz/reference/xarray/api/phenomena/) and [`score_events`](xref:api#xrops.metrics.object.score_events).
 - **Start from the problem**: the [ocean problems in geoknowledge](https://github.com/jejjohnson/geoknowledge/tree/main/kb/domain/geoscience/ocean/sentences).
 - **Read the definitions**: heatwaves in [Hobday et al. (2016)](https://doi.org/10.1016/j.pocean.2015.12.014), eddies in [Chelton et al. (2011)](https://doi.org/10.1016/j.pocean.2011.01.002).
