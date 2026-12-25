@@ -83,7 +83,8 @@ def detect_fronts(
         known = magnitude[np.isfinite(magnitude)]
         gradient_threshold = float(np.quantile(known, 0.9)) if known.size else np.inf
     maps = []
-    for strong in magnitude >= gradient_threshold:
+    # where most of the field is flat, the percentile is 0
+    for strong in (magnitude >= gradient_threshold) & (magnitude > 0.0):
         objects = label_cells(
             strong[None], through_time=False, connectivity=8, periodic=grid.periodic
         )
@@ -126,6 +127,27 @@ def detect_fronts(
     return out
 
 
+def _unwrapped(lon: np.ndarray, key: np.ndarray, size: int) -> np.ndarray:
+    """Longitudes from the east side of the widest gap in those of each key, rad."""
+    if not lon.size:
+        return lon
+    lon = lon % (2.0 * np.pi)
+    order = np.lexsort((lon, key))
+    ordered, group = lon[order], key[order]
+    new = np.r_[True, group[1:] != group[:-1]]
+    first = np.flatnonzero(new)
+    # the gap to the west of each cell; for the first one, round to the last
+    gap = np.diff(ordered, prepend=0.0)
+    last = np.r_[first[1:], lon.size] - 1
+    gap[first] = ordered[first] + 2.0 * np.pi - ordered[last]
+    widest = np.maximum.reduceat(gap, first)
+    start = np.zeros(size)
+    # of equal gaps the first; written in reverse, it is what stays
+    at = np.flatnonzero(gap == np.repeat(widest, last - first + 1))[::-1]
+    start[group[at]] = ordered[at]
+    return (lon - start[key]) % (2.0 * np.pi)
+
+
 def _length(cells: Cells, grid: LonLatGrid) -> np.ndarray:
     """The extent of each event at each time along its longest axis, m.
 
@@ -134,11 +156,7 @@ def _length(cells: Cells, grid: LonLatGrid) -> np.ndarray:
     """
     lat = np.deg2rad(grid.lat)[cells.where[1]]
     lon = np.deg2rad(grid.lon)[cells.where[2]]
-    size = cells.shape[0] * cells.shape[1]
-    # longitudes from one cell of the event, so that the dateline is nowhere near
-    origin = np.zeros(size)
-    origin[cells.key] = lon
-    lon = np.angle(np.exp(1j * (lon - origin[cells.key])))
+    lon = _unwrapped(lon, cells.key, cells.shape[0] * cells.shape[1])
     count = np.maximum(cells.sum(np.ones(cells.key.size)).ravel(), 1.0)
 
     def centred(values: np.ndarray) -> np.ndarray:

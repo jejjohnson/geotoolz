@@ -88,6 +88,25 @@ class TestDetectEddies:
         eddies = detect_eddies(one_map(smooth + ripple), min_amplitude=0.02)
         assert eddies.sizes["event"] == 1 and float(eddies["radius"][0]) > 200 * KM
 
+    @pytest.mark.parametrize("level", np.arange(0.0, 0.01, 0.002))
+    def test_a_ripple_on_the_summit(self, level: float) -> None:
+        # two peaks 1 mm above the saddle between them, at any place among contours
+        ds = grid()
+        ssh = 0.2 * bump(ds, -50.0, 37.0, 110 * KM)
+        row = abs(ds["lat"] - 37.0) < 0.01
+        for shift, value in ((-0.25, 0.2), (0.0, 0.199), (0.25, 0.2)):
+            ssh = ssh.where(~(row & (abs(ds["lon"] + 50.0 - shift) < 0.01)), value)
+        eddies = detect_eddies(one_map(ssh + level))
+        assert eddies.sizes["event"] == 1
+        np.testing.assert_allclose(eddies["intensity_max"], 0.195, atol=0.006)
+
+    def test_a_band_round_the_globe_is_no_eddy(self) -> None:
+        ds = xr.Dataset(
+            coords={"lat": np.arange(-30.0, 31.0, 2.0), "lon": np.arange(0, 360.0, 2)}
+        )
+        ridge = 0.5 * np.exp(-((ds["lat"] / 8.0) ** 2)) * xr.ones_like(ds["lon"])
+        assert detect_eddies(one_map(ridge)).sizes["event"] == 0
+
     def test_the_coast_and_the_edge_open_a_contour(self) -> None:
         ssh = 0.2 * bump(grid(), -50.0, 37.0, 80 * KM)
         whole = float(detect_eddies(one_map(ssh))["radius"][0])
@@ -245,3 +264,26 @@ class TestDetectFronts:
         np.testing.assert_allclose(
             fronts["length"], EARTH_RADIUS * np.deg2rad(36.0), rtol=0.03
         )
+
+    @pytest.mark.parametrize(("west", "east"), [(40, 160), (40, 230), (300, 520)])
+    def test_the_length_of_a_long_zonal_front(self, west: int, east: int) -> None:
+        ds = xr.Dataset(
+            coords={"lat": np.arange(-60.0, -39.0), "lon": np.arange(0.0, 360.0)}
+        )
+        inside = (ds["lon"] - west) % 360.0 <= east - west
+        sst = np.tanh((ds["lat"] + 50.0) / 2.0) * inside.where(inside)
+        ds = sst.transpose("lat", "lon").to_dataset(name="sst")
+        fronts = detect_fronts(ds, variable="sst", gradient_threshold=3e-6)
+        assert fronts.sizes["event"] == 1
+        # the first and the last column have no centred difference
+        length = EARTH_RADIUS * np.cos(np.deg2rad(50.0)) * np.deg2rad(east - west - 2)
+        np.testing.assert_allclose(fronts["length"], length, rtol=0.01)
+
+    def test_a_flat_field_has_no_front(self) -> None:
+        ds = grid()
+        step = xr.where(ds["lat"] > 37.0, 12.0, 10.0) * xr.ones_like(ds["lon"])
+        fronts = detect_fronts(step.to_dataset(name="sst"), variable="sst")
+        assert fronts.sizes["event"] == 1
+        assert int((fronts["label"] > 0).any("lon").sum()) == 2
+        flat = detect_fronts((0.0 * step).to_dataset(name="sst"), variable="sst")
+        assert flat.sizes["event"] == 0

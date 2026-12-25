@@ -49,9 +49,11 @@ def detect_eddies(
     local extremum by ``interval`` at a time. The footprint is all that is inside
     the last contour that
 
-    - is closed: it touches neither land (NaN) nor the edge of the domain;
-    - holds one eddy: a second extremum that stands ``min_amplitude`` or more out
-      of it ends the search, and a smaller ripple does not;
+    - is closed: it touches neither land (NaN) nor the edge of the domain, and
+      does not go round the globe;
+    - holds one eddy: a second extremum that stands ``min_amplitude`` or more
+      above the saddle between the two ends the search, and a smaller ripple does
+      not;
     - is no larger than ``max_radius``, if given.
 
     From one map to the next, an eddy is the one of its polarity whose footprint
@@ -207,9 +209,13 @@ def _closed_contours(
         part = parts[row[born], column[born]]
         size = int(parts.max()) + 1
         # --- the parts that hold no single closed eddy ---
-        tall = peak[born] - level >= contours.min_amplitude
+        # two extrema in a part were apart one step higher, so that is where the
+        # saddle between them is, to within a step
+        tall = peak[born] - (level + step) >= contours.min_amplitude
         ended = np.bincount(part[tall], minlength=size) > 1
         ended |= np.bincount(parts[border], minlength=size) > 0
+        if grid.periodic:
+            ended[_around_the_globe(parts)] = True
         if np.isfinite(contours.max_area):
             area = np.bincount(parts.ravel(), grid.area.ravel(), minlength=size)
             ended |= area > contours.max_area
@@ -240,6 +246,12 @@ def _closed_contours(
     above[found] = ssh[found] - base[inside[found] - 1]
     top[found] = amplitude[inside[found] - 1]
     return labels, above, top
+
+
+def _around_the_globe(parts: np.ndarray) -> list[int]:
+    """The parts with a cell at every longitude: bands, whose contours are open."""
+    seam = np.intersect1d(parts[:, 0], parts[:, -1])
+    return [p for p in seam if p > 0 and (parts == p).any(axis=0).all()]
 
 
 def _extrema(heights: np.ndarray, periodic: bool) -> tuple[np.ndarray, np.ndarray]:
