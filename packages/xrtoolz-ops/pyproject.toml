@@ -46,6 +46,8 @@ dependencies = [
     # negligible weight. See docs/design/conventions/array-typing.md.
     "jaxtyping>=0.2.34",
     "scipy>=1.12",
+    # xarray's ``interpolate_na(max_gap=...)``, under ``fillnan_temporal``, needs it.
+    "bottleneck>=1.4",
     # DataTree polymorphism on xrops.Operator depends on
     # ``xr.DataTree`` + ``xr.map_over_datasets``, both stabilised in
     # xarray 2024.10. Older versions raise ``AttributeError`` on the

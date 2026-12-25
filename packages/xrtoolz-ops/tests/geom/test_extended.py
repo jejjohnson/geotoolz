@@ -124,6 +124,18 @@ def test_fillnan_temporal_uses_xarray_native():
     assert float(out["x"].isel(time=4).values) == pytest.approx(4.0)
 
 
+def test_fillnan_temporal_leaves_the_gaps_wider_than_max_gap():
+    time = pd.date_range("2020-01-01", periods=10, freq="1D")
+    data = np.arange(10.0)
+    data[[1, 2, 5, 6, 7]] = np.nan
+    x = xr.DataArray(data, dims="time", coords={"time": time})
+    # two missing days lie between days three apart, three between days four apart
+    out = fillnan_temporal(x, max_gap=pd.Timedelta("3D"))
+    expected = np.arange(10.0)
+    expected[5:8] = np.nan
+    np.testing.assert_allclose(out, expected)
+
+
 def test_resample_time_daily_to_monthly(ds_grid_daily):
     monthly = resample_time(ds_grid_daily["ssh"], freq="1ME", method="mean")
     # 2 years -> 24 months

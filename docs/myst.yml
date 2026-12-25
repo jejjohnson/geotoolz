@@ -31,6 +31,8 @@ project:
     - name: J. Emmanuel Johnson
   references:
     api: http://127.0.0.1:8910/
+  bibliography:
+    - references.bib
   exclude:
     - README.md
     - api/**
@@ -282,6 +284,10 @@ project:
               title: "Overview"
             - file: xarray/packages/grad.md
               title: "Calculus (xrops.grad)"
+        - title: "Concepts"
+          children:
+            - file: xarray/concepts/ocean-events.md
+              title: "Ocean events"
         - title: "Tutorials"
           children:
             - title: "Core"
@@ -336,6 +342,8 @@ project:
                   title: "V3 — Currents Against Drifters"
                 - file: xarray/notebooks/validation_v4_process.ipynb
                   title: "V4 — Process Evaluation"
+                - file: xarray/notebooks/validation_v5_phenomena.ipynb
+                  title: "V5 — Heatwaves as Events"
                 - file: xarray/notebooks/validation_v6_capstone.ipynb
                   title: "V6 — Capstone"
         - title: "Reference"
@@ -478,6 +486,7 @@ project:
 site:
   template: book-theme
   options:
+    style: assets/site.css
     logo: assets/logo-light.svg
     logo_dark: assets/logo-dark.svg
     favicon: assets/icon.svg
