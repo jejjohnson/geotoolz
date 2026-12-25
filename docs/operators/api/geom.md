@@ -19,7 +19,7 @@ multi-source matchups live in the `geom.coregister` subnamespace
 
 ## Projection operator choices
 
-- `Reproject` changes CRS and optionally resolution, or warps onto a `target` grid. `engine="gdal"` (the default) runs georeader on NumPy; `engine="interp"` (the `[interp]` extra) warps onto `target` through a functax plan, on NumPy and on JAX under `jit`, with `nearest`, `bilinear`, `cubic` or `cubic_spline`.
+- `Reproject` changes CRS and optionally resolution, or warps onto a `target` grid. `engine="gdal"` (the default) runs georeader on NumPy; `engine="interp"` warps onto `target` on SciPy for a NumPy raster, and through a functax plan (the `[interp]` extra) for a JAX one, also under `jit`, with `nearest`, `bilinear`, `cubic` or `cubic_spline`.
 - `ReprojectLike` matches another `GeoArray`'s CRS, transform, and shape.
 - `ResampleLike` is the same grid-matching surface for resolution/alignment work where the CRS is already compatible.
 - `CropToBounds` delegates to `georeader.read.read_from_bounds(..., boundless=False)`: the pixel window is rounded outward, so every pixel the bounds touch (even partially) is kept, and the result is clipped to the carrier.
@@ -117,7 +117,7 @@ The plan is `functax.interp.Linear` or `Nearest` on the grid's `AffineGrid`, wit
 Pixel (i, j) has its centre at (i, j), so an integer position reads that pixel exactly, and a position is on the grid when it lies in [−½, H − ½] × [−½, W − ½].
 `plan(y)` is H y on the flattened image, `(..., H·W) → (..., N)`, and `plan.adjoint(z)` is Hᵀ z, `(..., N) → (..., H·W)`: it spreads each point's value into the pixels it reads with the same weights, which is how terrain flattening sums the DEM facets' areas into radar pixels.
 A point off the grid reads NaN forward and adds nothing to the adjoint.
-`Reproject(engine="interp")` builds its plan with this function, from the target pixel centres mapped through the source transform.
+On a JAX raster, `Reproject(engine="interp")` builds its plan with this function, from the target pixel centres mapped through the source transform.
 
 ```python
 import numpy as np

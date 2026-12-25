@@ -207,3 +207,20 @@ print(float(raster_to_point_cloud(np.asarray(band), T, centre)[0]) == want)
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.split() == ["True"] * 3
+
+
+def test_the_interp_warp_of_a_numpy_raster_needs_no_extra() -> None:
+    """#1005: SciPy and NumPy hold the same taps and weights as the JAX plan."""
+    result = _run(
+        _BLOCK.format(blocked=list(HEAVY["interp"]))
+        + _SCENE
+        + """
+import geoops as gz
+
+for name in ("nearest", "bilinear", "cubic", "cubic_spline"):
+    op = gz.geom.Reproject(target=band.grid, resampling=name, engine="interp")
+    print(np.allclose(np.asarray(op(band)), np.asarray(band), atol=1e-6))
+"""
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == ["True"] * 4

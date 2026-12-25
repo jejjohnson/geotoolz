@@ -336,6 +336,30 @@ def test_an_integer_raster_without_a_fill_keeps_its_zeros_valid() -> None:
     assert bool(np.all(np.asarray(out.valid_mask())))
 
 
+@pytest.mark.parametrize("resampling", ["nearest", "bilinear", "cubic", "cubic_spline"])
+@pytest.mark.parametrize("dtype", [np.float64, np.int16])
+def test_the_numpy_warp_is_the_jax_warp(
+    resampling: str, dtype: type, x64: ModuleType
+) -> None:
+    """#1005: holes, borders and off-grid targets under one rule, frames apart."""
+    rng = np.random.default_rng(4)
+    data = rng.integers(1, 9000, (2, 2, H, W)).astype(dtype)
+    data[0, 1, 10:14, 6:9] = 0
+    data[1, 0, 0, 3] = 0
+    scene = GeoArray(data, T, CRS, dims="time band y x", fill_value=0)
+    # rotated, and running off the source on three sides
+    transform = (19.0, 2.5, T[2] - 25.0, -1.5, -21.0, T[5] + 15.0)
+    target = Grid(transform, CRS, (H + 4, W + 4))
+    op = gz.geom.Reproject(target=target, resampling=resampling, engine="interp")
+    on_numpy, on_jax = op(scene), op(scene.to_jax())
+    assert isinstance(on_numpy.data, np.ndarray)
+    assert on_numpy.data.dtype == on_jax.data.dtype
+    np.testing.assert_equal(on_numpy.fill_value, on_jax.fill_value)
+    np.testing.assert_allclose(
+        on_numpy.data, np.asarray(on_jax.data), rtol=0, atol=1e-8
+    )
+
+
 def _dem_with_a_hole(n: int = 96) -> tuple[np.ndarray, np.ndarray]:
     """A smooth 0-2500 m DEM, whole and with a NaN hole of radius 12 px."""
     row, col = np.mgrid[:n, :n]
@@ -403,10 +427,12 @@ def test_a_raster_without_nodata_is_the_plan_applied_as_it_is(
     row = (moved[5] + T[4] * (rows.ravel() + 0.5) - T[5]) / T[4] - 0.5
     col = (moved[2] + T[0] * (cols.ravel() + 0.5) - T[2]) / T[0] - 0.5
     plan = gz.geom.coordinate_plan((n, n), row, col, scheme=resampling)
-    want = np.asarray(plan(values.ravel())).reshape(n, n)
+    want = np.asarray(plan(values.ravel().astype(np.float64))).reshape(n, n)
     inside = np.asarray(plan.valid).reshape(n, n)
+    # NumPy reads in float64 and rounds once, to the output's dtype
+    rtol = 2e-7 if dtype is np.float32 else 1e-12
     np.testing.assert_allclose(
-        got[inside], want[inside].astype(got.dtype), rtol=1e-12, atol=0
+        got[inside], want[inside].astype(got.dtype), rtol=rtol, atol=0
     )
 
 
@@ -446,19 +472,29 @@ def test_a_warp_in_blocks_is_the_warp_in_one(
 
     monkeypatch.setattr(module, "_BLOCK_TARGETS", 3 * target.width + 5)
     planned = []
-    original = module.coordinate_plan
 
-    def counting(shape: Any, row: Any, col: Any, **kwargs: Any) -> Any:
-        planned.append(row.shape[0])
-        return original(shape, row, col, **kwargs)
+    def count_targets(name: str) -> None:
+        original = getattr(module, name)
 
-    monkeypatch.setattr(module, "coordinate_plan", counting)
+        def counting(shape: Any, row: Any, *args: Any, **kwargs: Any) -> Any:
+            planned.append(row.shape[0])
+            return original(shape, row, *args, **kwargs)
+
+        monkeypatch.setattr(module, name, counting)
+
+    count_targets("pixel_stencil")
     blocks = op(scene)
     np.testing.assert_array_equal(np.asarray(blocks.data), whole)
     assert blocks.data.dtype == whole.dtype
+    # six blocks of three rows, and the last two rows
+    assert planned == [3 * target.width] * 6 + [2 * target.width]
+
+    planned.clear()
+    count_targets("coordinate_plan")
+    on_jax = np.asarray(op(scene.to_jax()).data)
+    np.testing.assert_allclose(on_jax, whole, rtol=0, atol=1e-9)  # of 9000
     # one target for the fit, then seven equal blocks
     assert planned == [1] + [3 * target.width] * 7
-    np.testing.assert_array_equal(np.asarray(op(scene.to_jax()).data), whole)
 
     planned.clear()
     jitted = np.asarray(eqx.filter_jit(op)(scene.to_jax()).data)

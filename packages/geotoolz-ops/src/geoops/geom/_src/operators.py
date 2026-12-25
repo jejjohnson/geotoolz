@@ -103,7 +103,7 @@ from geoops.geom._src.sampling import (
     plan_at,
 )
 from geoops.geom._src.sar import terrain_correct
-from geoops.geom._src.warp import target_coordinates, warp
+from geoops.geom._src.warp import target_coordinates, warp, warp_numpy
 
 
 #: attrs keys `AntimeridianSplit` reads longitudes from, in order.
@@ -330,11 +330,11 @@ class Reproject(Operator):
     resolution defaults to the input's pixel size expressed in the
     destination CRS; it runs on NumPy only (a JAX carrier goes to the host
     and back, and a trace is refused). ``engine="interp"`` warps onto ``target``
-    through a functax plan (the ``[interp]`` extra): the target pixel
-    centres go through pyproj to the source CRS once, a scheme plans the
-    read-out H on the source grid, and every frame and band is H y. It runs
-    on NumPy and on JAX, under ``jax.jit`` / ``eqx.filter_jit`` too, and the
-    centres are computed once per source CRS and reused.
+    through one sparse read-out H: the target pixel centres go through pyproj
+    to the source CRS once per source CRS, H holds the pixels each centre
+    reads and their weights, and every frame and band is H y. A NumPy raster
+    is read on SciPy. A JAX one takes H as a functax plan (the ``[interp]``
+    extra), under ``jax.jit`` / ``eqx.filter_jit`` too.
 
     Geo-dependent: requires a georeferenced ``GeoArray`` input
     (transform + CRS); plain arrays raise ``TypeError``.
@@ -494,24 +494,20 @@ class Reproject(Operator):
         )
 
     def _warp(self, gt: GeoArray) -> GeoArray:
-        """The functax engine: f̂(X_*) = H y onto ``target``."""
+        """The interp engine: f̂(X_*) = H y onto ``target``."""
         target = self.target
         assert target is not None  # the constructor requires it
-        scheme, boundary = resolve_scheme(self.resampling)
-        import jax
-
         coordinates = self._coordinates.get(gt.crs)
         if coordinates is None:
             coordinates = target_coordinates(target, gt.crs)
             self._coordinates[gt.crs] = coordinates
-        host = gt.backend == "numpy"
-        with x64("geoops.geom.Reproject") if host else nullcontext():
+        if gt.backend == "numpy":
+            resampling = interp_resampling(self.resampling)
+            values, fill = warp_numpy(gt, target, resampling, coordinates)
+        else:
+            scheme, boundary = resolve_scheme(self.resampling)
             values, fill = warp(gt, target, scheme, boundary, coordinates)
-            if host:
-                values = jax.device_get(values)
-                transform: Any = np.asarray(target.transform)
-            else:
-                transform = jax.numpy.asarray(target.transform, dtype=jax.numpy.float64)
+        transform = gt.xp.asarray(target.transform, dtype=gt.xp.float64)
         return wrap_like(
             gt, values, transform=transform, fill_value=fill, crs=target.crs
         )
