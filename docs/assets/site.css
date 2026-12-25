@@ -1,0 +1,10 @@
+/* The words of an overview page, coloured by role: {span .role-noun}`events`. */
+.role-noun, .role-verb, .role-adverb, .role-model { font-weight: 600; }
+.role-noun { color: #2f5e8c; }
+.role-verb { color: #0a6b68; }
+.role-adverb { color: #985710; }
+.role-model { color: #5b4a9a; }
+.dark .role-noun { color: #86b4e2; }
+.dark .role-verb { color: #52b9b1; }
+.dark .role-adverb { color: #e2a65c; }
+.dark .role-model { color: #b3a6ec; }
