@@ -4392,8 +4392,8 @@ class TerrainCorrect(Operator):
         calibration: The scene's calibration tables at every pixel, a
             `geoproducts.sentinel1.S1Calibration` or any object with
             ``beta0`` and ``sigma0`` arrays of the image's shape.
-        scheme: The plan's interpolation, a `coordinate_plan` scheme name
-            (``"linear"``, ``"nearest"``, ``"cubic"``, ...).
+        scheme: How the radar grid is interpolated: ``"nearest"``,
+            ``"linear"``, ``"cubic"`` or ``"cubic_spline"``.
         flatten: γ⁰_T (Small's terrain flattening) when true; σ⁰ geocoded
             when false.
         masks: Whether to add the layover and shadow bitmask band.
@@ -4408,7 +4408,6 @@ class TerrainCorrect(Operator):
             ``(row, col)`` image, the DEM has
             more than one band or no vertical datum, or a calibration table
             does not match the image.
-        ImportError: Without the ``[interp]`` extra (functax).
 
     References:
         Small (2011), Flattening gamma: radiometric terrain correction for

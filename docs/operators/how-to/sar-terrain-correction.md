@@ -10,7 +10,7 @@ Mountains move in that geometry (a 47 m height error alone moves a pixel by seve
 `TerrainCorrect` fixes both, one DEM cell at a time:
 
 1. The DEM's heights become ellipsoidal (`ToEllipsoidal`), and each cell's centre an Earth-fixed position P.
-2. radiomax solves the zero-Doppler condition for each P and gives its radar line and column; `coordinate_plan` turns those into the plan H that reads the radar image at every DEM cell.
+2. radiomax solves the zero-Doppler condition for each P and gives its radar line and column; those give the sparse matrix H that reads the radar image at every DEM cell.
 3. Each DEM cell is split into facets no larger than the radar pixels (`upsample`, chosen for you by default), interpolated bilinearly, and each cell's value is the mean of its facets'. radiomax gives its area a and local incidence θ_loc, so the area it shows the radar is a cos θ_loc, and none in shadow.
 4. The adjoint Hᵀ spreads those areas over the radar pixels, giving A_γ, the area each radar pixel actually sees, in units of the radar pixel's own area A_β. The same adjoint spreads each facet's footprint in radar pixels, which sums to 1 per pixel where the facets tile the radar grid; dividing by it cancels the aliasing of point-sampled facets and the half-covered pixels at the DEM's edge. γ⁰_T = H(β⁰ A_β / A_γ), which on flat ground is β⁰ tan θ.
 5. Shadow and layover come from profiles along each radar line: the swath's ground positions, the DEM's height there, and each sample's slant range and look angle. The flagged samples mark the radar pixels they are imaged into, and the DEM cells read those through H.

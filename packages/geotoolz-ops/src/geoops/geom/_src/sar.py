@@ -1,7 +1,7 @@
 """Terrain correction of a SAR image onto a DEM's grid, for `TerrainCorrect` (#865).
 
 The recipe of the SAR geocoding design (geostack ``docs/design/sar_geocoding.md``,
-§8 to §10), composed from radiomax's geometry and geoops' ``coordinate_plan``:
+§8 to §10), composed from radiomax's geometry and a sparse read-out H on SciPy:
 
 ```
 # Shapes: N_Ω DEM cells; N_ℓ × N_j radar pixels (the window the DEM covers)
@@ -14,7 +14,7 @@ target = geodetic_to_ecef(lon, lat, h)
 line, column = radar_coordinates(target, annotation)
 
 # H: radar window → DEM cells, and its adjoint Hᵀ
-plan = coordinate_plan((N_ℓ, N_j), line − ℓ₀, column − j₀, scheme=scheme)
+plan = read_out((N_ℓ, N_j), line − ℓ₀, column − j₀, scheme)
 
 # w = aₖ cos θ_loc,k / A_β,k, zero in shadow: each facet's γ area in radar pixels
 weight = gamma_area(facet_area, local_incidence) / (δ_az δ_r)
@@ -94,8 +94,8 @@ from radiomax.sar import (
 from scipy.ndimage import distance_transform_edt, map_coordinates
 
 from geoops._src.geo import affine_of
-from geoops._src.scattered import x64
-from geoops.geom._src.warp import coordinate_plan
+from geoops.geom._src.array import interp_resampling
+from geoops.geom._src.stencil import ReadOut, read_out
 
 
 __all__ = ["PROFILE_BLOCK", "TerrainProducts", "terrain_correct"]
@@ -105,7 +105,6 @@ PROFILE_BLOCK = 256
 #: Radar pixels kept around the DEM's footprint, for the scheme's taps.
 WINDOW_PAD = 3
 _LONLAT = CRS.from_epsg(4326)
-_FEATURE = "geoops.geom.TerrainCorrect"
 
 
 class TerrainProducts(NamedTuple):
@@ -171,7 +170,8 @@ def terrain_correct(
         calibration: Has ``beta0`` and ``sigma0``, the calibration tables at
             every pixel, ``(line, column)``.
         dn_fill: The DN of nodata pixels (Sentinel-1: 0), or ``None``.
-        scheme: The plan's ``coordinate_plan`` scheme.
+        scheme: How H interpolates: ``"nearest"``, ``"linear"``, ``"cubic"`` or
+            ``"cubic_spline"``.
         flatten: γ⁰_T when true, σ⁰ geocoded when false.
         masks: Whether to return the bitmask.
         upsample: Facets per DEM cell along each axis: the DEM is
@@ -273,53 +273,48 @@ def _correct(
     row = np.where(ok, line - l0, off)
     col = np.where(ok, column - c0, off)
 
-    with x64(_FEATURE):
-        plan = coordinate_plan((l1 - l0, c1 - c0), row, col, scheme=scheme)
-        if masks or flatten:
-            layover_radar, shadow_radar = _radar_masks(
-                np.asarray(lat[window], dtype=np.float64),
-                np.asarray(lon[window], dtype=np.float64),
-                (l0, c0),
-                *profile_dem,
-                crs,
-                annotation,
-            )
-            # NaN (off the window) compares False
-            layover = np.asarray(plan(layover_radar.ravel().astype(np.float64))) >= 0.5
-            shadow = np.asarray(plan(shadow_radar.ravel().astype(np.float64))) >= 0.5
-        dn_window = np.asarray(dn[window], dtype=np.float64)
-        if dn_fill is not None:
-            dn_window = np.where(dn_window == dn_fill, np.nan, dn_window)
-        if flatten:
-            beta0 = dn_to_backscatter(dn_window, np.asarray(calibration.beta0[window]))
-            weight = _projected_area(
-                centre,
-                position,
-                velocity,
-                acceleration,
-                time,
-                area,
-                incidence,
-                annotation,
-            )
-            weight = np.where(ok & ~shadow & np.isfinite(weight), weight, 0.0)
-            # A_γ / A_β in radar geometry, Hᵀ (a cos θ_loc / A_β)
-            gamma_area_sum = np.asarray(plan.adjoint(weight))
-            # the radar pixels' cover by the facets, Hᵀ n: 1 up to aliasing
-            cover = _reference_density(
-                plan, (lon_v, lat_v, corner_heights), ok, (l0, c0), annotation
-            )
-            flattened = np.full(gamma_area_sum.shape, np.nan)
-            usable = (gamma_area_sum > 0.0) & (cover > 0.0)
-            np.divide(
-                beta0.ravel() * cover, gamma_area_sum, out=flattened, where=usable
-            )
-            value = np.asarray(plan(flattened))
-        else:
-            sigma0 = dn_to_backscatter(
-                dn_window, np.asarray(calibration.sigma0[window])
-            )
-            value = np.asarray(plan(sigma0.ravel()))
+    plan = read_out((l1 - l0, c1 - c0), row, col, interp_resampling(scheme))
+    if masks or flatten:
+        layover_radar, shadow_radar = _radar_masks(
+            np.asarray(lat[window], dtype=np.float64),
+            np.asarray(lon[window], dtype=np.float64),
+            (l0, c0),
+            *profile_dem,
+            crs,
+            annotation,
+        )
+        # NaN (off the window) compares False
+        layover = plan(layover_radar) >= 0.5
+        shadow = plan(shadow_radar) >= 0.5
+    dn_window = np.asarray(dn[window], dtype=np.float64)
+    if dn_fill is not None:
+        dn_window = np.where(dn_window == dn_fill, np.nan, dn_window)
+    if flatten:
+        beta0 = dn_to_backscatter(dn_window, np.asarray(calibration.beta0[window]))
+        weight = _projected_area(
+            centre,
+            position,
+            velocity,
+            acceleration,
+            time,
+            area,
+            incidence,
+            annotation,
+        )
+        weight = np.where(ok & ~shadow & np.isfinite(weight), weight, 0.0)
+        # A_γ / A_β in radar geometry, Hᵀ (a cos θ_loc / A_β)
+        gamma_area_sum = plan.adjoint(weight)
+        # the radar pixels' cover by the facets, Hᵀ n: 1 up to aliasing
+        cover = _reference_density(
+            plan, (lon_v, lat_v, corner_heights), ok, (l0, c0), annotation
+        )
+        flattened = np.full(gamma_area_sum.shape, np.nan)
+        usable = (gamma_area_sum > 0.0) & (cover > 0.0)
+        np.divide(beta0 * cover, gamma_area_sum, out=flattened, where=usable)
+        value = plan(flattened)
+    else:
+        sigma0 = dn_to_backscatter(dn_window, np.asarray(calibration.sigma0[window]))
+        value = plan(sigma0)
 
     value = np.where(on_image, value, np.nan).reshape(rows, cols)
     incidence = np.where(ok, incidence, np.nan).reshape(rows, cols)
@@ -333,16 +328,16 @@ def _correct(
 
 
 def _reference_density(
-    plan: Any,
+    plan: ReadOut,
     corners: tuple[np.ndarray, np.ndarray, np.ndarray],
     ok: Bool[np.ndarray, " n"],
     origin: tuple[int, int],
     annotation: Any,
-) -> Float[np.ndarray, " pixels"]:
+) -> Float[np.ndarray, "line column"]:
     """Hᵀ n: each facet's signed footprint in radar pixels, spread by Hᵀ."""
     footprint = _footprint(*corners, annotation)
     footprint = np.where(ok & np.isfinite(footprint), footprint, 0.0)
-    return np.asarray(plan.adjoint(footprint))
+    return plan.adjoint(footprint)
 
 
 def _footprint(

@@ -8,13 +8,9 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import _sar_scene as sar
 import numpy as np
 import pytest
-
-
-pytest.importorskip("functax.interp")
-
-import _sar_scene as sar
 from geophysix.earth import geodetic_to_ecef
 from radiomax.sar import (
     dn_to_backscatter,
@@ -24,8 +20,8 @@ from radiomax.sar import (
 )
 
 from geoops._src.geo import pixel_xy
-from geoops._src.scattered import x64
-from geoops.geom import TerrainCorrect, coordinate_plan
+from geoops.geom import TerrainCorrect
+from geoops.geom._src.stencil import read_out
 
 
 def _correct(scene: tuple, **kwargs: object) -> np.ndarray:
@@ -90,17 +86,16 @@ def test_flat_scene_gives_beta0_tan_theta_and_no_mask(
     assert np.all(mask == 0.0)
 
 
-def test_flatten_false_is_the_plan_applied_to_sigma0() -> None:
-    """``flatten=False``: sigma⁰ from the calibration, read by the geocoding plan."""
+def test_flatten_false_reads_sigma0_at_the_cells() -> None:
+    """``flatten=False``: sigma⁰ from the calibration, read by the geocoding H."""
     scene = sar.scene(sar.dem_heights(60))
     dem, annotation, calibration, swath = scene
     out = _correct(scene, flatten=False, masks=False)
     assert out.attrs["band_names"] == ("sigma0", "local_incidence")
     line, column, _ = _cell_geometry(dem, annotation)
     sigma0 = dn_to_backscatter(np.asarray(swath.data), calibration.sigma0)
-    with x64("test"):
-        plan = coordinate_plan(swath.shape, line, column, scheme="linear")
-        want = np.asarray(plan(sigma0.ravel())).reshape(dem.shape)
+    h = read_out(swath.shape, line, column, "bilinear")
+    want = h(sigma0).reshape(dem.shape)
     np.testing.assert_allclose(np.asarray(out.data)[0], want, rtol=1e-12)
 
 
