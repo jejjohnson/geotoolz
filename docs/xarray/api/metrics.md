@@ -20,7 +20,7 @@ map](../design/api/validation.md).
 | [`metrics.distributional`](#distributional-distances) | Distributional distances (CRPS, Wasserstein, …) | shipped |
 | `metrics.structural` | Structural / geometric similarity (SSIM, …) | partial |
 | `metrics.probabilistic` | Ensemble calibration | partial |
-| `metrics.object` | Event / object verification (POD, FAR, IoU) | partial |
+| `metrics.object` | Event / object verification (POD, FAR, CSI, IoU, duration, intensity and centroid errors) | done |
 | `metrics.forecast` | Lead-time skill | stub |
 | [`metrics.lagrangian`](#trajectories-against-drifters) | Trajectories and transport against a reference | shipped |
 

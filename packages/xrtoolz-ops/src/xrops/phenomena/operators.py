@@ -11,6 +11,7 @@ from xrops._src.operator import Operator
 from xrops.phenomena._src.definition import EventDefinition, detect_anomaly_objects
 from xrops.phenomena._src.label import label_objects
 from xrops.phenomena._src.match import MatchMethod, match_objects
+from xrops.phenomena._src.properties import contingency_table, object_properties
 
 
 class LabelObjects(Operator):
@@ -79,4 +80,38 @@ class MatchObjects(Operator):
         return {"method": self.method, "threshold": self.threshold}
 
 
-__all__ = ["DetectAnomalyObjects", "LabelObjects", "MatchObjects"]
+class ObjectProperties(Operator):
+    """The events with their shape and statistics of fields; see `object_properties`.
+
+    Args:
+        variables: The variables to read from the Dataset the operator is called
+            with after the events; all of them if not given.
+    """
+
+    def __init__(self, *, variables: Sequence[str] | None = None) -> None:
+        self.variables = None if variables is None else list(variables)
+
+    def _apply(self, objects: xr.Dataset, ds: xr.Dataset | None = None) -> xr.Dataset:
+        return object_properties(objects, ds, variables=self.variables)
+
+    def get_config(self) -> dict[str, Any]:
+        return {"variables": self.variables}
+
+
+class ContingencyTable(Operator):
+    """The hits, misses and false alarms of matches; see `contingency_table`."""
+
+    def _apply(self, matches: xr.Dataset) -> xr.Dataset:
+        return contingency_table(matches)
+
+    def get_config(self) -> dict[str, Any]:
+        return {}
+
+
+__all__ = [
+    "ContingencyTable",
+    "DetectAnomalyObjects",
+    "LabelObjects",
+    "MatchObjects",
+    "ObjectProperties",
+]

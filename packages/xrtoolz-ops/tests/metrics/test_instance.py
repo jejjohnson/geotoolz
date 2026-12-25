@@ -174,18 +174,6 @@ def test_operators_reject_invalid_iou_threshold() -> None:
             op_cls(iou_threshold=1.5)
 
 
-def test_instance_metrics_do_not_collide_with_v5_object_stubs() -> None:
-    """The remaining V5 object-metric stubs (CentroidDistance, etc.) still
-    raise on construction — the instance metrics are additive and live under
-    their own names. ProbabilityOfDetection and IntersectionOverUnion are
-    implemented on diagnostix's contingency table (#832).
-    """
-    from xrops.metrics._src.object import CentroidDistance
-
-    with pytest.raises(NotImplementedError):
-        CentroidDistance()
-
-
 def test_operators_get_config_round_trip() -> None:
     scores = np.array([0.7, 0.3])
     cfg = InstanceMatcher(iou_threshold=0.25, scores=scores).get_config()

@@ -133,6 +133,18 @@ def overlaps(
     return shared.row, shared.col, shared.data / union
 
 
+def overlap_of_all(objects_pred: xr.Dataset, objects_ref: xr.Dataset) -> float:
+    """|P ∩ R| / |P ∪ R| of the cells and times in any event, by area."""
+    check_objects(objects_pred, "objects_pred")
+    check_objects(objects_ref, "objects_ref")
+    xr.align(objects_pred["label"], objects_ref["label"], join="exact")
+    ours, theirs = (event_cells(o) > 0 for o in (objects_pred, objects_ref))
+    area = LonLatGrid.of(ours).area
+    both = float(np.sum(area * (ours & theirs).values))
+    either = float(np.sum(area * (ours | theirs).values))
+    return both / either if either else np.nan
+
+
 def _overlaps(
     objects_pred: xr.Dataset, objects_ref: xr.Dataset
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

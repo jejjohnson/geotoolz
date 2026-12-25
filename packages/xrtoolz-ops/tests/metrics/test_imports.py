@@ -257,41 +257,22 @@ def test_metrics_physical_submodule_imports():
     )
 
 
-# the contingency scores are implemented on diagnostix (#832)
-_CONTINGENCY_OBJECT_CLASSES = (
+_OBJECT_CLASSES = (
     "ProbabilityOfDetection",
     "FalseAlarmRatio",
     "CriticalSuccessIndex",
     "IntersectionOverUnion",
-)
-_RESERVED_OBJECT_CLASSES = (
     "DurationError",
     "IntensityBias",
     "CentroidDistance",
 )
 
 
-def test_metrics_object_exposes_all_reserved_names():
+def test_metrics_object_exposes_the_long_names():
     """``metrics.object`` keeps the V5 long-form names per D14."""
     import xrops.metrics.object as obj
 
-    names = set(_CONTINGENCY_OBJECT_CLASSES) | set(_RESERVED_OBJECT_CLASSES)
-    assert names <= set(dir(obj))
-
-
-@pytest.mark.parametrize("name", _RESERVED_OBJECT_CLASSES)
-def test_metrics_object_reserved_class_raises_notimplementederror(name):
-    """Each V5-reserved class must raise ``NotImplementedError`` on
-    instantiation, with a message that names the class and points at V5.
-    """
-    from xrops.metrics import object as obj_module
-
-    cls = getattr(obj_module, name)
-    with pytest.raises(NotImplementedError) as exc_info:
-        cls()
-    msg = str(exc_info.value)
-    assert name in msg, f"error message for {name} does not name the class: {msg!r}"
-    assert "V5" in msg, f"error message for {name} does not point at V5: {msg!r}"
+    assert set(_OBJECT_CLASSES) <= set(dir(obj))
 
 
 # ---- The old xrtoolz.geo metric paths are gone (no shims, #359) ----------

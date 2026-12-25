@@ -2,8 +2,8 @@
 
 ``ProbabilityOfDetection``, ``FalseAlarmRatio``, ``CriticalSuccessIndex`` and
 ``IntersectionOverUnion`` score events through diagnostix's contingency table.
-``DurationError``, ``IntensityBias`` and ``CentroidDistance`` are name
-reservations (D14) that raise ``NotImplementedError`` until V5.
+``DurationError``, ``IntensityBias`` and ``CentroidDistance`` compare the two
+events of each pair that `xrops.phenomena.match_objects` found.
 """
 
 from xrops.metrics._src.object import (
@@ -14,6 +14,13 @@ from xrops.metrics._src.object import (
     IntensityBias,
     IntersectionOverUnion,
     ProbabilityOfDetection,
+    centroid_distance,
+    critical_success_index,
+    duration_error,
+    false_alarm_ratio,
+    intensity_bias,
+    intersection_over_union,
+    probability_of_detection,
 )
 
 
@@ -25,4 +32,11 @@ __all__ = [
     "IntensityBias",
     "IntersectionOverUnion",
     "ProbabilityOfDetection",
+    "centroid_distance",
+    "critical_success_index",
+    "duration_error",
+    "false_alarm_ratio",
+    "intensity_bias",
+    "intersection_over_union",
+    "probability_of_detection",
 ]

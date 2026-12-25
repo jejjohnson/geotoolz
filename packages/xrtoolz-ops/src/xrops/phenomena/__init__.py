@@ -45,25 +45,33 @@ Variable               Dims                What it is
 =====================  ==================  ================================
 
 An event in no pair is a false alarm on the ``pred`` side and a miss on the
-``ref`` side.
+``ref`` side; `contingency_table` counts them. `object_properties` adds statistics
+of any field inside the events.
 """
 
 from xrops.phenomena._src.definition import EventDefinition, detect_anomaly_objects
 from xrops.phenomena._src.label import label_objects
 from xrops.phenomena._src.match import match_objects
+from xrops.phenomena._src.properties import contingency_table, object_properties
 from xrops.phenomena.operators import (
+    ContingencyTable,
     DetectAnomalyObjects,
     LabelObjects,
     MatchObjects,
+    ObjectProperties,
 )
 
 
 __all__ = [
+    "ContingencyTable",
     "DetectAnomalyObjects",
     "EventDefinition",
     "LabelObjects",
     "MatchObjects",
+    "ObjectProperties",
+    "contingency_table",
     "detect_anomaly_objects",
     "label_objects",
     "match_objects",
+    "object_properties",
 ]
