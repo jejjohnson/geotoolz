@@ -12,10 +12,12 @@ grid is there and raises instead of returning H as h.
 
 from __future__ import annotations
 
+import os
 import warnings
 
 import numpy as np
 from jaxtyping import Float
+from pyproj import network
 from pyproj.transformer import TransformerGroup
 
 
@@ -53,7 +55,7 @@ def geoid_undulation(
 
     Raises:
         ValueError: ``geoid`` is unknown, or a finite point is outside the
-            geoid grid.
+            geoid grid (or the grid's download failed, which PROJ reports alike).
         RuntimeError: PROJ does not have the geoid grid.
 
     Example:
@@ -66,14 +68,7 @@ def geoid_undulation(
         raise ValueError(
             f"geoid_undulation: geoid is one of {sorted(GEOID_CRS)}, got {geoid!r}"
         )
-    with warnings.catch_warnings():
-        # pyproj warns that the best transformation is missing; we raise below
-        warnings.simplefilter("ignore", UserWarning)
-        group = TransformerGroup(
-            f"EPSG:4326+{GEOID_CRS[geoid].removeprefix('EPSG:')}",
-            "EPSG:4979",
-            always_xy=True,
-        )
+    group = _transformer_group(geoid)
     if not group.best_available or not group.transformers:
         grids = sorted(
             grid.short_name
@@ -92,14 +87,22 @@ def geoid_undulation(
     undulation = np.full(lon.shape, np.nan)
     if finite.any():
         # h = 0 + N_g: the ellipsoidal height of the geoid itself
-        _, _, h = group.transformers[0].transform(
-            lon[finite], lat[finite], np.zeros(int(finite.sum()))
-        )
-        h = np.asarray(h, dtype=np.float64)
+        points = lon[finite], lat[finite], np.zeros(int(finite.sum()))
+        h = np.asarray(group.transformers[0].transform(*points)[2], dtype=np.float64)
+        if not np.isfinite(h).all() and network.is_network_enabled():
+            # a failed download reads as off the grid: once more, with certificates
+            network.set_ca_bundle_path(_certificates())
+            transformer = _transformer_group(geoid).transformers[0]
+            h = np.asarray(transformer.transform(*points)[2], dtype=np.float64)
         if not np.isfinite(h).all():
+            unread = (
+                ", or PROJ could not download it (PROJ_DEBUG=2 logs why)"
+                if network.is_network_enabled()
+                else ""
+            )
             raise ValueError(
                 f"geoid_undulation: {int((~np.isfinite(h)).sum())} point(s) fall "
-                f"outside the {geoid} geoid grid PROJ found"
+                f"outside the {geoid} geoid grid PROJ found{unread}"
             )
         if np.all(h == 0.0):
             # the ballpark transformation leaked through: H came back as h
@@ -109,3 +112,27 @@ def geoid_undulation(
             )
         undulation[finite] = h
     return undulation
+
+
+def _transformer_group(geoid: str) -> TransformerGroup:
+    """PROJ's operations from heights above ``geoid`` to WGS84 3-D."""
+    with warnings.catch_warnings():
+        # pyproj warns that the best transformation is missing; the caller raises
+        warnings.simplefilter("ignore", UserWarning)
+        return TransformerGroup(
+            f"EPSG:4326+{GEOID_CRS[geoid].removeprefix('EPSG:')}",
+            "EPSG:4979",
+            always_xy=True,
+        )
+
+
+def _certificates() -> str | bool:
+    """The CA bundle for PROJ's downloads; ``True`` is certifi's.
+
+    pyproj gives PROJ certifi's bundle once, on the thread that imports it, and
+    not at all when one of these variables is set, as importing rasterio does.
+    PROJ then looks where Red Hat keeps the certificates, so on Ubuntu every
+    download fails (#917, #922).
+    """
+    names = ("PROJ_CURL_CA_BUNDLE", "CURL_CA_BUNDLE", "SSL_CERT_FILE")
+    return next((os.environ[name] for name in names if os.environ.get(name)), True)
