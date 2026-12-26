@@ -8,12 +8,15 @@ from typing import Any
 
 import pytest
 from geocontracts import (
+    L4_REANALYSIS_WIND,
     MSLHF,
     MSNLWRF,
     MSNSWRF,
     MSSHF,
     TAUX,
     TAUY,
+    U10,
+    V10,
     BBox,
     TimeRange,
     validate_dataset,
@@ -142,3 +145,21 @@ def test_open_gives_the_registry_names(names, tmp_path, monkeypatch):
     assert validate_dataset(ds, FLUXES).issues == []
     # stamped on the first of the month, so December is in the window
     assert ds.sizes["valid_time"] == 12
+
+
+def test_an_era5_wind_meets_the_reanalysis_contract(tmp_path, monkeypatch):
+    pytest.importorskip("netCDF4")
+    monkeypatch.setenv("GEOPRODUCTS_CACHE", str(tmp_path))
+    fields = {"u10": "m s**-1", "v10": "m s**-1", "lsm": "(0 - 1)", "t2m": "degC"}
+
+    ds = _source(FakeCdsClient(fields)).open(
+        MONTHLY, variables=[U10, V10], time=TimeRange.parse("2023-01", "2023-12")
+    )
+
+    for contract in L4_REANALYSIS_WIND:
+        assert contract.check(ds).issues == []
+    # only the spelling of units is corrected, never the unit
+    assert ds["lsm"].attrs["units"] == "1"
+    assert ds["t2m"].attrs == {"units": "degC", "standard_name": "unknown"}
+    report = describe("era5.single_levels.monthly").contract.check(ds)
+    assert {issue.variable for issue in report.errors()} == {"t2m"}

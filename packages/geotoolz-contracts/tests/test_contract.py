@@ -4,14 +4,24 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from datetime import UTC, datetime
 
 import numpy as np
 import pytest
 import xarray as xr
-from geoarray import GeoArray, GeoPoints, GeoSwath
+from geoarray import GeoArray, GeoPoints, GeoSwath, Scene
 from geoarray.coords import SpectralAxis
 
-from geocontracts import L1_RADIANCE_SCENE, REGISTRY, Contract, Level, Shape, Stage
+from geocontracts import (
+    L1_RADIANCE_SCENE,
+    L2_CH4_ENHANCEMENT_SCENE,
+    L4_REANALYSIS_WIND,
+    REGISTRY,
+    Contract,
+    Level,
+    Shape,
+    Stage,
+)
 
 
 WAVELENGTHS = (2122.0, 2300.0)  # nm
@@ -55,6 +65,47 @@ def codes(contract: Contract, x: object) -> list[str]:
 )
 def test_the_radiance_scene_names_the_field_that_fails(form, attrs, expected) -> None:
     assert codes(L1_RADIANCE_SCENE, form(swath(**attrs))) == expected
+
+
+def test_a_scene_is_checked_by_its_data() -> None:
+    def scene(**attrs: object) -> Scene:
+        when = datetime(2026, 12, 26, tzinfo=UTC)
+        return Scene(swath(**attrs), None, scene_id="s", time=when, sensor="EMIT")
+
+    assert codes(L1_RADIANCE_SCENE, scene()) == []
+    assert codes(L1_RADIANCE_SCENE, scene(units="W m-2 sr-1 um-1")) == ["wrong_units"]
+
+
+def test_the_spectral_axis_can_give_the_centres_and_widths() -> None:
+    bare = swath(wavelengths=None, fwhm=None)
+    assert codes(L1_RADIANCE_SCENE, bare) == ["missing_fwhm"]
+    axis = SpectralAxis(("B1", "B2"), wavelength_nm=WAVELENGTHS, fwhm_nm=FWHM)
+    full = GeoSwath(
+        bare.data,
+        bare.lat,
+        bare.lon,
+        dims="band row col",
+        coords=(axis,),
+        fill_value=-9999.0,
+        attrs=bare.attrs,
+    )
+    assert codes(L1_RADIANCE_SCENE, full) == []
+
+
+def test_units_may_be_given_once_per_band() -> None:
+    units = "uW cm-2 sr-1 nm-1"
+    assert codes(L1_RADIANCE_SCENE, swath(units=(units, units))) == []
+    assert codes(L1_RADIANCE_SCENE, swath(units=(units, "K"))) == ["wrong_units"]
+
+
+def test_the_wind_is_a_reanalysis_field_of_two_components() -> None:
+    u10, v10 = L4_REANALYSIS_WIND
+    assert (u10.variable.name, v10.variable.name) == ("u10", "v10")
+    assert {(c.level, c.shape, c.stage) for c in (u10, v10)} == {
+        (Level.L4, Shape.FIELD, Stage.REANALYSIS)
+    }
+    enhancement = L2_CH4_ENHANCEMENT_SCENE
+    assert (enhancement.level, enhancement.variable.units) == (Level.L2, "ppm m")
 
 
 def test_a_required_name_may_be_a_coordinate() -> None:

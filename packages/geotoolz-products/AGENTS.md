@@ -17,7 +17,7 @@ PD-D2); the caller crosses lanes with geoarray's converters.
 | What a read returns | Carrier | Base class |
 |---|---|---|
 | one acquisition on an affine grid | lazy `RasterSource`, read into `GeoArray` | `ProductReader` |
-| one acquisition on 2-D latitude and longitude | `GeoSwath` | none |
+| one acquisition on 2-D latitude and longitude | `Scene` of a `GeoSwath` | none |
 | a cube over time or levels; stations, profiles, along-track; an L2 file opened as it is | `xarray.Dataset` | `DataSource` |
 
 ## The reader contract
@@ -36,6 +36,15 @@ class supplies the `RasterSource` surface — `grid`, `shape`, `dtype`,
 through `geoarray.interop.georeader.source_to_georeader`), all returning
 `GeoArray`.
 
+- Every reader declares a `ProductContract` (`_src/contracts.py`): as
+  `contract` on the class, in the subpackage's `CONTRACTS` for a function, or
+  through `level`, `stage` and `provider_level` of a `DatasetInfo`. The level
+  is what the data holds, not the provider's label, which `provider_level`
+  keeps. `tests/test_contracts.py` walks every reader, and each fixture's
+  output is checked against its contract.
+- `load` and `read_window` return a `GeoArray`, so a reader stays a
+  `RasterSource`; `read_scene` wraps the read in a `Scene` from
+  `_provenance()`.
 - Call georeader only at the engine boundary:
   `from_georeader(read.read_from_bounds(source_to_georeader(src), ...))`.
 - A georeader `GeoTensor` / `GeoData` passed in raises `TypeError` naming
@@ -104,6 +113,7 @@ if something is missing, add it there so the next reader gets it:
 | `constants.py` | lazy loaders for packaged CSV / JSON tables; `band_values` (one number per band from a `BANDS` table) |
 | `extras.py` | `require` / `missing_extra` / `install_hint` for optional dependencies |
 | `base.py` | `ProductReader`, `resolve_fill_value` |
+| `contracts.py` | `ProductContract`; `imager_contract` for a geostationary imager's calibrations |
 | `carrier.py` | `reject_georeader`, `require_source` (refuse georeader carriers at a public boundary) |
 
 Object-store reads go through geotoolz-cloud (`geocloud.hdf.open_hdf5`,

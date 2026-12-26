@@ -21,6 +21,7 @@ from geocontracts import (
     SPM,
     ZSD,
     BBox,
+    Level,
 )
 
 from geoproducts._src.archive import DatasetInfo, DatasetKind
@@ -32,6 +33,8 @@ OC_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-oc_glo_bgc-plankton_my_l4-multi-4km_P1M",
         source="cmems",
         title="GlobColour L4 — Global chlorophyll (reprocessed, 4 km, monthly)",
+        level=Level.L3,
+        provider_level="L4",
         kind=DatasetKind.GRIDDED,
         variables=(CHL,),
         spatial_coverage=BBox.global_(),
@@ -42,6 +45,8 @@ OC_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-oc_glo_bgc-plankton_my_l4-gapfree-multi-4km_P1D",
         source="cmems",
         title="GlobColour L4 — Global chlorophyll gap-free (reprocessed, 4 km, daily)",
+        level=Level.L4,
+        provider_level="L4",
         kind=DatasetKind.GRIDDED,
         variables=(CHL,),
         spatial_coverage=BBox.global_(),
@@ -55,6 +60,8 @@ OC_DATASETS: dict[str, DatasetInfo] = {
         title=(
             "GlobColour L3 — Global chlorophyll multi-sensor (reprocessed, 4 km, daily)"
         ),
+        level=Level.L3,
+        provider_level="L3",
         kind=DatasetKind.GRIDDED,
         variables=(CHL,),
         spatial_coverage=BBox.global_(),
@@ -68,6 +75,8 @@ OC_DATASETS: dict[str, DatasetInfo] = {
             "GlobColour L3 — Global chlorophyll, OLCI Sentinel-3 "
             "(reprocessed, 4 km, daily)"
         ),
+        level=Level.L3,
+        provider_level="L3",
         kind=DatasetKind.GRIDDED,
         variables=(CHL,),
         spatial_coverage=BBox.global_(),
@@ -81,6 +90,8 @@ OC_DATASETS: dict[str, DatasetInfo] = {
             "GlobColour L3 — Global chlorophyll, OLCI Sentinel-3 "
             "(reprocessed, 300 m, daily)"
         ),
+        level=Level.L3,
+        provider_level="L3",
         kind=DatasetKind.GRIDDED,
         variables=(CHL,),
         spatial_coverage=BBox.global_(),
@@ -92,6 +103,8 @@ OC_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-oc_glo_bgc-transp_my_l3-multi-4km_P1D",
         source="cmems",
         title="GlobColour L3 — Global transparency (reprocessed, 4 km, daily)",
+        level=Level.L3,
+        provider_level="L3",
         kind=DatasetKind.GRIDDED,
         variables=(KD490, ZSD, SPM),
         spatial_coverage=BBox.global_(),
@@ -101,6 +114,8 @@ OC_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-oc_glo_bgc-transp_my_l4-gapfree-multi-4km_P1D",
         source="cmems",
         title="GlobColour L4 — Global transparency gap-free (reprocessed, 4 km, daily)",
+        level=Level.L4,
+        provider_level="L4",
         kind=DatasetKind.GRIDDED,
         variables=(KD490, ZSD),
         spatial_coverage=BBox.global_(),
@@ -111,6 +126,8 @@ OC_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-oc_glo_bgc-transp_my_l4-multi-4km_P1M",
         source="cmems",
         title="GlobColour L4 — Global transparency (reprocessed, 4 km, monthly)",
+        level=Level.L3,
+        provider_level="L4",
         kind=DatasetKind.GRIDDED,
         variables=(KD490, ZSD, SPM),
         spatial_coverage=BBox.global_(),
@@ -125,6 +142,8 @@ OC_DATASETS: dict[str, DatasetInfo] = {
             "GlobColour L4 — Global inherent optical properties "
             "(reprocessed, 4 km, monthly)"
         ),
+        level=Level.L3,
+        provider_level="L4",
         kind=DatasetKind.GRIDDED,
         variables=(BBP443,),
         spatial_coverage=BBox.global_(),
@@ -139,6 +158,8 @@ OC_DATASETS: dict[str, DatasetInfo] = {
             "GlobColour L4 — Global remote-sensing reflectance "
             "(reprocessed, 4 km, monthly)"
         ),
+        level=Level.L3,
+        provider_level="L4",
         kind=DatasetKind.GRIDDED,
         variables=(RRS412, RRS443, RRS490, RRS510, RRS555, RRS670),
         spatial_coverage=BBox.global_(),
@@ -150,6 +171,8 @@ OC_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-oc_glo_bgc-pp_my_l4-multi-4km_P1M",
         source="cmems",
         title="GlobColour L4 — Global primary production (reprocessed, 4 km, monthly)",
+        level=Level.L4,
+        provider_level="L4",
         kind=DatasetKind.GRIDDED,
         variables=(PP,),
         spatial_coverage=BBox.global_(),

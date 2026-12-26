@@ -10,12 +10,18 @@ from typing import TYPE_CHECKING, Any
 
 from geocontracts import (
     BBox,
+    Contract,
     DepthRange,
+    Level,
     PressureLevels,
+    Shape,
+    Stage,
     TimeRange,
     Variable,
     resolve,
 )
+
+from geoproducts._src.contracts import ProductContract
 
 
 if TYPE_CHECKING:
@@ -51,12 +57,29 @@ class DatasetKind(StrEnum):
     SCENE = "scene"
 
 
+_SHAPES = {
+    DatasetKind.GRIDDED: Shape.FIELD,
+    DatasetKind.ALONGTRACK: Shape.COLLECTION,
+    DatasetKind.PROFILES: Shape.COLLECTION,
+    DatasetKind.TRAJECTORY: Shape.COLLECTION,
+    DatasetKind.STATIONS: Shape.COLLECTION,
+    DatasetKind.SWATH: Shape.SCENE,
+    DatasetKind.SCENE: Shape.SCENE,
+}
+
+
 @dataclass(frozen=True)
 class DatasetInfo:
     """Static description of a remote dataset.
 
     Adapters return these from :meth:`DataSource.describe` and the
     catalog stores them alongside default request parameters.
+
+    ``level`` says what the data holds and ``stage`` which observations an L4
+    estimate uses (`geocontracts.Level`, `geocontracts.Stage`).
+    ``provider_level`` is the provider's own label, which may differ:
+    along-track sea level is sold as L3, and it is one value per measurement,
+    so L2.
     """
 
     dataset_id: str
@@ -75,6 +98,27 @@ class DatasetInfo:
     # ignored by other sources. Kept as ``Any`` here so ``base.py``
     # stays free of per-adapter imports.
     form_profile: Any = None
+    level: Level | None = None
+    stage: Stage | None = None
+    provider_level: str | None = None
+
+    @property
+    def contract(self) -> ProductContract:
+        """One contract for each of ``variables``, with the provider's level.
+
+        Raises:
+            NotImplementedError: The dataset has no ``level`` or no
+                ``variables``.
+        """
+        if self.level is None or not self.variables:
+            raise NotImplementedError(f"{self.dataset_id} declares no contract")
+        shape = _SHAPES[self.kind]
+        return ProductContract(
+            tuple(
+                Contract(self.level, v, shape, stage=self.stage) for v in self.variables
+            ),
+            self.provider_level,
+        )
 
 
 class DataSource(ABC):

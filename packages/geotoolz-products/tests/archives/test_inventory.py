@@ -9,7 +9,7 @@ import pytest
 import xarray as xr
 from geocontracts import CH4_EMISSION_FLUX
 
-from geoproducts.local import open_ch4_inventory
+from geoproducts.local import CONTRACTS, open_ch4_inventory
 
 
 def _write(
@@ -116,3 +116,11 @@ def test_units_are_relabelled_under_keep_attrs(tmp_path: Path) -> None:
     assert float(flux.squeeze()) == pytest.approx(2.0e-3)
     assert flux.attrs["units"] == "kg m-2 s-1"
     assert flux.attrs["units_in_file"] == "g m-2 s-1"
+
+
+def test_an_inventory_meets_its_contract(tmp_path: Path) -> None:
+    lat, lon = np.array([10.0, 20.0]), np.array([-5.0, 5.0])
+    ds = open_ch4_inventory(
+        _write(tmp_path / "f.nc", np.ones((2, 2)), lat=lat, lon=lon)
+    )
+    assert CONTRACTS["open_ch4_inventory"].check(ds).issues == []

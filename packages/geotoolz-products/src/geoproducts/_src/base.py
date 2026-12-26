@@ -9,15 +9,42 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 from affine import Affine
-from geoarray import FrozenAttrs, GeoArray, Grid, PixelWindow
+from geoarray import FrozenAttrs, GeoArray, Grid, PixelWindow, Scene
 from geoarray.coords import SpectralAxis
+
+from geoproducts._src.contracts import ProductContract
 
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     import pyproj
 
 
 Track = Literal["A", "B"]
+
+
+def scene_of(
+    reader: Any,
+    window: PixelWindow | None,
+    scene_id: str,
+    time: datetime | None,
+    sensor: str,
+) -> Scene:
+    """What ``reader`` reads, whole or in ``window``, with its provenance.
+
+    Raises:
+        ValueError: ``time`` is ``None``, which a `Scene` cannot hold.
+    """
+    if time is None:
+        raise ValueError(f"{scene_id} does not say when it was acquired")
+    return Scene(
+        data=reader.load() if window is None else reader.read_window(window),
+        geometry=None,
+        scene_id=scene_id,
+        time=time,
+        sensor=sensor,
+    )
 
 
 class ProductReader(ABC):
@@ -91,6 +118,37 @@ class ProductReader(ABC):
     @abstractmethod
     def _track(self) -> Track:
         """Track A for clean affine grids, Track B for irregular geolocation."""
+
+    # -- what is read ------------------------------------------------------
+
+    @property
+    def contract(self) -> ProductContract:
+        """What the reads are: level, quantity, shape and the provider's level.
+
+        Raises:
+            NotImplementedError: The reader declares none.
+        """
+        raise NotImplementedError(f"{type(self).__name__} declares no contract")
+
+    def _provenance(self) -> tuple[str, datetime | None, str]:
+        """The scene id, the acquisition time and the sensor, for `read_scene`."""
+        raise NotImplementedError(f"{type(self).__name__} gives no scene provenance")
+
+    def read_scene(self, window: PixelWindow | None = None) -> Scene:
+        """Read the scene, or a window of it, with its provenance.
+
+        Args:
+            window: As in `read_window`; ``None`` reads the full extent.
+
+        Returns:
+            A `geoarray.Scene` whose ``data`` is what `load` or `read_window`
+            returns. Its ``geometry`` is ``None``: these files hold no angles.
+
+        Raises:
+            ValueError: The file does not say when it was acquired.
+            NotImplementedError: The reader gives no provenance.
+        """
+        return scene_of(self, window, *self._provenance())
 
     # -- RasterSource metadata ---------------------------------------------
 

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import _s1_safe as fx
 import numpy as np
 import pytest
-from geoarray import GeoSwath
+from geoarray import GeoSwath, Scene
 
 import geoproducts
 from geoproducts import sentinel1
@@ -27,6 +28,7 @@ def _seconds(stamp: str) -> float:
 def test_the_package_exports_the_reader() -> None:
     assert geoproducts.sentinel1 is sentinel1
     assert set(sentinel1.__all__) == {
+        "CONTRACTS",
         "POLARISATIONS",
         "S1Annotation",
         "S1Calibration",
@@ -135,7 +137,8 @@ def test_without_azimuth_noise_the_range_noise_is_used_alone(
 
 
 def test_the_swath_holds_the_dn_and_the_tie_points(safe: fx.Safe) -> None:
-    _, swath, _ = sentinel1.read_grd(safe.path)
+    _, scene, _ = sentinel1.read_grd(safe.path)
+    swath = scene.data
     assert isinstance(swath, GeoSwath)
     assert swath.dims == ("row", "col") and swath.fill_value == 0
     np.testing.assert_array_equal(np.asarray(swath.data), safe.dn)
@@ -150,10 +153,20 @@ def test_the_swath_holds_the_dn_and_the_tie_points(safe: fx.Safe) -> None:
         )
 
 
+def test_the_scene_says_which_product_when_and_which_sensor(safe: fx.Safe) -> None:
+    _, scene, _ = sentinel1.read_grd(safe.path)
+    assert isinstance(scene, Scene)
+    assert scene.scene_id == f"{safe.path.name.removesuffix('.SAFE')}_VV"
+    assert scene.time == datetime.fromisoformat(fx.FIRST_LINE).replace(tzinfo=UTC)
+    assert (scene.sensor, scene.geometry) == ("S1C SAR", None)
+    assert sentinel1.CONTRACTS["read_grd"].check(scene).issues == []
+
+
 def test_longitudes_across_the_antimeridian_stay_continuous(tmp_path: Path) -> None:
     lon = np.array([[179.9, 179.98, -179.94], [179.92, 180.0, -179.92]])
     safe = fx.write_safe(tmp_path, lon=lon)
-    _, swath, _ = sentinel1.read_grd(safe.path)
+    _, scene, _ = sentinel1.read_grd(safe.path)
+    swath = scene.data
     out = np.asarray(swath.lon)
     np.testing.assert_allclose(
         out[0, fx.TIE_PIXELS], [179.9, 179.98, -179.94], atol=1e-9
@@ -165,7 +178,8 @@ def test_longitudes_across_the_antimeridian_stay_continuous(tmp_path: Path) -> N
 def test_radiomax_calibrates_the_output(safe: fx.Safe) -> None:
     import radiomax.sar as rmx_sar
 
-    _, swath, cal = sentinel1.read_grd(safe.path)
+    _, scene, cal = sentinel1.read_grd(safe.path)
+    swath = scene.data
     beta0 = np.asarray(rmx_sar.dn_to_backscatter(swath.data, cal.beta0))
     assert beta0.shape == safe.dn.shape
     np.testing.assert_allclose(
@@ -175,7 +189,8 @@ def test_radiomax_calibrates_the_output(safe: fx.Safe) -> None:
 
 def test_short_names_and_the_manifest_path_are_read(tmp_path: Path) -> None:
     safe = fx.write_safe(tmp_path, long_names=False)
-    annotation, swath, _ = sentinel1.read_grd(safe.path / "manifest.safe", pol="vv")
+    annotation, scene, _ = sentinel1.read_grd(safe.path / "manifest.safe", pol="vv")
+    swath = scene.data
     assert annotation.shape == swath.shape
 
 
@@ -232,7 +247,8 @@ def test_blocked_interpolation_is_float32_and_unchanged() -> None:
 def test_the_reader_outputs_are_float32_tables_and_float64_positions(
     safe: fx.Safe,
 ) -> None:
-    _, swath, cal = sentinel1.read_grd(safe.path)
+    _, scene, cal = sentinel1.read_grd(safe.path)
+    swath = scene.data
     for table in (cal.sigma0, cal.beta0, cal.gamma0, cal.noise):
         assert table.dtype == np.float32
     assert np.asarray(swath.lat).dtype == np.float64

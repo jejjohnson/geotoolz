@@ -7,7 +7,14 @@ downstream code can branch on it.
 
 from __future__ import annotations
 
-from geocontracts import SO, SST, UO, VO, BBox
+from geocontracts import (
+    SO,
+    SST,
+    UO,
+    VO,
+    BBox,
+    Level,
+)
 
 from geoproducts._src.archive import DatasetInfo, DatasetKind
 
@@ -20,6 +27,7 @@ INSITU_DATASETS: dict[str, DatasetInfo] = {
             "CORA — Global in-situ T/S discrete profiles (Argo + CTD + "
             "XBT + gliders + WOD)"
         ),
+        level=Level.L2,
         kind=DatasetKind.PROFILES,
         variables=(SST, SO),
         spatial_coverage=BBox.global_(),
@@ -35,6 +43,7 @@ INSITU_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-ins_glo_phy-temp-sal_my_easycora_irr",
         source="cmems",
         title="EasyCORA — Simplified global in-situ T/S profiles",
+        level=Level.L2,
         kind=DatasetKind.PROFILES,
         variables=(SST, SO),
         spatial_coverage=BBox.global_(),
@@ -46,6 +55,7 @@ INSITU_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-ins_glo_phy-cur_my_drifter_PT1H",
         source="cmems",
         title="Global delayed-mode drifter positions and near-surface currents, hourly",
+        level=Level.L2,
         kind=DatasetKind.TRAJECTORY,
         variables=(UO, VO),
         spatial_coverage=BBox.global_(),

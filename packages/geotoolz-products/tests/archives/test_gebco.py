@@ -240,3 +240,10 @@ def test_live_box(
         dataset_id, bbox=BBox(86.8, 87.0, 27.9, 28.1), variables=["elevation"]
     )
     assert 8_300 < float(top["elevation"].max()) < 8_900
+
+
+@pytest.mark.parametrize("variables", [None, ["elevation"]])
+def test_a_box_meets_its_contract(server: GEBCOSource, variables) -> None:
+    box = BBox(-3.0, 3.0, -2.0, 2.0)
+    ds = server.open("gebco_2026", bbox=box, variables=variables)
+    assert not server.describe("gebco_2026").contract.check(ds).errors()

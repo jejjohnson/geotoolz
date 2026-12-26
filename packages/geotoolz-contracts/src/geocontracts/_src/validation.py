@@ -119,8 +119,9 @@ def validate_variable(
             :data:`geocontracts.REGISTRY`.
         check_range: If ``True`` and the variable defines ``valid_range``,
             flag finite values falling outside as errors.
-        check_units: Compare ``da.attrs["units"]`` to the canonical
-            units. Missing ``units`` is a warning; mismatch is an error.
+        check_units: Compare ``da.attrs["units"]``, one string or one per
+            band, to the canonical units. Missing ``units`` is a warning;
+            mismatch is an error.
         check_standard_name: Compare ``da.attrs["standard_name"]`` to
             the canonical standard name. Missing is a warning; mismatch
             is an error.
@@ -155,6 +156,9 @@ def validate_variable(
 
     if check_units and var.units is not None:
         attr = da.attrs.get("units")
+        # a carrier may hold its units once per band
+        if isinstance(attr, tuple | list) and len(set(attr)) == 1:
+            attr = attr[0]
         if attr is None:
             report.add(
                 Issue(

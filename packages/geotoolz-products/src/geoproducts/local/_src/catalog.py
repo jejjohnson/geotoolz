@@ -19,6 +19,7 @@ from geocontracts import (
     XCH4,
     XCH4_BC,
     XCH4_PRECISION,
+    Level,
 )
 
 from geoproducts._src.archive import DatasetInfo, DatasetKind
@@ -29,6 +30,8 @@ LOCAL_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="tropomi.ch4",
         source="local",
         title="Sentinel-5P TROPOMI CH4 L2 (OFFL / RPRO)",
+        level=Level.L2,
+        provider_level="L2",
         kind=DatasetKind.SWATH,
         variables=(
             XCH4,
@@ -55,6 +58,8 @@ LOCAL_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="emit.ch4",
         source="local",
         title="EMIT L2B methane enhancement (CH4ENH / CH4SENS / CH4UNCERT)",
+        level=Level.L2,
+        provider_level="L2B",
         kind=DatasetKind.SCENE,
         variables=(CH4_ENHANCEMENT, CH4_SENSITIVITY),
         temporal_coverage=("2022-08-01", "present"),
@@ -72,6 +77,8 @@ LOCAL_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="av3.ch4",
         source="local",
         title="AVIRIS-3 L2B methane enhancement (CH4_ORT / CH4_SNS_ORT / CH4_UNC_ORT)",
+        level=Level.L2,
+        provider_level="L2B",
         kind=DatasetKind.SCENE,
         variables=(CH4_ENHANCEMENT, CH4_SENSITIVITY),
         doi="10.3334/ORNLDAAC/2358",
@@ -86,6 +93,8 @@ LOCAL_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="ghgsat.ch4",
         source="local",
         title="GHGSat CH4 L2 per-plume product",
+        level=Level.L2,
+        provider_level="L2",
         kind=DatasetKind.SCENE,
         variables=(XCH4, CH4_ENHANCEMENT),
         temporal_coverage=("2016-06-01", "present"),

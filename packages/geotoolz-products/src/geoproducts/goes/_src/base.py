@@ -9,6 +9,7 @@ mapping and the file's global metadata.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
@@ -80,6 +81,15 @@ class ABIFile(PackedGridReader):
         return "A"
 
     # -- file metadata ----------------------------------------------------
+
+    def _provenance(self) -> tuple[str, datetime | None, str]:
+        return self._describe().removesuffix(".nc"), self.start_time, "ABI"
+
+    @property
+    def _provider_level(self) -> str | None:
+        """``"L1b"`` or ``"L2"``, from the file's name."""
+        match = re.search(r"ABI-(L\d\w?)-", self.dataset_name)
+        return match[1] if match else None
 
     @property
     def dataset_name(self) -> str:

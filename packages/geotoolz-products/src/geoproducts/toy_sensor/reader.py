@@ -2,22 +2,37 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from affine import Affine
 from geoarray import PixelWindow
+from geocontracts import Contract, Variable
 
 from geoproducts._src.base import ProductReader, Track, resolve_fill_value
 from geoproducts._src.carrier import reject_georeader
 from geoproducts._src.constants import band_values
+from geoproducts._src.contracts import ProductContract
 from geoproducts.toy_sensor import constants
 
 
 __all__ = ["Reader"]
 
 _DEFAULT_NUM_BANDS = 4
+
+#: The toy bands: values with no unit, from either reader.
+CONTRACT = ProductContract(
+    (
+        Contract(
+            "L1",
+            Variable("toy_signal", long_name="Toy sensor signal"),
+            "scene",
+            requires=("wavelengths",),
+        ),
+    )
+)
 
 
 class Reader(ProductReader):
@@ -31,6 +46,7 @@ class Reader(ProductReader):
         fill_value: Fill value used for boundless reads. ``None``
             (default) picks ``NaN`` for floating-point data and ``0`` for
             integer / boolean data.
+        time: The timezone-aware acquisition time, which `read_scene` needs.
 
     Raises:
         TypeError: ``data`` is a georeader ``GeoTensor`` (pass
@@ -56,9 +72,11 @@ class Reader(ProductReader):
         transform: Affine | None = None,
         crs: Any = "EPSG:4326",
         fill_value: float | None = None,
+        time: datetime | None = None,
     ) -> None:
         reject_georeader(data, "toy_sensor.Reader(data=...)")
         self.path = Path(path)
+        self.time = time
         self._data = (
             np.zeros((_DEFAULT_NUM_BANDS, 1, 1), dtype=np.float32)
             if data is None
@@ -80,6 +98,14 @@ class Reader(ProductReader):
         self._reader_fill = resolve_fill_value(
             fill_value, self._data.dtype, owner="toy_sensor.Reader"
         )
+
+    @property
+    def contract(self) -> ProductContract:
+        """What the reads are (see `ProductContract`)."""
+        return CONTRACT
+
+    def _provenance(self) -> tuple[str, datetime | None, str]:
+        return self.path.stem, self.time, "toy_sensor"
 
     @property
     def _crs(self) -> Any:

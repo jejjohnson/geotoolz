@@ -7,17 +7,20 @@ gridded. Downstream code and tests use it as the stack's swath fixture.
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-from geoarray import GeoSwath, PixelWindow
+from geoarray import GeoSwath, PixelWindow, Scene
 from geoarray.coords import SpectralAxis
 
-from geoproducts._src.base import resolve_fill_value
+from geoproducts._src.base import resolve_fill_value, scene_of
 from geoproducts._src.carrier import reject_georeader
 from geoproducts._src.constants import band_values
+from geoproducts._src.contracts import ProductContract
 from geoproducts.toy_sensor import constants
+from geoproducts.toy_sensor.reader import CONTRACT
 
 
 __all__ = ["SwathReader"]
@@ -40,6 +43,7 @@ class SwathReader:
         lon: ``(row, col)`` pixel-centre longitudes, degrees.
         fill_value: Nodata marker; ``None`` picks ``NaN`` for float data and
             ``0`` for integer / boolean data.
+        time: The timezone-aware acquisition time, which `read_scene` needs.
 
     Raises:
         TypeError: ``data`` is a georeader ``GeoTensor``.
@@ -66,9 +70,11 @@ class SwathReader:
         lat: Any,
         lon: Any,
         fill_value: float | None = None,
+        time: datetime | None = None,
     ) -> None:
         reject_georeader(data, "toy_sensor.SwathReader(data=...)")
         self.path = Path(path)
+        self.time = time
         self._data = np.asarray(data)
         self._lat = np.asarray(lat, dtype=np.float64)
         self._lon = np.asarray(lon, dtype=np.float64)
@@ -88,6 +94,11 @@ class SwathReader:
         self._fill = resolve_fill_value(
             fill_value, self._data.dtype, owner="toy_sensor.SwathReader"
         )
+
+    @property
+    def contract(self) -> ProductContract:
+        """What the reads are (see `ProductContract`)."""
+        return CONTRACT
 
     @property
     def bands(self) -> tuple[str, ...]:
@@ -121,6 +132,15 @@ class SwathReader:
         if inside is None:
             raise ValueError(f"window {window} misses the granule {(rows, cols)}")
         return self._swath(*inside.to_slices())
+
+    def read_scene(self, window: PixelWindow | None = None) -> Scene:
+        """The granule, or a window of it, with its provenance.
+
+        Raises:
+            ValueError: The reader was made without ``time``, or ``window``
+                misses the granule.
+        """
+        return scene_of(self, window, self.path.stem, self.time, "toy_sensor")
 
     def _swath(self, rows: slice, cols: slice) -> GeoSwath:
         return GeoSwath(

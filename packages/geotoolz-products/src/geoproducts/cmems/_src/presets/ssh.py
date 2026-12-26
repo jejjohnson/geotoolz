@@ -8,7 +8,15 @@ to :class:`~geoproducts.cmems.CMEMSSource`.
 
 from __future__ import annotations
 
-from geocontracts import ADT, SLA, UGOS, VGOS, BBox
+from geocontracts import (
+    ADT,
+    SLA,
+    UGOS,
+    VGOS,
+    BBox,
+    Level,
+    Stage,
+)
 
 from geoproducts._src.archive import DatasetInfo, DatasetKind
 
@@ -19,6 +27,9 @@ SSH_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-sl_glo_phy-ssh_my_allsat-l4-duacs-0.25deg_P1D",
         source="cmems",
         title="DUACS L4 — Global ocean gridded SLA (reprocessed, daily, 0.25°)",
+        level=Level.L4,
+        stage=Stage.REANALYSIS,
+        provider_level="L4",
         kind=DatasetKind.GRIDDED,
         variables=(SLA, ADT, UGOS, VGOS),
         spatial_coverage=BBox.global_(),
@@ -30,6 +41,8 @@ SSH_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-sl_glo_phy-ssh_my_s3a-l3-duacs_PT1S_202411",
         source="cmems",
         title="DUACS L3 along-track SLA — Sentinel-3A (reprocessed)",
+        level=Level.L2,
+        provider_level="L3",
         kind=DatasetKind.ALONGTRACK,
         variables=(SLA,),
         spatial_coverage=BBox.global_(),
@@ -39,6 +52,8 @@ SSH_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-sl_glo_phy-ssh_my_s3b-l3-duacs_PT1S_202411",
         source="cmems",
         title="DUACS L3 along-track SLA — Sentinel-3B (reprocessed)",
+        level=Level.L2,
+        provider_level="L3",
         kind=DatasetKind.ALONGTRACK,
         variables=(SLA,),
         spatial_coverage=BBox.global_(),
@@ -48,6 +63,8 @@ SSH_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-sl_glo_phy-ssh_my_s6a-lr-l3-duacs_PT1S_202411",
         source="cmems",
         title="DUACS L3 along-track SLA — Sentinel-6A (reprocessed)",
+        level=Level.L2,
+        provider_level="L3",
         kind=DatasetKind.ALONGTRACK,
         variables=(SLA,),
         spatial_coverage=BBox.global_(),
@@ -57,6 +74,8 @@ SSH_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-sl_glo_phy-ssh_my_j3-l3-duacs_PT1S_202411",
         source="cmems",
         title="DUACS L3 along-track SLA — Jason-3 (reprocessed)",
+        level=Level.L2,
+        provider_level="L3",
         kind=DatasetKind.ALONGTRACK,
         variables=(SLA,),
         spatial_coverage=BBox.global_(),
@@ -66,6 +85,8 @@ SSH_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-sl_glo_phy-ssh_my_al-l3-duacs_PT1S_202411",
         source="cmems",
         title="DUACS L3 along-track SLA — Saral/AltiKa (reprocessed)",
+        level=Level.L2,
+        provider_level="L3",
         kind=DatasetKind.ALONGTRACK,
         variables=(SLA,),
         spatial_coverage=BBox.global_(),
@@ -75,6 +96,8 @@ SSH_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-sl_glo_phy-ssh_my_swon-l3-duacs_PT1S_202411",
         source="cmems",
         title="DUACS L3 along-track SLA — SWOT nadir (reprocessed)",
+        level=Level.L2,
+        provider_level="L3",
         kind=DatasetKind.ALONGTRACK,
         variables=(SLA,),
         spatial_coverage=BBox.global_(),

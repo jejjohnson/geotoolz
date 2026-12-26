@@ -30,6 +30,7 @@ from radiomax.thermal import PlanckQuadratic, brightness_temperature_band
 from rasterio.crs import CRS
 
 from geoproducts._src.base import ProductReader, Track
+from geoproducts._src.contracts import ProductContract, imager_contract
 from geoproducts._src.geostationary import FixedGrid
 from geoproducts.himawari._src.hsd import HSDHeader, read_header, read_lines
 
@@ -252,6 +253,16 @@ class Reader(ProductReader):
             "reflectance": "1",
             "brightness_temperature": "K",
         }[self.calibration]
+
+    @property
+    def contract(self) -> ProductContract:
+        """What the reads are, for this calibration (see `ProductContract`)."""
+        return imager_contract(self.calibration, self.units)
+
+    def _provenance(self) -> tuple[str, datetime | None, str]:
+        when = f"{self.start_time:%Y%m%dT%H%M%S}"
+        scene_id = f"{self.satellite}_{when}_{self.area}_{self.band}"
+        return scene_id, self.start_time, "AHI"
 
     # -- georeferencing ---------------------------------------------------
 

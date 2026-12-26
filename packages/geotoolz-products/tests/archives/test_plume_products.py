@@ -17,6 +17,7 @@ from geocontracts import BBox
 
 from geoproducts import local
 from geoproducts.local import (
+    CONTRACTS,
     LocalL2Source,
     MissingPropertyError,
     ProductGridError,
@@ -533,3 +534,10 @@ def test_public_api_lists_the_new_names():
     assert geocontracts.resolve("ch4_sensitivity") is geocontracts.CH4_SENSITIVITY
     assert issubclass(ProductGridError, ValueError)
     assert issubclass(MissingPropertyError, KeyError)
+
+
+def test_reads_meet_their_contracts(av3_scene, two_plumes) -> None:
+    av3 = open_av3_ch4_l2b(av3_scene["enh"])
+    assert not CONTRACTS["open_av3_ch4_l2b"].check(av3).errors()
+    plumes = open_ch4_plume_complexes(two_plumes)
+    assert not CONTRACTS["open_ch4_plume_complexes"].check(plumes).errors()

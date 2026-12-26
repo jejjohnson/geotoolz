@@ -16,6 +16,8 @@ decodes only the window you ask for.
 | `bands`, `dims`, `coords`, `fill_value`, `attrs` | band names; the reads' dims (`("band", "y", "x")`) and their `SpectralAxis` (band names and centre wavelengths, so `read.coord("band").names == reader.bands`); the nodata value; the 0.2 `attrs["band_names"]`, kept for one release |
 | `read_window(PixelWindow)`, `load()` | a `GeoArray`; with `boundless=True` (the default) windows past the grid are padded with the fill |
 | `read_from_bounds`, `read_from_center_coords` | a `GeoArray` for map coordinates (in any CRS, `crs_bounds=`), windows placed exactly as georeader places them |
+| `contract` | what the reads hold ([below](#what-a-product-holds)) |
+| `read_scene(window=None)` | the same read as a `geoarray.Scene`, with the file's name, its UTC time and the sensor |
 | `track` | `"A"` for a clean affine grid; `"B"` for irregular per-pixel geolocation |
 
 Every product reader shipped today is Track A: GOES and Himawari recover
@@ -52,6 +54,49 @@ assert box.grid == tile.grid                             # the same pixels, by b
 
 How to write one — the layout, the toolkit and the tests — is in
 [Add a product reader](product-readers.md).
+
+## What a product holds
+
+Every product states what it returns as a `geoproducts.ProductContract`: one
+`geocontracts.Contract` for each quantity (its level, units, shape and required
+metadata) and the provider's own name for the level.
+
+```
+provider's file ───► reader ───► what comes out ───► operator
+"L3" along-track     .contract   L2 · sla · collection
+sea level                        provider_level = "L3"
+```
+
+The level says what the data holds, so it can differ from the provider's
+label. Copernicus Marine sells along-track sea level as L3, and it is one value
+per measurement, so L2; the gridded map made from it is L4. The label is kept
+as `provider_level`, since that is what you search the provider's site for.
+
+| Where a product comes from | Where its contract is |
+|---|---|
+| a reader object (`goes.Reader`, `himawari.Reader`) | `reader.contract`, which follows the calibration you chose |
+| an archive dataset (ERA5, DUACS) | `geoproducts.describe("era5.single_levels").contract` |
+| a function, or a Carbon Mapper raster | `CONTRACTS` of its subpackage: `emit.CONTRACTS["read_l1b"]` |
+
+`check` compares data with it:
+
+```python
+import numpy as np
+
+from geoproducts import describe, toy_sensor
+
+reader = toy_sensor.Reader("scene", data=np.ones((4, 8, 8), dtype="float32"))
+report = reader.contract.check(reader.load())
+assert report.errors() == []
+
+wind = [c for c in describe("era5.single_levels").contract.contracts][2]
+(wind.level, wind.variable.name, wind.shape)  # ('L4', 'u10', 'field')
+```
+
+ERA5 files spell `m s-1` as `m s**-1`; `CDSSource.open` writes the canonical
+spelling. `CMEMSSource.open` returns the file as it is, and some of its files
+use other units than the contract (GLORYS temperature is in °C, not K), so run
+`check` before you mix sources.
 
 ## One grid: `stack`
 

@@ -40,7 +40,13 @@ Subclass `geoproducts.ProductReader` and implement:
   over `self._read_boundless(window, read)`, which pads windows past the
   grid with the fill so `read(rows, cols)` only sees in-grid slices;
 - `_band_attrs()` (optional) to add per-band `attrs` (`units`,
-  `wavelengths` in nm) to every read.
+  `wavelengths` in nm) to every read;
+- `contract`, a `geoproducts.ProductContract`: the level, quantity and shape of
+  what a read returns, and the provider's own level. A reader that is a function
+  is listed in its subpackage's `CONTRACTS` instead. A test walks every reader
+  and fails on one that has neither;
+- `_provenance()` (optional) to return the scene id, the UTC time and the
+  sensor, which gives the reader `read_scene`.
 
 The base class turns these into the `geoarray.RasterSource` surface
 (`grid`, `shape`, `dtype`, `fill_value`, `attrs`, `read_window`, `load`)
@@ -56,7 +62,9 @@ import numpy as np
 from affine import Affine
 from geoarray import GeoArray, PixelWindow
 
-from geoproducts import ProductReader
+from geocontracts import Contract, Variable
+
+from geoproducts import ProductContract, ProductReader
 
 
 class Reader(ProductReader):
@@ -71,6 +79,9 @@ class Reader(ProductReader):
     _bands = ("vis", "nir")
     _fill_value = np.nan
     _track = "A"
+    contract = ProductContract(
+        (Contract("L1", Variable("reflectance", units="1"), "scene"),), "L1C"
+    )
 
     @property
     def _shape(self) -> tuple[int, ...]:
@@ -115,6 +126,7 @@ add it here first.
 | Module | Use it for | Used by |
 |---|---|---|
 | `_src.base` | `ProductReader`, `Track`, `_read_boundless`, `_band_attrs`, `resolve_fill_value` | every reader |
+| `_src.contracts` | `ProductContract`; `imager_contract`, what a calibration of a geostationary imager's L1b file is | every reader |
 | `_src.carrier` | `reject_georeader` / `require_source` — refuse a georeader `GeoTensor` / `GeoData` at a public boundary, naming `from_georeader` / `source_from_georeader` | `stack`, `toy_sensor`, `carbonmapper` |
 | `_src.hdf` | `PackedGridReader` — bands that are CF-packed 2-D variables of one HDF5 / NetCDF-4 file (integer masks, CF flag tables, chunked window reads), from a local path or any URI with ranged reads. The decoding (`PackedVariable`, `attr`, `scalar`, `time_attr`, `unpacked`, `grid_variables`, `open_hdf5`) is geotoolz-cloud's [`geocloud.hdf`](../cloud/how-to/hdf.md); call it as `hdf.attr(...)` so a reader still imports on a base install | `goes`, `himawari.l2` |
 | `_src.geostationary` | `FixedGrid` — the affine `+proj=geos` grid from a CF grid mapping and scan angles; `geos_crs`, `scan_angle_transform`, `on_earth` | `goes`, `himawari` (MTG, SEVIRI next) |

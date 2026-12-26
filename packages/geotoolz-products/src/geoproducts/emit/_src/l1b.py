@@ -16,6 +16,7 @@ labels in ``sensor_band_parameters/observation_bands``.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -24,16 +25,34 @@ from typing import Any
 
 import numpy as np
 import pyproj
-from geoarray import FrozenAttrs, GeoArray, GeoSwath
+from geoarray import VIEWING_ANGLES, FrozenAttrs, GeoArray, GeoSwath, Scene
 from geoarray.coords import LabelAxis, SpectralAxis
+from geocontracts import L1_RADIANCE_SCENE, TOA_SPECTRAL_RADIANCE
 
+from geoproducts._src.contracts import ProductContract
 from geoproducts._src.extras import require
 
 
 #: EMIT's no-data value for radiance and observation angles.
 FILL_VALUE = -9999.0
-#: The four angles ``obs=`` attaches, in this order, and the OBS band label
-#: each one is read from (matched on these leading words, case-insensitively).
+#: What `open_l1b` and `read_l1b` return, by name.
+CONTRACTS: dict[str, ProductContract] = {
+    name: ProductContract((L1_RADIANCE_SCENE,), "L1B")
+    for name in ("open_l1b", "read_l1b")
+}
+#: Factor from a file's radiance units to µW cm⁻² sr⁻¹ nm⁻¹. Files spell the
+#: units freely, so a spelling is looked up without case and separators.
+_TO_CANONICAL = {
+    "uw/cm2/sr/nm": 1.0,
+    "uwcm-2sr-1nm-1": 1.0,
+    "w/m2/sr/um": 0.1,
+    "wm-2sr-1um-1": 0.1,
+    "mw/m2/sr/nm": 0.1,
+    "mwm-2sr-1nm-1": 0.1,
+}
+#: The four angles of ``obs=``, in this order (that of
+#: `geoarray.VIEWING_ANGLES`), and the OBS band label each one is read from
+#: (matched on these leading words, case-insensitively).
 ANGLES: tuple[tuple[str, str], ...] = (
     ("solar_zenith", "to-sun zenith"),
     ("solar_azimuth", "to-sun azimuth"),
@@ -175,6 +194,18 @@ def _fill(hdf: Any, var: Any) -> float:
     return float(np.asarray(hdf.attr(var, "_FillValue", FILL_VALUE)).reshape(-1)[0])
 
 
+def _radiance_factor(units: Any) -> float:
+    """What multiplies a radiance in ``units`` to give µW cm⁻² sr⁻¹ nm⁻¹."""
+    spelling = str(units).lower().replace("µ", "u").replace("μ", "u")
+    spelling = re.sub(r"[\s^*.]+", "", spelling)
+    if spelling not in _TO_CANONICAL:
+        raise ValueError(
+            f"emit.open_l1b: cannot convert radiance in {units!r} to "
+            f"{TOA_SPECTRAL_RADIANCE.units!r}"
+        )
+    return _TO_CANONICAL[spelling]
+
+
 def _angles(
     xr: Any, dask_array: Any, hdf: Any, source: str, shape: tuple[int, int]
 ) -> Any:
@@ -220,11 +251,11 @@ def open_l1b(
     Nothing is read until the data is used: every variable is a dask array
     (``chunks="auto"``) whose blocks are read through `geocloud.hdf` (h5py,
     ranged reads for a remote file), and ``bands`` selects before any
-    read, so a CH₄
-    window of 2,100–2,450 nm reads about 50 of the 285 bands. Values are as
-    stored: −9999 marks bad radiance (``fill_value`` in the variable's
-    attrs), and the GLT keeps EMIT's 1-based indices with 0 for no pixel.
-    `read_l1b` turns the result into a `geoarray.GeoSwath`.
+    read, so a CH₄ window of 2,100–2,450 nm reads about 50 of the 285 bands.
+    Radiance is in µW cm⁻² sr⁻¹ nm⁻¹, converted when the file has other units; −9999
+    marks bad radiance (``fill_value`` in the variable's attrs), and the GLT
+    keeps EMIT's 1-based indices with 0 for no pixel. `read_l1b` turns the
+    result into a `geoarray.Scene`.
 
     Args:
         radiance: The L1B RAD NetCDF file: a local path or any URI
@@ -253,8 +284,8 @@ def open_l1b(
             h5py) is not installed.
         FileNotFoundError: A file does not exist.
         KeyError: A variable or attribute the granule needs is missing.
-        ValueError: ``bands`` selects nothing, or the files disagree on the
-            swath's size.
+        ValueError: ``bands`` selects nothing, the files disagree on the
+            swath's size, or the radiance has units that are not known here.
         IndexError: A band position is outside the granule.
 
     Example:
@@ -287,9 +318,14 @@ def open_l1b(
         index = _band_index(bands, wavelengths)
         shape = (int(var.shape[0]), int(var.shape[1]))
         data = _lazy(dask_array, rad, var, "radiance", index).transpose(2, 0, 1)
+        fill = _fill(hdf, var)
+        factor = _radiance_factor(hdf.attr(var, "units", TOA_SPECTRAL_RADIANCE.units))
+        if factor != 1.0:
+            data = dask_array.where(data == fill, data, data * np.float32(factor))
         rad_attrs = {
-            "units": hdf.attr(var, "units", "uW cm-2 sr-1 nm-1"),
-            "fill_value": _fill(hdf, var),
+            "units": TOA_SPECTRAL_RADIANCE.units,
+            "standard_name": TOA_SPECTRAL_RADIANCE.standard_name,
+            "fill_value": fill,
         }
         acquired_at = _acquired_at(hdf, f, rad)
 
@@ -348,8 +384,8 @@ def read_l1b(
     loc: str | Path | None = None,
     obs: str | Path | None = None,
     bands: slice | Sequence[int] | tuple[float, float] | None = None,
-) -> GeoSwath:
-    """Read an EMIT L1B radiance granule as a ``GeoSwath["band row col"]``.
+) -> Scene:
+    """Read an EMIT L1B radiance granule as a `geoarray.Scene`.
 
     The swath stays in sensor geometry: rows run along track and columns
     across, with lat and lon per pixel; nothing is resampled. The GLT comes
@@ -362,23 +398,27 @@ def read_l1b(
     Args:
         radiance: The L1B RAD NetCDF file (a local path or a URI).
         loc: The L1B LOC file, for lat / lon (see `open_l1b`).
-        obs: The L1B OBS file, for ``attrs["angles"]``.
+        obs: The L1B OBS file, for the scene's ``geometry``.
         bands: Band positions, or a ``(low, high)`` wavelength window in nm.
 
     Returns:
-        Radiance ``(C, H, W)`` float32 in µW cm⁻² sr⁻¹ nm⁻¹ with
-        ``fill_value`` −9999 (a pixel with the fill in any band is nodata), a
-        `SpectralAxis` with the band centres and FWHM in nm, and attrs:
+        A `Scene` with the granule's id and UTC time, ``sensor="EMIT"`` and,
+        with ``obs=``, its ``geometry``: a `GeoSwath` ``(4, H, W)`` in degrees
+        with the angles ``sza``, ``saa``, ``vza`` and ``vaa``.
+
+        Its ``data`` is a ``GeoSwath["band row col"]``: radiance
+        ``(C, H, W)`` float32 in µW cm⁻² sr⁻¹ nm⁻¹ (converted when the file
+        has other units) with ``fill_value`` −9999 (a pixel with the fill in
+        any band is nodata), a `SpectralAxis` with the band centres and FWHM
+        in nm, and attrs:
 
         - ``glt``: a `GeoArray` ``(2, H_g, W_g)`` int32 (``glt_x``, then
           ``glt_y``) on the map grid it indexes, fill 0;
         - ``glt_transform`` ``(a, b, c, d, e, f)`` and ``glt_crs`` (WKT),
           that grid;
         - ``granule_id``, ``acquired_at`` (a UTC ``datetime``),
-          ``wavelengths`` and ``fwhm`` (nm, per band), ``units``;
-        - with ``obs=``, ``angles``: a `GeoSwath` ``(4, H, W)`` in degrees
-          on the same lat / lon, its ``angle`` labels ``solar_zenith``,
-          ``solar_azimuth``, ``sensor_zenith``, ``sensor_azimuth``.
+          ``wavelengths`` and ``fwhm`` (nm, per band), ``units`` and
+          ``standard_name``.
 
         ``fwhm`` is not one of geoarray's per-band attrs keys, so a later
         band selection on the swath slices the `SpectralAxis` (and
@@ -388,8 +428,8 @@ def read_l1b(
         ImportError: The ``[emit]`` extra is not installed.
         FileNotFoundError: A file does not exist.
         KeyError: A variable or attribute the granule needs is missing.
-        ValueError: ``bands`` selects nothing, or the files disagree on the
-            swath's size.
+        ValueError: ``bands`` selects nothing, the files disagree on the
+            swath's size, or the radiance has units that are not known here.
         IndexError: A band position is outside the granule.
 
     Example:
@@ -398,7 +438,7 @@ def read_l1b(
         ...     "EMIT_L1B_RAD_001_20220827T060753_2223904_013.nc",
         ...     bands=(2100.0, 2450.0),
         ... )
-        >>> scene.dims  # doctest: +SKIP
+        >>> scene.data.dims  # doctest: +SKIP
         ('band', 'row', 'col')
     """
     ds = open_l1b(radiance, loc=loc, obs=obs, bands=bands).load()
@@ -425,19 +465,22 @@ def read_l1b(
         "wavelengths": wavelengths,
         "fwhm": fwhm,
         "units": rad.attrs["units"],
+        "standard_name": rad.attrs["standard_name"],
     }
+    geometry = None
     if "angles" in ds:
         angles = ds["angles"]
-        attrs["angles"] = GeoSwath(
+        # ANGLES lists the angles in the order of VIEWING_ANGLES
+        geometry = GeoSwath(
             np.asarray(angles.values),
             lat,
             lon,
             dims="angle row col",
-            coords=(LabelAxis("angle", tuple(map(str, ds["angle"].values))),),
+            coords=(LabelAxis("angle", VIEWING_ANGLES),),
             fill_value=angles.attrs["fill_value"],
             attrs=FrozenAttrs(units="degree"),
         )
-    return GeoSwath(
+    data = GeoSwath(
         np.asarray(rad.values),
         lat,
         lon,
@@ -451,4 +494,11 @@ def read_l1b(
         ),
         fill_value=rad.attrs["fill_value"],
         attrs=FrozenAttrs(attrs),
+    )
+    return Scene(
+        data=data,
+        geometry=geometry,
+        scene_id=attrs["granule_id"],
+        time=attrs["acquired_at"],
+        sensor="EMIT",
     )

@@ -11,8 +11,10 @@ from __future__ import annotations
 from typing import Any, Literal, get_args
 
 import numpy as np
+from geocontracts import Contract, Variable
 from radiomax.thermal import PlanckLinear, brightness_temperature_band
 
+from geoproducts._src.contracts import ProductContract, imager_contract
 from geoproducts.goes import constants
 from geoproducts.goes._src.base import ABIFile, Source
 from geoproducts.goes._src.metadata import abi_scalar
@@ -143,6 +145,11 @@ class Reader(ABIFile):
         }[self.calibration]
 
     @property
+    def contract(self) -> ProductContract:
+        """What the reads are, for this calibration (see `ProductContract`)."""
+        return imager_contract(self.calibration, self.units)
+
+    @property
     def calibration_coefficients(self) -> dict[str, float]:
         """The file's scaling and calibration coefficients (``NaN`` = n/a)."""
         rad = self._vars[0]
@@ -215,6 +222,13 @@ class QualityReader(ABIFile):
         self, source: Source, *, variables: tuple[str, ...] = ("DQF",)
     ) -> None:
         self._init_file(source, variables)
+
+    @property
+    def contract(self) -> ProductContract:
+        """Flags at the level of the data they describe (see `ProductContract`)."""
+        level = "L1" if self._provider_level == "L1b" else "L2"
+        flags = Variable("dqf", long_name="ABI data quality flag")
+        return ProductContract((Contract(level, flags, "scene"),), self._provider_level)
 
     @classmethod
     def _sharing(

@@ -17,7 +17,14 @@ from geocontracts._src.validation import (
     ValidationReport,
     validate_variable,
 )
-from geocontracts._src.variable import TOA_SPECTRAL_RADIANCE, Variable, resolve
+from geocontracts._src.variable import (
+    CH4_ENHANCEMENT,
+    TOA_SPECTRAL_RADIANCE,
+    U10,
+    V10,
+    Variable,
+    resolve,
+)
 
 
 class Level(StrEnum):
@@ -52,7 +59,11 @@ class Shape(StrEnum):
 
 
 _LAT_DIMS = frozenset({"lat", "latitude"})
-_COLLECTION_DIMS = frozenset({"obs", "station"})
+_COLLECTION_DIMS = frozenset({"obs", "station", "plume"})
+#: a swath's dims: a carrier's, and TROPOMI's
+_SWATH_DIMS = ({"row", "col"}, {"scanline", "ground_pixel"})
+#: `geoarray.coords.SpectralAxis` field -> the name a contract requires
+_SPECTRAL_FIELDS = {"wavelength_nm": "wavelengths", "fwhm_nm": "fwhm"}
 
 
 def _shapes(x: Any) -> tuple[Shape, ...]:
@@ -61,8 +72,8 @@ def _shapes(x: Any) -> tuple[Shape, ...]:
     ========================================  =================
     Dims                                      Shapes
     ========================================  =================
-    ``obs`` or ``station``                    collection
-    ``row col``                               scene
+    ``obs``, ``station`` or ``plume``         collection
+    ``row col``, ``scanline ground_pixel``    scene
     ``lat lon``                               field
     ``y x`` with more than one ``time``       field
     ``y x``                                   scene or field
@@ -71,7 +82,7 @@ def _shapes(x: Any) -> tuple[Shape, ...]:
     dims = tuple(x.dims)
     if _COLLECTION_DIMS.intersection(dims):
         return (Shape.COLLECTION,)
-    if {"row", "col"}.issubset(dims):
+    if any(swath.issubset(dims) for swath in _SWATH_DIMS):
         return (Shape.SCENE,)
     if _LAT_DIMS.intersection(dims):
         return (Shape.FIELD,)
@@ -80,6 +91,21 @@ def _shapes(x: Any) -> tuple[Shape, ...]:
             return (Shape.FIELD,)
         return (Shape.SCENE, Shape.FIELD)
     return ()
+
+
+def _coordinate_metadata(coords: Any) -> dict[str, Any]:
+    """What the coordinates of a carrier or an xarray object say, by name."""
+    if isinstance(coords, Mapping):  # xarray
+        named = dict(coords)
+        if "wavelength" in named:
+            named.setdefault("wavelengths", named["wavelength"])
+        return named
+    return {
+        name: getattr(axis, field)
+        for axis in coords
+        for field, name in _SPECTRAL_FIELDS.items()
+        if getattr(axis, field, None) is not None
+    }
 
 
 @dataclass(frozen=True)
@@ -136,8 +162,9 @@ class Contract:
         producer states: no array can prove them.
 
         Args:
-            x: A geoarray carrier, an :class:`xarray.DataArray`, or an
-                :class:`xarray.Dataset` that holds the variable by its name.
+            x: A geoarray carrier, a `geoarray.Scene` (its data is checked),
+                an :class:`xarray.DataArray`, or an :class:`xarray.Dataset`
+                that holds the variable by its name.
 
         Returns:
             A report whose issue codes name the field that fails:
@@ -153,17 +180,20 @@ class Contract:
         def fail(code: str, message: str) -> None:
             report.add(Issue(variable.name, Severity.ERROR, code, message))
 
+        if hasattr(x, "scene_id") and hasattr(x, "geometry"):  # a Scene
+            x = x.data
         if hasattr(x, "data_vars"):  # a Dataset
             if variable.name not in x.data_vars:
                 fail("missing_variable", f"not in {sorted(map(str, x.data_vars))}")
                 return report
-            metadata = {**x.coords, **x.attrs, **x[variable.name].attrs}
+            metadata = {
+                **_coordinate_metadata(x.coords),
+                **x.attrs,
+                **x[variable.name].attrs,
+            }
             x = x[variable.name]
         elif isinstance(getattr(x, "attrs", None), Mapping) and hasattr(x, "dims"):
-            # xarray's coords are a mapping by name; a carrier's metadata is
-            # all in its attrs
-            coords = x.coords if isinstance(x.coords, Mapping) else {}
-            metadata = {**coords, **x.attrs}
+            metadata = {**_coordinate_metadata(x.coords), **x.attrs}
         else:
             raise TypeError(
                 "Contract.check takes a geoarray carrier, a DataArray or a "
@@ -188,4 +218,13 @@ L1_RADIANCE_SCENE = Contract(
     variable=TOA_SPECTRAL_RADIANCE,
     shape="scene",
     requires=("wavelengths", "fwhm"),
+)
+
+#: a methane enhancement raster of one acquisition, as a matched filter gives
+L2_CH4_ENHANCEMENT_SCENE = Contract(level="L2", variable=CH4_ENHANCEMENT, shape="scene")
+
+#: ERA5's 10 m wind: one contract for each component
+L4_REANALYSIS_WIND: tuple[Contract, Contract] = (
+    Contract("L4", U10, "field", stage="reanalysis"),
+    Contract("L4", V10, "field", stage="reanalysis"),
 )

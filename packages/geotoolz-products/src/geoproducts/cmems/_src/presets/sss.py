@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
-from geocontracts import DENS, SEA_SURFACE_SALINITY, SOS, BBox
+from geocontracts import (
+    DENS,
+    SEA_SURFACE_SALINITY,
+    SOS,
+    BBox,
+    Level,
+    Stage,
+)
 
 from geoproducts._src.archive import DatasetInfo, DatasetKind
 
@@ -12,6 +19,9 @@ SSS_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-mob_glo_phy-sss_my_multi_P1D",
         source="cmems",
         title="MULTIOBS L4 — Global SSS + density (reprocessed, 0.125°, daily)",
+        level=Level.L4,
+        stage=Stage.REANALYSIS,
+        provider_level="L4",
         kind=DatasetKind.GRIDDED,
         variables=(SOS, DENS),
         spatial_coverage=BBox.global_(),
@@ -22,6 +32,9 @@ SSS_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-mob_glo_phy-sss_my_multi_P1M",
         source="cmems",
         title="MULTIOBS L4 — Global SSS + density (reprocessed, 0.125°, monthly)",
+        level=Level.L4,
+        stage=Stage.REANALYSIS,
+        provider_level="L4",
         kind=DatasetKind.GRIDDED,
         variables=(SOS, DENS),
         spatial_coverage=BBox.global_(),
@@ -32,6 +45,9 @@ SSS_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-mob_glo_phy-sss_nrt_multi_P1D",
         source="cmems",
         title="MULTIOBS L4 — Global SSS + density (NRT, 0.125°, daily)",
+        level=Level.L4,
+        stage=Stage.ANALYSIS,
+        provider_level="L4",
         kind=DatasetKind.GRIDDED,
         variables=(SOS, DENS),
         spatial_coverage=BBox.global_(),
@@ -41,6 +57,9 @@ SSS_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-mob_glo_phy-sss_nrt_multi_P1M",
         source="cmems",
         title="MULTIOBS L4 — Global SSS + density (NRT, 0.125°, monthly)",
+        level=Level.L4,
+        stage=Stage.ANALYSIS,
+        provider_level="L4",
         kind=DatasetKind.GRIDDED,
         variables=(SOS, DENS),
         spatial_coverage=BBox.global_(),
@@ -54,6 +73,9 @@ SSS_DATASETS: dict[str, DatasetInfo] = {
             "MULTIOBS L4 — Global SSS optimal interpolation "
             "(reprocessed, 0.25°, weekly)"
         ),
+        level=Level.L4,
+        stage=Stage.REANALYSIS,
+        provider_level="L4",
         kind=DatasetKind.GRIDDED,
         variables=(SOS,),
         spatial_coverage=BBox.global_(),
@@ -67,6 +89,8 @@ SSS_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-mob_glo_phy-sss_mynrt_smos-asc_P1D",
         source="cmems",
         title="SMOS L3 — Global SSS, ascending orbits (0.25°, daily)",
+        level=Level.L3,
+        provider_level="L3",
         kind=DatasetKind.GRIDDED,
         variables=(SEA_SURFACE_SALINITY,),
         spatial_coverage=BBox.global_(),
@@ -77,6 +101,8 @@ SSS_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-mob_glo_phy-sss_mynrt_smos-des_P1D",
         source="cmems",
         title="SMOS L3 — Global SSS, descending orbits (0.25°, daily)",
+        level=Level.L3,
+        provider_level="L3",
         kind=DatasetKind.GRIDDED,
         variables=(SEA_SURFACE_SALINITY,),
         spatial_coverage=BBox.global_(),

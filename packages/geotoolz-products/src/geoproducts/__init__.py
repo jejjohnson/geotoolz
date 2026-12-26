@@ -15,6 +15,10 @@ Public surface:
   ``read_from_center_coords``, band names and track; subclasses implement
   ``_read_window(PixelWindow)``. File formats and object storage come from
   geotoolz-cloud, through each reader's extra.
+- `ProductContract` — what a product holds: its level, quantities, units and
+  shape (`geocontracts.Contract`) and the provider's own level. A reader has
+  it as ``contract``, an archive dataset as ``DatasetInfo.contract``, and a
+  reader that is a function is in its subpackage's ``CONTRACTS``.
 - `stack` — several readers' bands on one reference grid.
 - Per-sensor / per-provider subpackages, each exposing ``Reader``,
   ``BANDS`` / ``CONSTANTS`` and ``presets`` (keyword arguments for geoops
@@ -24,8 +28,8 @@ Public surface:
   ``himawari`` Himawari-8 / -9 AHI HSD segments and L2 cloud products,
   both finding them in NOAA's public buckets; ``sentinel1`` reads a
   Sentinel-1 GRD SAFE product into its annotation and calibration arrays and
-  a `geoarray.GeoSwath` of digital numbers; ``emit`` reads an EMIT L1B
-  radiance granule into a `geoarray.GeoSwath` in sensor geometry, with its
+  a `geoarray.Scene` of digital numbers; ``emit`` reads an EMIT L1B
+  radiance granule into a `geoarray.Scene` in sensor geometry, with its
   GLT (``[emit]`` extra).
 - Archive services, each a `DataSource` that turns a request into the
   service's own query and opens an `xarray.Dataset`: ``cmems`` (Copernicus
@@ -57,6 +61,7 @@ from geoproducts import (
 from geoproducts._src.archive import DatasetInfo, DatasetKind, DataSource
 from geoproducts._src.base import ProductReader
 from geoproducts._src.catalog import CATALOG, CatalogEntry, all_entries, describe
+from geoproducts._src.contracts import ProductContract
 from geoproducts._src.request import Request
 from geoproducts._src.stack import stack
 from geoproducts._src.station import Station, StationCollection
@@ -70,6 +75,7 @@ __all__ = [
     "DataSource",
     "DatasetInfo",
     "DatasetKind",
+    "ProductContract",
     "ProductReader",
     "Request",
     "Station",

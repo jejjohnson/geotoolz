@@ -42,6 +42,7 @@ from geocontracts import (
     WIND_SPEED_OF_GUST,
     WIND_SPEED_OF_GUST_DAILY,
     BBox,
+    Level,
 )
 
 from geoproducts._src.archive import DatasetInfo, DatasetKind
@@ -72,6 +73,7 @@ AEMET_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="aemet_daily",
         source="aemet",
         title="AEMET — daily climatological values",
+        level=Level.L2,
         kind=DatasetKind.STATIONS,
         variables=(
             AIR_TEMPERATURE_DAILY_MEAN,
@@ -98,6 +100,7 @@ AEMET_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="aemet_hourly",
         source="aemet",
         title="AEMET — hourly conventional observations",
+        level=Level.L2,
         kind=DatasetKind.STATIONS,
         variables=(
             AIR_TEMPERATURE,
@@ -132,6 +135,7 @@ AEMET_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="aemet_monthly",
         source="aemet",
         title="AEMET — monthly and annual climatological aggregates",
+        level=Level.L3,
         kind=DatasetKind.STATIONS,
         variables=(
             AIR_TEMPERATURE_DAILY_MEAN,
@@ -159,6 +163,7 @@ AEMET_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="aemet_normals",
         source="aemet",
         title="AEMET — climate normals (1981-2010)",
+        level=Level.L5,
         kind=DatasetKind.STATIONS,
         variables=(
             AIR_TEMPERATURE_DAILY_MEAN,

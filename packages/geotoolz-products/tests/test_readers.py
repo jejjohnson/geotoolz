@@ -28,6 +28,7 @@ def test_public_surface() -> None:
         "DataSource",
         "DatasetInfo",
         "DatasetKind",
+        "ProductContract",
         "ProductReader",
         "Request",
         "Station",

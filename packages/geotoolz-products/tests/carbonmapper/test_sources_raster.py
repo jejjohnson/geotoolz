@@ -374,3 +374,12 @@ def test_cmsourceraster_reads_return_geoarrays():
     assert isinstance(warped, GeoArray)
     assert warped.crs.to_epsg() == 4326
     assert Affine(*warped.grid.transform).a > 0
+
+
+def test_the_source_mask_and_a_plume_have_contracts():
+    from geoproducts.carbonmapper import CONTRACTS
+
+    g = _utm_grid()
+    mask = CMSourceRaster(sources=[Point(-105.0, 36.0)], **g).load()
+    assert CONTRACTS["CMSourceRaster"].check(mask).issues == []
+    assert CONTRACTS["CMPlumeImage"].provider_level == "L3A"
