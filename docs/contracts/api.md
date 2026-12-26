@@ -94,6 +94,7 @@ Each entry of `REGISTRY` can also be imported by its name, as in
 | `SURFACE_SNOW_THICKNESS` | `surface_snow_thickness` | `surface_snow_thickness` | cm |
 | `T` | `t` | `air_temperature` | K |
 | `T2M` | `t2m` | `air_temperature` | K |
+| `THETAO` | `thetao` | `sea_water_potential_temperature` | degrees_C |
 | `TOA_BRIGHTNESS_TEMPERATURE` | `toa_brightness_temperature` | `toa_brightness_temperature` | K |
 | `TOA_REFLECTANCE_FACTOR` | `toa_reflectance_factor` |  | 1 |
 | `TOA_SPECTRAL_RADIANCE` | `toa_spectral_radiance` | `toa_outgoing_radiance_per_unit_wavelength` | uW cm-2 sr-1 nm-1 |

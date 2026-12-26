@@ -5,7 +5,7 @@ from __future__ import annotations
 from geocontracts import (
     SO,
     SSH,
-    SST,
+    THETAO,
     UO,
     VO,
     BBox,
@@ -24,7 +24,7 @@ PHY_DATASETS: dict[str, DatasetInfo] = {
         level=Level.L4,
         stage=Stage.REANALYSIS,
         kind=DatasetKind.GRIDDED,
-        variables=(SST, SSH, UO, VO, SO),
+        variables=(THETAO, SSH, UO, VO, SO),
         spatial_coverage=BBox.global_(),
         temporal_coverage=("1993-01-01", "present"),
         license="Copernicus Marine Service",

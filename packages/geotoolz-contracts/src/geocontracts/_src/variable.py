@@ -85,6 +85,18 @@ SST = Variable(
     cmap="RdYlBu_r",
 )
 
+# GLORYS temperature at every depth, in Celsius. The units are spelled as the
+# files spell them, so a file meets the contract as it is.
+THETAO = Variable(
+    name="thetao",
+    standard_name="sea_water_potential_temperature",
+    long_name="Sea water potential temperature",
+    units="degrees_C",
+    aliases={"cmems": "thetao"},
+    valid_range=(-3.0, 45.0),
+    cmap="RdYlBu_r",
+)
+
 # CMEMS observation products use the CF standard_name as the file variable
 # (sea_surface_temperature) instead of the model alias (thetao). Used by
 # the SST L3 single-sensor groups and the ODYSSEA L3S multi-sensor product.
@@ -1435,6 +1447,7 @@ REGISTRY: dict[str, Variable] = {
     v.name: v
     for v in (
         SST,
+        THETAO,
         SST_OBS,
         ANALYSED_SST,
         SSH,
