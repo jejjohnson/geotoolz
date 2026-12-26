@@ -304,8 +304,9 @@ def gaussian_map_scores(
     Raises:
         ValueError: If a standard deviation is negative or has the unit of a variance
             (``m2``, ``m^2``), if the coordinates differ, if a map lacks a dim of
-            ``ref``, if ``dim`` is not a dim of the inputs, if a level is not in ``(0,
-            1]``, or if ``pit_bins`` is less than 1.
+            ``ref``, if ``dim`` is not a dim of the inputs, if a dim that is left is
+            named ``level`` or ``pit_bin``, if a level is not in ``(0, 1]``, or if
+            ``pit_bins`` is less than 1.
 
     References:
         Gneiting and Raftery (2007), Strictly proper scoring rules, prediction, and
@@ -346,6 +347,12 @@ def gaussian_map_scores(
     dims = list(mu.dims) if dim is None else _normalize_dim(dim)
     if missing := [d for d in dims if d not in mu.dims]:
         raise ValueError(f"'dim' {missing} not in the inputs' dims {tuple(mu.dims)}.")
+
+    if taken := {"level", "pit_bin"} & (set(mu.dims) - set(dims)):
+        raise ValueError(
+            f"the inputs have a dim {sorted(taken)} that the scores use: rename it, "
+            "for example to 'pressure'."
+        )
 
     error = y - mu
     spread = (sigma_map**2 + sigma_noise**2) ** 0.5

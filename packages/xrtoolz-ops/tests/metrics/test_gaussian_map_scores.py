@@ -139,6 +139,10 @@ def test_bad_arguments_raise(honest) -> None:
     with pytest.raises(ValueError, match="that no map has"):
         noise = xr.DataArray([NOISE], dims="time")
         gaussian_map_scores(mean, std, ref, noise_std=noise)
+    pressures = [x.expand_dims(level=2) for x in (mean, std, ref)]
+    with pytest.raises(ValueError, match="rename it"):
+        gaussian_map_scores(*pressures, noise_std=NOISE, dim="points")
+    assert int(gaussian_map_scores(*pressures, noise_std=NOISE)["count"]) == 2 * N
     here = mean.assign_coords(points=np.arange(N))
     with pytest.raises(ValueError):
         shifted = ref.assign_coords(points=np.arange(N) + 1)
