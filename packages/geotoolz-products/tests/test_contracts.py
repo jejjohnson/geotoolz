@@ -127,6 +127,24 @@ def test_the_level_is_what_the_data_holds_and_the_label_is_kept() -> None:
     assert [(c.level, c.shape) for c in declared.contracts] == [("L2", "collection")]
 
 
+def test_glorys_temperature_is_potential_temperature_in_celsius() -> None:
+    xr = pytest.importorskip("xarray")
+    # the attributes and a value of a file, read on 26 Dec 2026 at 60 W, 35 N
+    thetao = xr.DataArray(
+        np.full((1, 1, 2, 2), 22.3),
+        dims=("time", "depth", "latitude", "longitude"),
+        attrs={
+            "standard_name": "sea_water_potential_temperature",
+            "units": "degrees_C",
+        },
+    )
+    glorys = geoproducts.describe("glorys12.daily").contract
+    assert glorys.check(xr.Dataset({"thetao": thetao})).issues == []
+    kelvin = (thetao + 273.15).assign_attrs(thetao.attrs, units="K")
+    report = glorys.check(xr.Dataset({"thetao": kelvin}))
+    assert "wrong_units" in {issue.code for issue in report.errors()}
+
+
 class TestToyReaders:
     TIME = datetime(2026, 12, 26, 10, 30, tzinfo=UTC)
 
