@@ -491,7 +491,12 @@ def _spacing(axis: np.ndarray) -> np.ndarray:
 
 
 def _edge_distance(offset: np.ndarray, width: np.ndarray) -> np.ndarray:
-    """Distance of cell centres from the nearest outer face of their patch."""
+    """Distance of cell centres from the nearest outer face of their patch.
+
+    Infinite on an axis of one cell, which has no neighbour and no known width.
+    """
+    if not width.any():
+        return np.full(offset.shape, np.inf)
     low, high = (offset - 0.5 * width).min(), (offset + 0.5 * width).max()
     return np.minimum(offset - low, high - offset)
 

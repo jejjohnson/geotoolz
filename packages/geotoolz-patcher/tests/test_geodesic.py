@@ -187,6 +187,17 @@ def test_two_columns_are_a_region_and_not_the_whole_circle():
         assert box.neighborhood(domain, anchor).shape == (2, 2)
 
 
+def test_a_grid_of_one_latitude_comes_back():
+    lon = np.arange(-180.0, 180.0)
+    values = np.cos(np.deg2rad(lon))[None]
+    field = XarrayField(
+        xr.DataArray(values, dims=("lat", "lon"), coords={"lat": [0.0], "lon": lon})
+    )
+    patcher = _patcher()
+    joined = patcher.merge(patcher.split(field), field.domain)
+    np.testing.assert_allclose(np.asarray(joined), values, atol=1e-12)
+
+
 def test_a_whole_circle_begins_at_its_far_side():
     lat, lon = np.arange(60.0, 90.0), np.arange(0.0, 360.0)
     cells = spatial.geometry.GeodesicBox(size_km=1000.0).neighborhood(
