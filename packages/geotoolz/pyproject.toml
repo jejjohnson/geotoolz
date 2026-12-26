@@ -25,13 +25,13 @@ classifiers = [
 dependencies = [
     # geoops' base became slim (#538): these four extras are what its base
     # installed before, so `pip install geotoolz` installs the same set.
-    "geotoolz-ops[raster,vector,morph,sensors]>=0.12",
-    "geotoolz-patcher>=0.12",
-    "geotoolz-catalog>=0.7",
-    "geotoolz-cloud>=0.6",
-    "geotoolz-products>=0.6",
-    "geotoolz-array>=0.3.0",
-    "geotoolz-contracts>=0.0.0",
+    "geotoolz-ops[raster,vector,morph,sensors]>=0.22.0",
+    "geotoolz-patcher>=0.17.1",
+    "geotoolz-catalog>=0.9.2",
+    "geotoolz-cloud>=0.7.2",
+    "geotoolz-products>=0.9.0",
+    "geotoolz-array>=0.6.3",
+    "geotoolz-contracts>=0.2.0",
 ]
 
 # Extras forward to the package that owns them, so `pip install

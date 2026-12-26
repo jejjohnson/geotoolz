@@ -122,7 +122,7 @@ gee = ["earthengine-api>=0.1.380"]
 patch = [
     "geotoolz-array[georeader]>=0.3.0",
     "georeader-spaceml>=2.1",
-    "geotoolz-patcher>=0.12",
+    "geotoolz-patcher>=0.17.1",
 ]
 # H3 cells for `geocatalog.coverage` (`counts`, `aggregate`); 4.1 is the
 # first release with `geo_to_cells`.

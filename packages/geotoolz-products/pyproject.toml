@@ -25,7 +25,7 @@ dependencies = [
     # return a `geoarray.GeoArray`. The [georeader] extra brings the adapter
     # (`from_georeader` / `source_to_georeader` / `source_from_georeader`)
     # used at the engine boundary below.
-    "geotoolz-array[georeader]>=0.3.0",
+    "geotoolz-array[georeader]>=0.6.3",
     # The internal engine only, never in the public API: `georeader.read`
     # (map-coordinate windows, reprojection in `stack`), `RasterioReader`
     # (Carbon Mapper GeoTIFFs) and `georeader.rasterize`; >=2.1 for the
@@ -34,11 +34,11 @@ dependencies = [
     "numpy>=1.26",
     # The types of a request (BBox, TimeRange, the CF Variable registry),
     # shared with the operators, and the tables behind them.
-    "geotoolz-contracts>=0.0.0",
+    "geotoolz-contracts>=0.2.0",
     "pandas>=2.1",
     # Brightness temperatures and the geostationary disk (NumPy-only; JAX stays optional in radiomax), on geophysix's records.
-    "radiomax>=0.0.15",
-    "geophysix>=0.0.4",
+    "radiomax>=0.0.19",
+    "geophysix>=0.0.16",
     # `georeader.geotensor` imports `Self` from typing_extensions without
     # declaring it (upstream packaging bug in >=2.1).
     "typing-extensions>=4.0",
@@ -78,11 +78,11 @@ carbonmapper = [
     "pandas>=2.1",
 ]
 # Copernicus Marine (``geoproducts.cmems``).
-cmems = ["copernicusmarine>=2.0", "geotoolz-contracts[xarray]>=0.0.0"]
+cmems = ["copernicusmarine>=2.0", "geotoolz-contracts[xarray]>=0.2.0"]
 # Climate Data Store reanalysis (``geoproducts.cds``). cdsapi is a thin HTTP
 # client; CDSSource requests NetCDF and reads the cached file back with
 # xarray, so the extra brings a NetCDF backend too.
-cds = ["cdsapi>=0.7", "geotoolz-contracts[xarray]>=0.0.0", "netcdf4>=1.6"]
+cds = ["cdsapi>=0.7", "geotoolz-contracts[xarray]>=0.2.0", "netcdf4>=1.6"]
 # CDS in-situ land and marine stations, and the GeoParquet CDSInsituArchive.
 cds-insitu = [
     "geotoolz-products[cds]",
@@ -96,7 +96,7 @@ grib = ["cfgrib>=0.9"]
 # AEMET OpenData (``geoproducts.aemet``) and the GeoParquet AemetArchive;
 # netcdf4 because AemetSource.download() writes with to_netcdf().
 aemet = [
-    "geotoolz-contracts[xarray]>=0.0.0",
+    "geotoolz-contracts[xarray]>=0.2.0",
     "httpx>=0.28.1",
     "geopandas>=1.1.3",
     "pyarrow>=24.0.0",
@@ -105,10 +105,10 @@ aemet = [
 ]
 # L2 files on disk (``geoproducts.local``): xarray with a NetCDF backend, and
 # pyproj to geolocate the projected AVIRIS-3 rasters.
-local = ["geotoolz-contracts[xarray]>=0.0.0", "netcdf4>=1.6", "pyproj>=3.6"]
+local = ["geotoolz-contracts[xarray]>=0.2.0", "netcdf4>=1.6", "pyproj>=3.6"]
 # GEBCO and ETOPO bathymetry (``geoproducts.gebco``), read over OPeNDAP with the
 # netCDF library.
-gebco = ["geotoolz-contracts[xarray]>=0.0.0", "netcdf4>=1.6"]
+gebco = ["geotoolz-contracts[xarray]>=0.2.0", "netcdf4>=1.6"]
 
 [project.urls]
 Repository = "https://github.com/jejjohnson/geotoolz"

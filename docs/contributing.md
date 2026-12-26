@@ -231,6 +231,7 @@ Commit messages follow the [Conventional Commits](https://www.conventionalcommit
 
 `pipekit-ops` (with `pipekit-array` and `pipekit-train`) is pulled from GitHub (not PyPI) and pinned to a release tag in the root `pyproject.toml` under `[tool.uv.sources]`, so the `Operator` contract geotoolz is written against is the one that is installed and tested. To move it:
 
-1. Pick a pipekit release tag and set it as `tag = "<tag>"` on all three sources. They must share one tag: pipekit's packages point at each other at the same commit, so per-package tags make uv report conflicting URLs for `pipekit-ops`.
-2. Raise the `pipekit-ops>=X.Y.Z` floor in `packages/geotoolz-array/pyproject.toml`, `packages/geotoolz-ops/pyproject.toml` and `packages/geotoolz-patcher/pyproject.toml` (and the `pipekit-array` / `pipekit-train` floors) if the new release is required.
-3. Run `uv lock --upgrade-package pipekit-ops`, then the full pre-commit checklist.
+1. Release `geophysix`, `radiomax`, `gridax` and `diagnostix` with the new tag first, in that order, and move their tags here too. uv refuses two tags of one repository, and an override here would not reach a project that installs a geotoolz release.
+2. Pick that pipekit release tag and set it as `tag = "<tag>"` on all three sources. They must share one tag: pipekit's packages point at each other at the same commit, so per-package tags make uv report conflicting URLs for `pipekit-ops`.
+3. Raise the `pipekit-ops>=X.Y.Z` floor in `packages/geotoolz-array/pyproject.toml`, `packages/geotoolz-ops/pyproject.toml` and `packages/geotoolz-patcher/pyproject.toml` (and the `pipekit-array` / `pipekit-train` floors) if the new release is required.
+4. Run `uv lock --upgrade-package pipekit-ops`, then the full pre-commit checklist.
