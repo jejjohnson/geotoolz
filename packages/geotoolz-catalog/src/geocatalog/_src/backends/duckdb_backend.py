@@ -508,10 +508,14 @@ class DuckDBGeoCatalog:
             # `hive_partitioning` is conditional: enabling it on a single
             # file under a `key=value` directory would inject a synthetic
             # partition column into the schema.
+            # `union_by_name` types each column over all the shards: from the
+            # first alone, one that is all null there cannot hold the others'
+            # values (#1048). It reads every footer, as the version check did.
             relation = retry_transient_io(
                 con.read_parquet,
                 source_str,
                 hive_partitioning=partitioned,
+                union_by_name=partitioned,
                 retries=retries,
             )
             # Inside the cleanup block: a stored `_backend` the constructor
