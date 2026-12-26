@@ -172,6 +172,9 @@ def test_along_track_goes_round_the_earth(west: float) -> None:
     op = AlongTrack(track, coords=("lat", "lon"), wrap_lon="lon")
     xr.testing.assert_allclose(op(da), out)
     assert op.get_config()["wrap_lon"] == "lon"
+    # a lazy map in one chunk stays one
+    lazy = along_track(da.chunk(), track, coords=("lat", "lon"), wrap_lon="lon")
+    np.testing.assert_allclose(lazy, out)
     # the values stay at the track's own longitudes
     np.testing.assert_array_equal(out["lon"], seen)
     # without it a longitude is a plain number

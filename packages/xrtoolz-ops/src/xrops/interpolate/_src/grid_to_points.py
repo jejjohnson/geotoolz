@@ -344,7 +344,11 @@ def _around(
     if axis.size > 2 and whole_circle(axis, "spherical"):
         first = da.isel({lon: [int(axis.argmin())]})
         first = first.assign_coords({lon: first[lon] + 360.0})
+        one_chunk = len(da.chunksizes.get(lon, ())) == 1
         da = xr.concat([da.sortby(lon), first], dim=lon)
+        if one_chunk:
+            # the added column is a chunk of its own, which sampling refuses
+            da = da.chunk({lon: -1})
     return da, track.assign({lon: inside})
 
 
