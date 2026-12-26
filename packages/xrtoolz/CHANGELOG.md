@@ -28,6 +28,13 @@
 
 * `xrtoolz.geo.{cyclical_encode, fourier_features, positional_encoding, random_fourier_features, lat_90_to_180, lat_180_to_90, lon_180_to_360, lon_360_to_180, encode_time_cyclical, encode_time_ordinal, time_rescale, time_unrescale}` — moved to `xrtoolz.transforms.encoders` (D8). The legacy paths still resolve via PEP-562 with a `DeprecationWarning` for one release; removal scheduled for the next minor.
 
+## [0.6.1](https://github.com/jejjohnson/geotoolz/compare/xrtoolz-v0.6.0...xrtoolz-v0.6.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **deps:** install a release from another project without overrides ([#1053](https://github.com/jejjohnson/geotoolz/issues/1053)) ([4c90993](https://github.com/jejjohnson/geotoolz/commit/4c90993c580fa8f8cfe4dbc75898fcc0ffcf766d))
+
 ## [0.6.0](https://github.com/jejjohnson/geotoolz/compare/xrtoolz-v0.5.0...xrtoolz-v0.6.0) (2026-12-26)
 
 
