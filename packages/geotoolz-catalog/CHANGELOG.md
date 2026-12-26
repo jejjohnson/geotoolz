@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.2](https://github.com/jejjohnson/geotoolz/compare/geotoolz-catalog-v0.9.1...geotoolz-catalog-v0.9.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **catalog:** read a partitioned directory without duckdb ([#1045](https://github.com/jejjohnson/geotoolz/issues/1045)) ([777b380](https://github.com/jejjohnson/geotoolz/commit/777b380cd449d09617a2f2ebd618ac81abd4eb27))
+* **catalog:** read shards whose first one has an all-null column ([#1050](https://github.com/jejjohnson/geotoolz/issues/1050)) ([13451c8](https://github.com/jejjohnson/geotoolz/commit/13451c875f439c1cf4ef93f947ccd1a35447a051))
+
 ## [0.9.1](https://github.com/jejjohnson/geotoolz/compare/geotoolz-catalog-v0.9.0...geotoolz-catalog-v0.9.1) (2026-12-25)
 
 

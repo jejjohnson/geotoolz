@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.11.0](https://github.com/jejjohnson/geotoolz/compare/xrtoolz-ops-v0.10.0...xrtoolz-ops-v0.11.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* **xrops:** the [functax] extra of xrtoolz-ops and xrtoolz is gone. Nothing behind it needs JAX any more; the base install has all of it.
+
+### Features
+
+* patch the globe in km and score global maps by regime ([#1040](https://github.com/jejjohnson/geotoolz/issues/1040)) ([36e30c8](https://github.com/jejjohnson/geotoolz/commit/36e30c810fb1bc971bbcfc6a90b472d12be00d31))
+* **patcher:** cut boxes in km from a lon-lat grid, across the date line ([#1037](https://github.com/jejjohnson/geotoolz/issues/1037)) ([36e30c8](https://github.com/jejjohnson/geotoolz/commit/36e30c810fb1bc971bbcfc6a90b472d12be00d31))
+* **xrops:** add events as objects, their labels and their matches ([#1021](https://github.com/jejjohnson/geotoolz/issues/1021)) ([d82a3f6](https://github.com/jejjohnson/geotoolz/commit/d82a3f67e272c28d60ff56ac100739758baabef3))
+* **xrops:** detect eddies and fronts ([#1023](https://github.com/jejjohnson/geotoolz/issues/1023)) ([46cf520](https://github.com/jejjohnson/geotoolz/commit/46cf520d0bd43eacbb55f1c0d98a886071ef5ff0))
+* **xrops:** detect marine heatwaves ([#1024](https://github.com/jejjohnson/geotoolz/issues/1024)) ([0e927bd](https://github.com/jejjohnson/geotoolz/commit/0e927bdb7bb2e2f6ac386cfae9dca928308627f7))
+* **xrops:** release particles at several times in one run ([#1001](https://github.com/jejjohnson/geotoolz/issues/1001)) ([20d5c3a](https://github.com/jejjohnson/geotoolz/commit/20d5c3a42cb3cf2d4319b598a02ce8917083bc93))
+* **xrops:** score a map's error bars against observations ([#1041](https://github.com/jejjohnson/geotoolz/issues/1041)) ([866ea33](https://github.com/jejjohnson/geotoolz/commit/866ea33efd915ff6ce623703defb1dff4c375397)), refs [#994](https://github.com/jejjohnson/geotoolz/issues/994)
+* **xrops:** score global maps by regime, against drifters and at seams ([#1038](https://github.com/jejjohnson/geotoolz/issues/1038)) ([36e30c8](https://github.com/jejjohnson/geotoolz/commit/36e30c810fb1bc971bbcfc6a90b472d12be00d31))
+* **xrops:** score matched events and add object properties ([#1022](https://github.com/jejjohnson/geotoolz/issues/1022)) ([ea9fe2a](https://github.com/jejjohnson/geotoolz/commit/ea9fe2a34123ed264c00b98d487c99467eafd31c))
+* **xrops:** score sea-level maps the way the mapping challenges do ([#1009](https://github.com/jejjohnson/geotoolz/issues/1009)) ([e13f4ad](https://github.com/jejjohnson/geotoolz/commit/e13f4ad5bc9b4a748a958de8f0bbc706b6c0260a)), refs [#988](https://github.com/jejjohnson/geotoolz/issues/988) [#989](https://github.com/jejjohnson/geotoolz/issues/989) [#990](https://github.com/jejjohnson/geotoolz/issues/990) [#991](https://github.com/jejjohnson/geotoolz/issues/991) [#992](https://github.com/jejjohnson/geotoolz/issues/992) [#993](https://github.com/jejjohnson/geotoolz/issues/993)
+* **xrops:** score the events of two products in one call ([#1032](https://github.com/jejjohnson/geotoolz/issues/1032)) ([ad7e440](https://github.com/jejjohnson/geotoolz/commit/ad7e4409f705af4b2eda3e94223f226ebf291821))
+
+
+### Bug Fixes
+
+* **xrops:** declare bottleneck, which fillnan_temporal needs for max_gap ([#1029](https://github.com/jejjohnson/geotoolz/issues/1029)) ([2a0fb21](https://github.com/jejjohnson/geotoolz/commit/2a0fb21b0ac4008aeefede28438d6e8548ca1d15))
+* **xrops:** make the identity of sampling operators see their coordinates ([#1036](https://github.com/jejjohnson/geotoolz/issues/1036)) ([b37d4c2](https://github.com/jejjohnson/geotoolz/commit/b37d4c282e56520873e63912f7e7ecc2e48d8cd6))
+
+
+### Performance Improvements
+
+* **xrops:** release the buoys of drifter_separation together ([#1011](https://github.com/jejjohnson/geotoolz/issues/1011)) ([083f7f0](https://github.com/jejjohnson/geotoolz/commit/083f7f0412dea89282b1dda781b04ba29f5b0650)), refs [#1000](https://github.com/jejjohnson/geotoolz/issues/1000)
+* **xrops:** time regions with tracerax's region_time ([#1020](https://github.com/jejjohnson/geotoolz/issues/1020)) ([17d8117](https://github.com/jejjohnson/geotoolz/commit/17d81174e0a3b9692e28212a2b76f36fa9c984aa))
+
+
+### Code Refactoring
+
+* **xrops:** weigh scattered neighbours on SciPy, without JAX ([#1018](https://github.com/jejjohnson/geotoolz/issues/1018)) ([1f4ab13](https://github.com/jejjohnson/geotoolz/commit/1f4ab13178163d45f36acf8e39dac26af03f7d1a))
+
 ## [0.10.0](https://github.com/jejjohnson/geotoolz/compare/xrtoolz-ops-v0.9.0...xrtoolz-ops-v0.10.0) (2026-12-25)
 
 

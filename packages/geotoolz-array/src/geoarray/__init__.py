@@ -131,7 +131,7 @@ from geoarray._src.scene import VIEWING_ANGLES, Scene
 from geoarray._src.source import AsyncRasterSource, RasterSource
 
 
-__version__ = "0.6.2"  # x-release-please-version
+__version__ = "0.6.3"  # x-release-please-version
 
 #: names that live in the [xarray] extra, loaded on first use
 _XARRAY_NAMES = ("from_dataset", "from_datatree", "to_dataset", "to_datatree")
