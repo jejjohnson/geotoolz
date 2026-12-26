@@ -24,7 +24,21 @@ if TYPE_CHECKING:
     from jaxtyping import Bool, Float, Int, Num
 
 
-__all__ = ["ReadOut", "Stencil", "pixel_stencil", "read_out", "spline_coefficients"]
+__all__ = [
+    "EXTENSION_SWEEPS",
+    "ReadOut",
+    "Stencil",
+    "extend_valid",
+    "pixel_stencil",
+    "read_out",
+    "spline_coefficients",
+]
+
+# Sweeps of `extend_valid`, and of the warp's version on JAX. On the 0-2500 m DEM
+# of #896 the valid pixels beside a 24 px hole are 66 m off with zeros in the hole,
+# 0.43 m after 32 sweeps, and 0.14 m after 64, where the exact Laplace fill gives
+# 0.16 m.
+EXTENSION_SWEEPS = 64
 
 
 class Stencil(NamedTuple):
@@ -91,11 +105,20 @@ class ReadOut(NamedTuple):
     prefilter: bool
 
     def __call__(self, image: Num[np.ndarray, "h w"]) -> Float[np.ndarray, " obs"]:
-        """H 𝒮 y; a position off the raster reads NaN."""
+        """H 𝒮 y; a position off the raster, or that reads a NaN pixel, reads NaN."""
         source = image.astype(np.float64)
-        if self.prefilter:
-            source = spline_coefficients(source)
-        return np.where(self.valid, self.matrix @ source.ravel(), np.nan)
+        if not self.prefilter:
+            return np.where(self.valid, self.matrix @ source.ravel(), np.nan)
+        # 𝒮 filters whole lines, so one NaN would reach every pixel: fill the
+        # missing ones for it, and mark the positions whose taps are missing
+        missing = np.isnan(source)
+        supported = self.valid
+        if missing.any():
+            source = extend_valid(np.where(missing, 0.0, source), ~missing)
+            # β³ ≥ 0, so a sum of 0 is no missing tap with weight above 0
+            supported = supported & (self.matrix @ missing.ravel() == 0)
+        values = self.matrix @ spline_coefficients(source).ravel()
+        return np.where(supported, values, np.nan)
 
     def adjoint(self, values: Num[np.ndarray, " obs"]) -> Float[np.ndarray, "h w"]:
         """𝒮ᵀ Hᵀ z; a position off the raster adds nothing."""
@@ -154,6 +177,38 @@ def spline_coefficients(image: Num[np.ndarray, "*batch h w"]) -> np.ndarray:
             coefficients, order=3, axis=axis, mode="mirror"
         )
     return coefficients
+
+
+def extend_valid(
+    data: Num[np.ndarray, "*batch h w"], valid: Bool[np.ndarray, "*#batch h w"]
+) -> Float[np.ndarray, "*batch h w"]:
+    """``data`` with its nodata filled smoothly from the valid pixels around it.
+
+    `geoops.geom._src.warp._extend_valid` on NumPy, sweeping the nodata pixels
+    alone: each sweep sets them to the mean of their known neighbours. The values
+    at nodata are not used, but must be finite.
+    """
+    height, width = data.shape[-2:]
+    border = [(0, 0)] * (data.ndim - 2) + [(1, 1), (1, 1)]
+    # a border of pixels that are never known, so every neighbour exists
+    extended = np.pad(data.astype(np.result_type(data, np.float64)), border)
+    known = np.pad(np.broadcast_to(valid, data.shape), border)
+    steps = (-(width + 2), width + 2, -1, 1)
+    for index in np.ndindex(data.shape[:-2]):
+        values = extended[index].reshape(-1)
+        is_known = known[index].astype(np.float64).reshape(-1)
+        hole = np.zeros((height + 2, width + 2), dtype=bool)
+        hole[1:-1, 1:-1] = is_known.reshape(hole.shape)[1:-1, 1:-1] == 0
+        pixels = np.flatnonzero(hole)
+        if pixels.size == 0:
+            continue
+        neighbours = [pixels + step for step in steps]
+        for _ in range(EXTENSION_SWEEPS):
+            total = sum(values.take(neighbour) for neighbour in neighbours)
+            count = sum(is_known.take(neighbour) for neighbour in neighbours)
+            values[pixels] = total / np.maximum(count, 1)
+            is_known[pixels] = count > 0
+    return extended[..., 1:-1, 1:-1]
 
 
 def _axis_taps(

@@ -86,6 +86,22 @@ def test_flat_scene_gives_beta0_tan_theta_and_no_mask(
     assert np.all(mask == 0.0)
 
 
+@pytest.mark.parametrize("scheme", ["cubic", "cubic_spline"])
+def test_the_wide_schemes_flatten_too(scheme: str) -> None:
+    """Radar pixels no facet reaches cost the cells that read them, not all (#1015).
+
+    Measured on this scene: within 4e-6 of beta0 tan(theta) for both schemes.
+    """
+    scene = sar.scene(sar.dem_heights(60))
+    gamma0 = np.asarray(_correct(scene, scheme=scheme).data)[0]
+    _, _, theta = _cell_geometry(scene[0], scene[1])
+    want = sar.BETA0 * np.tan(np.deg2rad(theta))
+    # 4 taps of 30 m reach at most 2 radar pixels, 6 cells of 11 m, past the edge
+    assert np.isfinite(gamma0[6:-6, 6:-6]).all()
+    valid = np.isfinite(gamma0)
+    np.testing.assert_allclose(gamma0[valid], want[valid], rtol=1e-4)
+
+
 def test_flatten_false_reads_sigma0_at_the_cells() -> None:
     """``flatten=False``: sigma⁰ from the calibration, read by the geocoding H."""
     scene = sar.scene(sar.dem_heights(60))
