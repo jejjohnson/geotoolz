@@ -66,7 +66,7 @@ def test_insitu_is_tagged_profiles_or_trajectory_not_gridded():
 
 def test_the_drifters_are_listed_with_the_other_cmems_datasets():
     drifters = CMEMS_DATASETS["cmems_obs-ins_glo_phy-cur_my_drifter_PT1H"]
-    assert [v.for_source("cmems") for v in drifters.variables] == ["uo", "vo"]
+    assert [v.for_source("cmems") for v in drifters.variables] == ["EWCT", "NSCT"]
 
 
 def test_alongtrack_ssh_is_tagged_alongtrack():
@@ -114,6 +114,33 @@ def test_variable_aliases_translate_for_cmems_products():
     info = describe("duacs.sla")
     cmems_names = {v.for_source("cmems") for v in info.variables}
     assert {"sla", "adt", "ugos", "vgos"} <= cmems_names
+
+
+@pytest.mark.validation
+def test_the_service_has_every_listed_dataset_and_variable():
+    """Reads the public metadata of Copernicus Marine, which needs no account."""
+    client = pytest.importorskip("copernicusmarine")
+    wrong = []
+    for dataset_id, info in CMEMS_DATASETS.items():
+        try:
+            found = client.describe(dataset_id=dataset_id, disable_progress_bar=True)
+        except client.DatasetNotFound:
+            wrong.append(dataset_id)
+            continue
+        held = {
+            variable.short_name
+            for product in found.products
+            for dataset in product.datasets
+            for version in dataset.versions
+            for part in version.parts
+            for service in part.services
+            for variable in service.variables
+        }
+        # the CORA profiles are files whose variables the service does not list
+        if held:
+            names = {v.for_source("cmems") for v in info.variables}
+            wrong += [f"{dataset_id}: {name}" for name in sorted(names - held)]
+    assert wrong == []
 
 
 # ---- ERA5 boundary layer / pressure levels (gh-298) ------------------------

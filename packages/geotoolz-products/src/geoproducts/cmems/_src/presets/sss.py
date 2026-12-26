@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from geocontracts import (
     DENS,
     SEA_SURFACE_SALINITY,
@@ -15,8 +17,8 @@ from geoproducts._src.archive import DatasetInfo, DatasetKind
 
 
 SSS_DATASETS: dict[str, DatasetInfo] = {
-    "cmems_obs-mob_glo_phy-sss_my_multi_P1D": DatasetInfo(
-        dataset_id="cmems_obs-mob_glo_phy-sss_my_multi_P1D",
+    "cmems_obs-mob_glo_phy-sss_my_multi_P1D-m": DatasetInfo(
+        dataset_id="cmems_obs-mob_glo_phy-sss_my_multi_P1D-m",
         source="cmems",
         title="MULTIOBS L4 — Global SSS + density (reprocessed, 0.125°, daily)",
         level=Level.L4,
@@ -28,8 +30,8 @@ SSS_DATASETS: dict[str, DatasetInfo] = {
         temporal_coverage=("1993-01-01", "present"),
         license="Copernicus Marine Service",
     ),
-    "cmems_obs-mob_glo_phy-sss_my_multi_P1M": DatasetInfo(
-        dataset_id="cmems_obs-mob_glo_phy-sss_my_multi_P1M",
+    "cmems_obs-mob_glo_phy-sss_my_multi_P1M-m": DatasetInfo(
+        dataset_id="cmems_obs-mob_glo_phy-sss_my_multi_P1M-m",
         source="cmems",
         title="MULTIOBS L4 — Global SSS + density (reprocessed, 0.125°, monthly)",
         level=Level.L4,
@@ -41,8 +43,8 @@ SSS_DATASETS: dict[str, DatasetInfo] = {
         temporal_coverage=("1993-01-01", "present"),
         license="Copernicus Marine Service",
     ),
-    "cmems_obs-mob_glo_phy-sss_nrt_multi_P1D": DatasetInfo(
-        dataset_id="cmems_obs-mob_glo_phy-sss_nrt_multi_P1D",
+    "cmems_obs-mob_glo_phy-sss_nrt_multi_P1D-m": DatasetInfo(
+        dataset_id="cmems_obs-mob_glo_phy-sss_nrt_multi_P1D-m",
         source="cmems",
         title="MULTIOBS L4 — Global SSS + density (NRT, 0.125°, daily)",
         level=Level.L4,
@@ -53,8 +55,8 @@ SSS_DATASETS: dict[str, DatasetInfo] = {
         spatial_coverage=BBox.global_(),
         license="Copernicus Marine Service",
     ),
-    "cmems_obs-mob_glo_phy-sss_nrt_multi_P1M": DatasetInfo(
-        dataset_id="cmems_obs-mob_glo_phy-sss_nrt_multi_P1M",
+    "cmems_obs-mob_glo_phy-sss_nrt_multi_P1M-m": DatasetInfo(
+        dataset_id="cmems_obs-mob_glo_phy-sss_nrt_multi_P1M-m",
         source="cmems",
         title="MULTIOBS L4 — Global SSS + density (NRT, 0.125°, monthly)",
         level=Level.L4,
@@ -66,8 +68,8 @@ SSS_DATASETS: dict[str, DatasetInfo] = {
         license="Copernicus Marine Service",
     ),
     # ---- MULTIOBS L4 weekly OI (reprocessed) ---------------------------
-    "cmems_obs-mob_glo_phy-sss_my_multi-oi_P1W": DatasetInfo(
-        dataset_id="cmems_obs-mob_glo_phy-sss_my_multi-oi_P1W",
+    "cmems_obs-mob_glo_phy-sal_my_multi-oi_P7D-c": DatasetInfo(
+        dataset_id="cmems_obs-mob_glo_phy-sal_my_multi-oi_P7D-c",
         source="cmems",
         title=(
             "MULTIOBS L4 — Global SSS optimal interpolation "
@@ -77,7 +79,7 @@ SSS_DATASETS: dict[str, DatasetInfo] = {
         stage=Stage.REANALYSIS,
         provider_level="L4",
         kind=DatasetKind.GRIDDED,
-        variables=(SOS,),
+        variables=(replace(SOS, aliases={"cmems": "sss"}),),
         spatial_coverage=BBox.global_(),
         license="Copernicus Marine Service",
     ),

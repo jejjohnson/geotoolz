@@ -7,6 +7,8 @@ downstream code can branch on it.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from geocontracts import (
     SO,
     SST,
@@ -57,7 +59,10 @@ INSITU_DATASETS: dict[str, DatasetInfo] = {
         title="Global delayed-mode drifter positions and near-surface currents, hourly",
         level=Level.L2,
         kind=DatasetKind.TRAJECTORY,
-        variables=(UO, VO),
+        variables=(
+            replace(UO, aliases={"cmems": "EWCT"}),
+            replace(VO, aliases={"cmems": "NSCT"}),
+        ),
         spatial_coverage=BBox.global_(),
         temporal_coverage=("1979-12-11", "present"),
         doi="10.17882/86236",

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from geocontracts import (
+    REGISTRY,
     BBox,
     DepthRange,
     PressureLevels,
@@ -150,7 +151,9 @@ class CMEMSSource(DataSource):
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {"dataset_id": dataset_id}
         if variables:
-            payload["variables"] = self._encode_variables(variables)
+            payload["variables"] = self._encode_variables(
+                self._as_dataset_names(dataset_id, variables)
+            )
         if bbox is not None:
             payload.update(bbox.as_cmems())
         if time is not None:
@@ -159,3 +162,22 @@ class CMEMSSource(DataSource):
             payload.update(depth.as_cmems())
         payload.update(extras)
         return payload
+
+    def _as_dataset_names(
+        self, dataset_id: str, variables: list[str | Variable]
+    ) -> list[str | Variable]:
+        """Swap registry variables for the ones the dataset lists.
+
+        A quantity has different names in different products: sea level is
+        ``sla`` in the DUACS maps and ``sla_filtered`` along the tracks. A
+        `Variable` the caller made keeps its own alias.
+        """
+        listed = {v.name: v for v in self.describe(dataset_id).variables}
+        return [
+            listed.get(v, v)
+            if isinstance(v, str)
+            else listed.get(v.name, v)
+            if v == REGISTRY.get(v.name)
+            else v
+            for v in variables
+        ]

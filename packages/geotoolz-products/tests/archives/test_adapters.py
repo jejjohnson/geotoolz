@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
-from geocontracts import BBox, PressureLevels, TimeRange
+from geocontracts import SLA, BBox, PressureLevels, TimeRange
 
+from geoproducts import CATALOG
 from geoproducts.cds import CDSCredentials, CDSSource
 from geoproducts.cmems import CMEMSCredentials, CMEMSSource
 
@@ -50,6 +52,27 @@ def cmems_source() -> tuple[CMEMSSource, FakeCmemsClient]:
         client=fake,
     )
     return src, fake
+
+
+@pytest.mark.parametrize(
+    ("short_name", "variable", "sent"),
+    [
+        ("duacs.sla", "sla", "sla"),
+        ("duacs.alongtrack.s3a", "sla", "sla_filtered"),
+        ("duacs.alongtrack.s3a", SLA, "sla_filtered"),
+        ("duacs.alongtrack.s3a", "sla_unfiltered", "sla_unfiltered"),
+        ("duacs.alongtrack.s3a", replace(SLA, aliases={"cmems": "mine"}), "mine"),
+        ("globcolour.chl.daily", "chl", "CHL"),
+        ("glorys12.bgc.daily", "chl", "chl"),
+        ("globcolour.optics", "bbp443", "BBP"),
+    ],
+)
+def test_cmems_asks_for_the_name_the_dataset_uses(
+    cmems_source, short_name, variable, sent
+):
+    src, fake = cmems_source
+    src.open(CATALOG[short_name].dataset_id, variables=[variable])
+    assert fake.last_kwargs["variables"] == [sent]
 
 
 def test_cmems_list_and_describe(cmems_source):
