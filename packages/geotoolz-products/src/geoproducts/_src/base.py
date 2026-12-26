@@ -24,6 +24,29 @@ if TYPE_CHECKING:
 Track = Literal["A", "B"]
 
 
+def scene_of(
+    reader: Any,
+    window: PixelWindow | None,
+    scene_id: str,
+    time: datetime | None,
+    sensor: str,
+) -> Scene:
+    """What ``reader`` reads, whole or in ``window``, with its provenance.
+
+    Raises:
+        ValueError: ``time`` is ``None``, which a `Scene` cannot hold.
+    """
+    if time is None:
+        raise ValueError(f"{scene_id} does not say when it was acquired")
+    return Scene(
+        data=reader.load() if window is None else reader.read_window(window),
+        geometry=None,
+        scene_id=scene_id,
+        time=time,
+        sensor=sensor,
+    )
+
+
 class ProductReader(ABC):
     """ABC for product readers: each one a lazy `geoarray.RasterSource`.
 
@@ -125,16 +148,7 @@ class ProductReader(ABC):
             ValueError: The file does not say when it was acquired.
             NotImplementedError: The reader gives no provenance.
         """
-        scene_id, time, sensor = self._provenance()
-        if time is None:
-            raise ValueError(f"{scene_id} does not say when it was acquired")
-        return Scene(
-            data=self.load() if window is None else self.read_window(window),
-            geometry=None,
-            scene_id=scene_id,
-            time=time,
-            sensor=sensor,
-        )
+        return scene_of(self, window, *self._provenance())
 
     # -- RasterSource metadata ---------------------------------------------
 

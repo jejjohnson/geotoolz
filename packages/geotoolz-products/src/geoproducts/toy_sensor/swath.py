@@ -15,7 +15,7 @@ import numpy as np
 from geoarray import GeoSwath, PixelWindow, Scene
 from geoarray.coords import SpectralAxis
 
-from geoproducts._src.base import resolve_fill_value
+from geoproducts._src.base import resolve_fill_value, scene_of
 from geoproducts._src.carrier import reject_georeader
 from geoproducts._src.constants import band_values
 from geoproducts._src.contracts import ProductContract
@@ -140,15 +140,7 @@ class SwathReader:
             ValueError: The reader was made without ``time``, or ``window``
                 misses the granule.
         """
-        if self.time is None:
-            raise ValueError(f"{self.path.stem} does not say when it was acquired")
-        return Scene(
-            data=self.load() if window is None else self.read_window(window),
-            geometry=None,
-            scene_id=self.path.stem,
-            time=self.time,
-            sensor="toy_sensor",
-        )
+        return scene_of(self, window, self.path.stem, self.time, "toy_sensor")
 
     def _swath(self, rows: slice, cols: slice) -> GeoSwath:
         return GeoSwath(

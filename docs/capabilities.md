@@ -1927,7 +1927,7 @@ helper is added here, not inline in one caller.
 | Module | Purpose | Helpers |
 |---|---|---|
 | `geoproducts._src.archive` | Abstract base classes for data sources and dataset descriptors. | `DatasetKind`, `DatasetInfo`, `DataSource` |
-| `geoproducts._src.base` | Shared reader primitives for sensor-specific modules. | `ProductReader`, `resolve_fill_value` |
+| `geoproducts._src.base` | Shared reader primitives for sensor-specific modules. | `scene_of`, `ProductReader`, `resolve_fill_value` |
 | `geoproducts._src.cache` | Tiny on-disk cache keyed on request parameters. | `cache_root`, `cache_path` |
 | `geoproducts._src.carrier` | Refuse georeader carriers at geoproducts' public boundary. | `reject_georeader`, `require_source` |
 | `geoproducts._src.catalog` | Unified dataset catalog: short name -> (source, dataset_id). | `CatalogEntry`, `all_entries`, `describe` |

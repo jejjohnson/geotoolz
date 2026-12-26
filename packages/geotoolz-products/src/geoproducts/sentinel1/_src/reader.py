@@ -11,7 +11,7 @@ work.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -19,6 +19,7 @@ from geoarray import GeoSwath, Scene
 from geocontracts import SAR_DIGITAL_NUMBER, Contract
 
 from geoproducts._src.contracts import ProductContract
+from geoproducts._src.query import as_utc
 from geoproducts.sentinel1._src.annotation import S1Annotation, read_annotation
 from geoproducts.sentinel1._src.calibration import (
     S1Calibration,
@@ -185,7 +186,7 @@ def read_grd(
         geometry=None,
         scene_id=f"{root.resolve().name.removesuffix('.SAFE')}_{pol}",
         # the header gives UTC without an offset
-        time=datetime.fromisoformat(text(header, first_line)).replace(tzinfo=UTC),
+        time=as_utc(datetime.fromisoformat(text(header, first_line))),
         sensor=f"{attrs['mission']} SAR",
     )
     return annotation, scene, S1Calibration(sigma0, beta0, gamma0, noise)
