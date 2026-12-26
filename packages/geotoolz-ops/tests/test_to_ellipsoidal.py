@@ -165,6 +165,26 @@ def test_a_pixel_off_the_grid_raises(egm2008_grid: None) -> None:
         gz.geom.ToEllipsoidal()(_dem(np.zeros((2, 2)), lon=150.0, lat=-30.0))
 
 
+def test_a_failed_read_is_tried_again_with_certificates(
+    egm2008_grid: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """PROJ on Ubuntu finds no certificates once rasterio is imported (#922)."""
+    bundles: list[str | bool] = []
+    monkeypatch.setattr(pyproj_network, "is_network_enabled", lambda: True)
+    monkeypatch.setattr(pyproj_network, "set_ca_bundle_path", bundles.append)
+    for name in ("CURL_CA_BUNDLE", "SSL_CERT_FILE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("PROJ_CURL_CA_BUNDLE", "/some/bundle.pem")
+    dem = _dem(np.zeros((2, 2)), lon=150.0, lat=-30.0)
+    with pytest.raises(ValueError, match="could not download"):
+        gz.geom.ToEllipsoidal()(dem)
+    monkeypatch.delenv("PROJ_CURL_CA_BUNDLE")
+    with pytest.raises(ValueError, match="could not download"):
+        gz.geom.ToEllipsoidal()(dem)
+    # the bundle the environment names, else certifi's
+    assert bundles == ["/some/bundle.pem", True]
+
+
 @pytest.mark.validation
 def test_the_undulation_matches_proj_network_test_value() -> None:
     """Over PROJ's network (cdn.proj.org): the full grid, a second PROJ value."""
