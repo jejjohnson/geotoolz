@@ -52,3 +52,20 @@ def test_the_matrix_is_the_functax_plan(method: str, shape: tuple[int, int]) -> 
         backward = np.asarray(plan.adjoint(z)).reshape(shape)
     np.testing.assert_allclose(h(y), forward, rtol=0, atol=1e-12)
     np.testing.assert_allclose(h.adjoint(z), backward, rtol=0, atol=1e-12)
+
+
+def test_a_missing_pixel_leaves_the_rest_of_a_spline_read() -> None:
+    """The prefilter reads whole lines, but only the taps on a NaN are lost (#1015)."""
+    i, j = np.indices((24, 24), dtype=np.float64)
+    image = 5.0 + 0.2 * i - 0.1 * j
+    gappy = image.copy()
+    gappy[12, 12] = np.nan
+    rng = np.random.default_rng(3)
+    row, col = rng.uniform(4, 19, (2, 400))
+    h = read_out(image.shape, row, col, "cubic_spline")
+    got = h(gappy)
+    # the taps of u run from floor(u) - 1 to floor(u) + 2
+    reads_it = (np.abs(np.floor(row) - 11.5) < 2) & (np.abs(np.floor(col) - 11.5) < 2)
+    assert 0 < reads_it.sum() < 400
+    np.testing.assert_array_equal(np.isnan(got), reads_it)
+    np.testing.assert_allclose(got[~reads_it], h(image)[~reads_it], atol=1e-3)

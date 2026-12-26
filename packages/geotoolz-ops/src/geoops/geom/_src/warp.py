@@ -18,7 +18,7 @@ from the radar geometry, and terrain flattening needs H's adjoint.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import numpy as np
 import pyproj
@@ -27,19 +27,15 @@ from geoarray import GeoArray, Grid
 
 from geoops._src.optional import optional_module
 from geoops.geom._src.array import resolve_scheme
-from geoops.geom._src.stencil import pixel_stencil, spline_coefficients
-
-
-if TYPE_CHECKING:
-    from jaxtyping import Bool, Float, Num
+from geoops.geom._src.stencil import (
+    EXTENSION_SWEEPS,
+    extend_valid,
+    pixel_stencil,
+    spline_coefficients,
+)
 
 
 __all__ = ["coordinate_plan", "target_coordinates", "warp", "warp_numpy"]
-
-# Sweeps of `_extend_valid`. On the 0-2500 m DEM of #896 the valid pixels beside a
-# 24 px hole are 66 m off with zeros in the hole, 0.43 m after 32 sweeps, and
-# 0.14 m after 64, where the exact Laplace fill gives 0.16 m.
-_EXTENSION_SWEEPS = 64
 
 # Targets planned and read at once by `warp`, in whole rows. A plan and its
 # read-out take some 260 + 25 S + 16 B S bytes a target, with S taps (1 to 16) and
@@ -186,7 +182,7 @@ def warp_numpy(
     # --- c = 𝒮(y), once ---
     if resampling == "cubic_spline":
         if not whole:
-            clean = _extend_valid_numpy(clean, valid_pixels)
+            clean = extend_valid(clean, valid_pixels)
         clean = spline_coefficients(clean.astype(np.result_type(clean, np.float64)))
     # every frame and band flattened once, (..., H, W) -> (F, N)
     n_source = gt.height * gt.width
@@ -397,35 +393,8 @@ def _extend_valid(data: Any, valid: Any) -> Any:
         data = data.astype(jnp.result_type(float))
     valid = jnp.broadcast_to(valid, data.shape)
     start = (jnp.where(valid, data, 0), valid, valid)
-    extended, _, _ = jax.lax.fori_loop(0, _EXTENSION_SWEEPS, _extend_once, start)
+    extended, _, _ = jax.lax.fori_loop(0, EXTENSION_SWEEPS, _extend_once, start)
     return extended
-
-
-def _extend_valid_numpy(
-    data: Num[np.ndarray, "*batch h w"], valid: Bool[np.ndarray, "*#batch h w"]
-) -> Float[np.ndarray, "*batch h w"]:
-    """`_extend_valid` on NumPy, sweeping the nodata pixels alone."""
-    height, width = data.shape[-2:]
-    border = [(0, 0)] * (data.ndim - 2) + [(1, 1), (1, 1)]
-    # a border of pixels that are never known, so every neighbour exists
-    extended = np.pad(data.astype(np.result_type(data, np.float64)), border)
-    known = np.pad(np.broadcast_to(valid, data.shape), border)
-    steps = (-(width + 2), width + 2, -1, 1)
-    for index in np.ndindex(data.shape[:-2]):
-        values = extended[index].reshape(-1)
-        is_known = known[index].astype(np.float64).reshape(-1)
-        hole = np.zeros((height + 2, width + 2), dtype=bool)
-        hole[1:-1, 1:-1] = is_known.reshape(hole.shape)[1:-1, 1:-1] == 0
-        pixels = np.flatnonzero(hole)
-        if pixels.size == 0:
-            continue
-        neighbours = [pixels + step for step in steps]
-        for _ in range(_EXTENSION_SWEEPS):
-            total = sum(values.take(neighbour) for neighbour in neighbours)
-            count = sum(is_known.take(neighbour) for neighbour in neighbours)
-            values[pixels] = total / np.maximum(count, 1)
-            is_known[pixels] = count > 0
-    return extended[..., 1:-1, 1:-1]
 
 
 def _extend_once(_: Any, state: tuple[Any, Any, Any]) -> tuple[Any, Any, Any]:
