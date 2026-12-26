@@ -677,7 +677,7 @@ BBP443 = Variable(
     standard_name="volume_backwards_scattering_coefficient_of_radiative_flux_in_sea_water",
     long_name="Particulate backscattering at 443 nm",
     units="m-1",
-    aliases={"cmems": "BBP443"},
+    aliases={"cmems": "BBP"},
     valid_range=(0.0, 1.0),
     cmap="viridis",
 )

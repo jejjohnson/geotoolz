@@ -120,7 +120,7 @@ def test_every_archive_dataset_declares_a_contract() -> None:
 
 
 def test_the_level_is_what_the_data_holds_and_the_label_is_kept() -> None:
-    track = "cmems_obs-sl_glo_phy-ssh_my_s3a-l3-duacs_PT1S_202411"
+    track = "cmems_obs-sl_glo_phy-ssh_my_s3a-l3-duacs_PT1S"
     declared = geoproducts.cmems.CMEMSSource().describe(track).contract
     assert declared.provider_level == "L3"
     # one value per measurement along the track, so L2

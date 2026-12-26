@@ -52,8 +52,8 @@ SST_DATASETS: dict[str, DatasetInfo] = {
         license="Copernicus Marine Service",
     ),
     # ---- ODYSSEA L3S multi-sensor (reprocessed) ------------------------
-    "cmems_obs-sst_glo_phy_my_l3s_P1D-m_202311": DatasetInfo(
-        dataset_id="cmems_obs-sst_glo_phy_my_l3s_P1D-m_202311",
+    "cmems_obs-sst_glo_phy_my_l3s_P1D-m": DatasetInfo(
+        dataset_id="cmems_obs-sst_glo_phy_my_l3s_P1D-m",
         source="cmems",
         title="ODYSSEA L3S — Global multi-sensor SST (reprocessed, 0.1°, daily)",
         level=Level.L3,

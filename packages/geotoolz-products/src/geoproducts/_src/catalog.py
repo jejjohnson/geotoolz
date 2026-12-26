@@ -37,23 +37,23 @@ CATALOG: dict[str, CatalogEntry] = {
     # ---- CMEMS — sea level --------------------------------------------
     "duacs.sla": CatalogEntry(
         source="cmems",
-        dataset_id="cmems_obs-sl_glo_phy-ssh_my_allsat-l4-duacs-0.25deg_P1D",
+        dataset_id="cmems_obs-sl_glo_phy-ssh_my_allsat-l4-duacs-0.125deg_P1D",
     ),
     "duacs.alongtrack.s3a": CatalogEntry(
         source="cmems",
-        dataset_id="cmems_obs-sl_glo_phy-ssh_my_s3a-l3-duacs_PT1S_202411",
+        dataset_id="cmems_obs-sl_glo_phy-ssh_my_s3a-l3-duacs_PT1S",
     ),
     "duacs.alongtrack.s3b": CatalogEntry(
         source="cmems",
-        dataset_id="cmems_obs-sl_glo_phy-ssh_my_s3b-l3-duacs_PT1S_202411",
+        dataset_id="cmems_obs-sl_glo_phy-ssh_my_s3b-l3-duacs_PT1S",
     ),
     "duacs.alongtrack.s6a": CatalogEntry(
         source="cmems",
-        dataset_id="cmems_obs-sl_glo_phy-ssh_my_s6a-lr-l3-duacs_PT1S_202411",
+        dataset_id="cmems_obs-sl_glo_phy-ssh_my_s6a-lr-l3-duacs_PT1S",
     ),
     "duacs.alongtrack.swot": CatalogEntry(
         source="cmems",
-        dataset_id="cmems_obs-sl_glo_phy-ssh_my_swon-l3-duacs_PT1S_202411",
+        dataset_id="cmems_obs-sl_glo_phy-ssh_my_swon-l3-duacs_PT1S",
     ),
     # ---- CMEMS — SST --------------------------------------------------
     "ostia.sst": CatalogEntry(
@@ -62,16 +62,16 @@ CATALOG: dict[str, CatalogEntry] = {
     ),
     "odyssea.sst": CatalogEntry(
         source="cmems",
-        dataset_id="cmems_obs-sst_glo_phy_my_l3s_P1D-m_202311",
+        dataset_id="cmems_obs-sst_glo_phy_my_l3s_P1D-m",
     ),
     # ---- CMEMS — SSS --------------------------------------------------
     "multiobs.sss.daily": CatalogEntry(
         source="cmems",
-        dataset_id="cmems_obs-mob_glo_phy-sss_my_multi_P1D",
+        dataset_id="cmems_obs-mob_glo_phy-sss_my_multi_P1D-m",
     ),
     "multiobs.sss.monthly": CatalogEntry(
         source="cmems",
-        dataset_id="cmems_obs-mob_glo_phy-sss_my_multi_P1M",
+        dataset_id="cmems_obs-mob_glo_phy-sss_my_multi_P1M-m",
     ),
     # ---- CMEMS — ocean colour -----------------------------------------
     "globcolour.chl.monthly": CatalogEntry(
@@ -110,11 +110,11 @@ CATALOG: dict[str, CatalogEntry] = {
     # ---- CMEMS — biogeochemistry --------------------------------------
     "glorys12.bgc.daily": CatalogEntry(
         source="cmems",
-        dataset_id="cmems_mod_glo_bgc_my_0.25deg_P1D-m_202406",
+        dataset_id="cmems_mod_glo_bgc_my_0.25deg_P1D-m",
     ),
     "glorys12.bgc.monthly": CatalogEntry(
         source="cmems",
-        dataset_id="cmems_mod_glo_bgc_my_0.25deg_P1M-m_202406",
+        dataset_id="cmems_mod_glo_bgc_my_0.25deg_P1M-m",
     ),
     # ---- CDS — ERA5 ---------------------------------------------------
     "era5.single_levels": CatalogEntry(
