@@ -65,6 +65,17 @@ class TestOpenCatalogMemoryEngine:
         assert rows["year"].tolist() == [2024, 2024]
         assert rows.geometry.geom_equals(gdf.geometry, align=False).all()
 
+    def test_partition_values_come_back_as_written(self, tmp_path: Path) -> None:
+        """An escape is not decoded, nor an ID too long for an int64."""
+        ids = ["9223372036854775808", "1"]
+        gdf = _toy_catalog().gdf.assign(sensor=["S%202", "S 2"], scene=ids)
+        source = gc.backends.InMemoryGeoCatalog(gdf, kind="raster")
+        archive = tmp_path / "archive"
+        gc.storage.to_geoparquet(source, archive, partition_by=("sensor", "scene"))
+        rows = gc.open_catalog(archive, engine="memory").gdf.sort_values("filepath")
+        assert rows["sensor"].tolist() == ["S%202", "S 2"]
+        assert rows["scene"].tolist() == ids
+
     def test_an_empty_directory_raises(self, tmp_path: Path) -> None:
         with pytest.raises(FileNotFoundError, match="files found in directory"):
             gc.open_catalog(tmp_path, engine="memory")

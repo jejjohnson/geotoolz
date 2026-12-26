@@ -166,8 +166,10 @@ def _read_shards(directory: str | Path) -> gpd.GeoDataFrame:
     # a column all null in one shard comes back as objects; the others type it
     gdf = pd.concat(frames, ignore_index=True).infer_objects()
     for name in _partition_keys(shards[0].relative_to(root)):
-        # year=2024 is a number, as in the DuckDB engine; tile=01 is a name
-        if all(re.fullmatch("0|-?[1-9][0-9]*", str(v)) for v in gdf[name].unique()):
+        # year=2024 is a number, as in the DuckDB engine; tile=01 is a name, and so
+        # is what may not fit in an int64
+        whole = "0|-?[1-9][0-9]{0,17}"
+        if all(re.fullmatch(whole, str(value)) for value in gdf[name].unique()):
             gdf[name] = gdf[name].astype("int64")
     return gdf
 
