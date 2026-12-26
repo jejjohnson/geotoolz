@@ -5,6 +5,8 @@ Scraping all stations periodically produces thousands of requests.
 
 - :meth:`sync` — backfill everything once; re-runs resume from the
   archive's latest time per station.
+- :meth:`backfill` — a long first scrape, one station at a time; a re-run
+  skips the stations already stored.
 - :meth:`load` — read the archive back as a :class:`geopandas.GeoDataFrame`.
 - :meth:`coverage` — per-station first / last / gap statistics.
 
@@ -27,6 +29,7 @@ One file per preset (``aemet_daily.parquet``, ``aemet_monthly.parquet``
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -37,6 +40,7 @@ import pandas as pd
 from geocontracts import TimeRange
 
 from geoproducts._src.extras import require
+from geoproducts._src.files import atomic_path
 from geoproducts._src.station import StationCollection
 from geoproducts.aemet._src.source import AemetSource
 
@@ -197,6 +201,68 @@ class AemetArchive:
         self._append(preset, fresh)
         return fresh
 
+    def backfill(
+        self,
+        preset: str,
+        *,
+        stations: StationCollection | None = None,
+        since: str | Mapping[str, str] | None = None,
+        until: str | None = None,
+    ) -> tuple[str, ...]:
+        """Fetch ``preset`` one station at a time, keeping each as it arrives.
+
+        :meth:`sync` writes once, after the last station. Decades of the whole
+        network take hours at the pace AEMET allows, so this writes after every
+        station: when it is interrupted, run it again and it goes on with the
+        stations the archive does not hold.
+
+        A station counts as held when the archive has any row for it. If some of
+        its requests failed (a warning names the station), fetch it again with
+        :meth:`sync`.
+
+        Args:
+            preset: ``"aemet_daily"`` or ``"aemet_monthly"``.
+            stations: Stations to fetch, in this order; the whole inventory by
+                default. Put the most useful first, in case the run stops early.
+            since: First date, for all stations or per station id. A station
+                missing from the mapping starts at the preset's floor (1920).
+                Starting where each record starts avoids requests that return
+                nothing.
+            until: Last date; now by default.
+
+        Returns:
+            The ids fetched by this call.
+        """
+        if preset not in _BACKFILL_PRESETS:
+            raise ValueError(
+                f"cannot backfill {preset!r}; expected one of "
+                f"{sorted(_BACKFILL_PRESETS)}"
+            )
+        collection = stations if stations is not None else self.load_stations()
+        starts: Mapping[str, str] = {}
+        floor = _DEFAULT_START[preset]
+        if isinstance(since, str):
+            floor = since
+        elif since is not None:
+            starts = since
+        path = self._preset_path(preset)
+        held: set[str] = set()
+        if path.exists():
+            held = set(pd.read_parquet(path, columns=["station_id"])["station_id"])
+        fetched: list[str] = []
+        for station in collection:
+            if station.id in held:
+                continue
+            self.sync(
+                preset,
+                stations=StationCollection((station,)),
+                since=starts.get(station.id, floor),
+                until=until,
+            )
+            held.add(station.id)
+            fetched.append(station.id)
+        return tuple(fetched)
+
     def load(self, preset: str):
         """Open the archive for ``preset`` as a :class:`geopandas.GeoDataFrame`.
 
@@ -332,14 +398,13 @@ class AemetArchive:
         """Merge ``fresh`` into the archive, overwriting overlapping rows."""
         fresh_gdf = _dataset_to_geodataframe(fresh, self._station_lookup())
         path = self._preset_path(preset)
-        if not path.exists():
-            fresh_gdf.to_parquet(path)
-            return
-        import geopandas as gpd
+        if path.exists():
+            import geopandas as gpd
 
-        existing = gpd.read_parquet(path)
-        merged = _merge_long(existing, fresh_gdf)
-        merged.to_parquet(path)
+            fresh_gdf = _merge_long(gpd.read_parquet(path), fresh_gdf)
+        # An interrupted write must not cost the rows already stored.
+        with atomic_path(path) as tmp:
+            fresh_gdf.to_parquet(tmp)
 
     def _station_lookup(self) -> dict[str, tuple[float, float]]:
         """Map station_id → (lon, lat) for geometry enrichment."""
@@ -556,6 +621,9 @@ _DEFAULT_START = {
     "aemet_monthly": "1920-01-01",
     "aemet_pollution": (datetime.now(UTC) - pd.Timedelta(days=365 * 5)).isoformat(),
 }
+
+# Presets with a history to backfill; the others serve a recent window.
+_BACKFILL_PRESETS = frozenset({"aemet_daily", "aemet_monthly"})
 
 # Presets whose samples are sub-daily / irregular: auto-resume from the last
 # stored timestamp (not the next day) so same-day later samples aren't lost.

@@ -9,7 +9,9 @@ import pytest
 from geoproducts.aemet._src.parsers import (
     format_aemet_datetime,
     parse_aemet_datetime,
+    parse_day_annotation,
     parse_dms,
+    parse_gust,
     parse_spanish_float,
 )
 
@@ -75,3 +77,40 @@ class TestAEMETDateTime:
         assert parse_aemet_datetime("2024-05-01T12:34:56") == datetime(
             2024, 5, 1, 12, 34, 56, tzinfo=UTC
         )
+
+
+# ---- annotated monthly extremes -------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "day"),
+    [
+        ("20.8(28)", 28),
+        ("907.3(01)", 1),
+        ("25/23.3(01)", 1),
+        ("9.0", None),
+        ("0.0(--)", None),  # a month without rain
+        ("39.9(03/ago)", None),  # an annual row names a month too
+        (None, None),
+    ],
+)
+def test_parse_day_annotation(text, day):
+    assert parse_day_annotation(text) == day
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("25/23.3(01)", (23.3, 250.0)),
+        ("04/15,0(28)", (15.0, 40.0)),
+        ("36/12.0(15)", (12.0, 0.0)),  # north
+        ("99/18.5(07)", (18.5, None)),  # variable
+        ("88/18.5(07)", (18.5, None)),  # direction not recorded
+        ("23.3(01)", (23.3, None)),
+        ("", (None, None)),
+        ("-", (None, None)),
+        (None, (None, None)),
+    ],
+)
+def test_parse_gust(text, expected):
+    assert parse_gust(text) == expected
