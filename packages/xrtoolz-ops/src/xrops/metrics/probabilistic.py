@@ -1,7 +1,8 @@
 """Probabilistic / ensemble evaluation metrics — public re-export.
 
 Layer-0 functions: :func:`spread_skill_ratio`, :func:`rank_histogram`,
-:func:`ensemble_coverage`, :func:`reliability_curve`.
+:func:`ensemble_coverage`, :func:`reliability_curve`,
+:func:`gaussian_map_scores`.
 
 Layer-1 operators: :class:`SpreadSkillRatio`, :class:`RankHistogram`,
 :class:`EnsembleCoverage`, :class:`ReliabilityCurve`.
@@ -15,6 +16,7 @@ from xrops.metrics._src.probabilistic import (
     ReliabilityCurve,
     SpreadSkillRatio,
     ensemble_coverage,
+    gaussian_map_scores,
     rank_histogram,
     reliability_curve,
     spread_skill_ratio,
@@ -27,6 +29,7 @@ __all__ = [
     "ReliabilityCurve",
     "SpreadSkillRatio",
     "ensemble_coverage",
+    "gaussian_map_scores",
     "rank_histogram",
     "reliability_curve",
     "spread_skill_ratio",
