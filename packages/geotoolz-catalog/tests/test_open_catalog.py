@@ -10,6 +10,7 @@ import pytest
 import shapely.geometry
 
 import geocatalog as gc
+from tests.conftest import needs_duckdb
 
 
 def _toy_catalog() -> gc.backends.InMemoryGeoCatalog:
@@ -65,9 +66,9 @@ class TestOpenCatalogMemoryEngine:
         assert rows["year"].tolist() == [2024, 2024]
         assert rows.geometry.geom_equals(gdf.geometry, align=False).all()
 
+    @needs_duckdb
     def test_a_column_null_in_the_first_shard(self, tmp_path: Path) -> None:
         """Each engine types it from the shard that has values (#1048)."""
-        pytest.importorskip("duckdb")
         gdf = _toy_catalog().gdf.assign(tile=["a", "b"], cloud=[None, 0.5])
         source = gc.backends.InMemoryGeoCatalog(gdf, kind="raster")
         archive = tmp_path / "archive"
