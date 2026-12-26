@@ -65,6 +65,21 @@ class TestOpenCatalogMemoryEngine:
         assert rows["year"].tolist() == [2024, 2024]
         assert rows.geometry.geom_equals(gdf.geometry, align=False).all()
 
+    def test_a_column_null_in_the_first_shard(self, tmp_path: Path) -> None:
+        """Each engine types it from the shard that has values (#1048)."""
+        pytest.importorskip("duckdb")
+        gdf = _toy_catalog().gdf.assign(tile=["a", "b"], cloud=[None, 0.5])
+        source = gc.backends.InMemoryGeoCatalog(gdf, kind="raster")
+        archive = tmp_path / "archive"
+        gc.storage.to_geoparquet(source, archive, partition_by=("tile",))
+        with gc.backends.DuckDBGeoCatalog.open(archive) as cat:
+            lazy = cat.gdf.sort_values("filepath")
+        eager = gc.open_catalog(archive, engine="memory").gdf.sort_values("filepath")
+        assert lazy["cloud"].dtype == eager["cloud"].dtype == "float64"
+        for rows in (lazy, eager):
+            assert pd.isna(rows["cloud"].iloc[0])
+            assert rows["cloud"].iloc[1] == 0.5
+
     def test_partition_values_come_back_as_written(self, tmp_path: Path) -> None:
         """An escape is not decoded, nor an ID too long for an int64."""
         ids = ["9223372036854775808", "1"]

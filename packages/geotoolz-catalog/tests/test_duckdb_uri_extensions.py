@@ -29,7 +29,9 @@ class _FakeConnection:
     def close(self) -> None:
         self.closed = True
 
-    def read_parquet(self, source: str, *, hive_partitioning: bool) -> _FakeRelation:
+    def read_parquet(
+        self, source: str, *, hive_partitioning: bool, union_by_name: bool
+    ) -> _FakeRelation:
         return _FakeRelation()
 
 
@@ -144,7 +146,9 @@ def test_open_loads_extension_for_supported_uri_schemes(
 ) -> None:
     captured_source: list[str] = []
 
-    def fake_read_parquet(source: str, *, hive_partitioning: bool) -> _FakeRelation:
+    def fake_read_parquet(
+        source: str, *, hive_partitioning: bool, union_by_name: bool
+    ) -> _FakeRelation:
         captured_source.append(source)
         return _FakeRelation()
 
