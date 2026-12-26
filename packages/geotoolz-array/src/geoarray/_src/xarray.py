@@ -12,6 +12,7 @@ read, and it is written here without importing rioxarray.
 | `GeoArray` | ``DataArray``, same dims; x / y centres when axis-aligned |
 | `GeoSwath` | ``DataArray`` with 2-D ``lat`` / ``lon`` auxiliary coordinates |
 | `GeoPoints` | a CF Discrete Sampling Geometry ``Dataset`` on ``obs`` |
+| `Scene` | a ``Dataset`` of ``data`` and ``geometry``, provenance in its attrs |
 | `SpectralAxis` | ``band`` names; indexed ``wavelength`` / ``fwhm`` (nm) |
 | `VariableAxis` | ``variable`` names and ``variable_units`` |
 | `VerticalAxis` | ``level`` values with CF ``units`` / ``positive`` |
@@ -29,6 +30,7 @@ from __future__ import annotations
 import math
 import warnings
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Any
 
 import numpy as np
@@ -50,6 +52,7 @@ from geoarray._src.coords import (
 )
 from geoarray._src.errors import GeoArrayTraceError, GridMismatchError
 from geoarray._src.grid import apply_transform
+from geoarray._src.scene import Scene
 from geoarray._src.types import Kind, register_kind_reader
 
 
@@ -295,8 +298,26 @@ def points_to_xarray(p: GeoPoints) -> Any:
     return xr.Dataset(variables, coords=coords, attrs=ds_attrs)
 
 
+def scene_to_xarray(scene: Scene) -> Any:
+    """A `Scene` as a ``Dataset``: its carriers, with the provenance in the attrs."""
+    variables = {"data": to_xarray(scene.data)}
+    if scene.geometry is not None:
+        variables["geometry"] = to_xarray(scene.geometry)
+    attrs = {
+        "geoarray_carrier": "Scene",
+        "scene_id": scene.scene_id,
+        "time": scene.time.isoformat(),
+        "sensor": scene.sensor,
+    }
+    if scene.snapshot is not None:
+        attrs["snapshot"] = scene.snapshot
+    return xr.Dataset(variables, attrs=attrs)
+
+
 def to_xarray(carrier: Any) -> Any:
     """A carrier as xarray: a ``DataArray`` (grid, swath) or a ``Dataset`` (points).
+
+    A `Scene` is a ``Dataset`` too.
 
     Raises:
         TypeError: Not a geoarray carrier.
@@ -318,8 +339,10 @@ def to_xarray(carrier: Any) -> Any:
         return swath_to_xarray(carrier)
     if isinstance(carrier, GeoPoints):
         return points_to_xarray(carrier)
+    if isinstance(carrier, Scene):
+        return scene_to_xarray(carrier)
     raise TypeError(
-        "to_xarray takes a GeoArray, GeoSwath or GeoPoints, got "
+        "to_xarray takes a GeoArray, GeoSwath, GeoPoints or Scene, got "
         f"{type(carrier).__name__}"
     )
 
@@ -638,6 +661,25 @@ def points_from_xarray(ds: Any) -> GeoPoints:
     )
 
 
+def scene_from_xarray(ds: Any) -> Scene:
+    """A ``Dataset`` (as `scene_to_xarray` writes it) as a `Scene`."""
+    missing = [k for k in ("scene_id", "time", "sensor") if k not in ds.attrs]
+    if "data" not in ds.data_vars or missing:
+        raise ValueError(
+            "from_xarray: a Scene is a Dataset with a data variable and the attrs "
+            f"scene_id, time and sensor; got {sorted(map(str, ds.data_vars))} "
+            f"without {missing}"
+        )
+    return Scene(
+        data=from_xarray(ds["data"]),
+        geometry=from_xarray(ds["geometry"]) if "geometry" in ds.data_vars else None,
+        scene_id=ds.attrs["scene_id"],
+        time=datetime.fromisoformat(ds.attrs["time"]),
+        sensor=ds.attrs["sensor"],
+        snapshot=ds.attrs.get("snapshot"),
+    )
+
+
 def _ordered(
     coords: tuple[Coordinate, ...], dims: tuple[str, ...]
 ) -> tuple[Coordinate, ...]:
@@ -649,8 +691,8 @@ def from_xarray(obj: Any) -> Any:
 
     A ``DataArray`` with 2-D lat/lon becomes a `GeoSwath`; one on an
     affine grid a `GeoArray` (its horizontal dims named ``y x``); a
-    ``Dataset`` with an ``obs`` dim (a CF DSG) a `GeoPoints`. Lazy (dask)
-    data is computed.
+    ``Dataset`` with an ``obs`` dim (a CF DSG) a `GeoPoints`; one written from
+    a `Scene` a `Scene`. Lazy (dask) data is computed.
 
     Raises:
         ValueError: The object has no georeference geoarray can read, or a
@@ -659,6 +701,8 @@ def from_xarray(obj: Any) -> Any:
             ``GeoTransform`` by more than 10⁻⁹ of a pixel.
     """
     if isinstance(obj, xr.Dataset):
+        if obj.attrs.get("geoarray_carrier") == "Scene":
+            return scene_from_xarray(obj)
         return points_from_xarray(obj)
     if not isinstance(obj, xr.DataArray):
         raise TypeError(

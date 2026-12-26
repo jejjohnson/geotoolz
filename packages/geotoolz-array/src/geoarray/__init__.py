@@ -25,6 +25,9 @@ and a float64 transform, so ``jit`` reuses compiled code across scenes and
   is not an affine grid; `pad_points` pads a point set to a fixed N, and
   `to_geoswath` puts a cell-centred model field (a ``gridax.CField``) on its
   grid's lat/lon.
+- `Scene` — one acquisition: a `GeoArray` or `GeoSwath`, its per-pixel sun
+  and view angles (`VIEWING_ANGLES`) on the same pixels, and its id, time,
+  sensor and snapshot.
 - `Grid` — a pixel grid with no data: transform, CRS and ``(H, W)``;
   hashable, so it can be a warp target or static config.
 - `PixelWindow` — a rectangle of pixels (``col_off``, ``row_off``,
@@ -124,6 +127,7 @@ from geoarray._src.grid import (
 )
 from geoarray._src.model import to_geoswath
 from geoarray._src.sampling import to_pixel
+from geoarray._src.scene import VIEWING_ANGLES, Scene
 from geoarray._src.source import AsyncRasterSource, RasterSource
 
 
@@ -145,6 +149,7 @@ __all__ = [
     "DIMS",
     "PER_BAND_KEYS",
     "SPATIAL_DIMS",
+    "VIEWING_ANGLES",
     "AsyncRasterSource",
     "FrozenAttrs",
     "GeoArray",
@@ -160,6 +165,7 @@ __all__ = [
     "LabelError",
     "PixelWindow",
     "RasterSource",
+    "Scene",
     "X64Error",
     "__version__",
     "as_crs",

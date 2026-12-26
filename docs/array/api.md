@@ -21,6 +21,13 @@ Carriers whose georeference is not an affine grid: per-pixel lat/lon on
 ::: geoarray.pad_points
 ::: geoarray.to_geoswath
 
+## `Scene`
+
+One acquisition: a carrier, its sun and view angles, and its provenance.
+
+::: geoarray.Scene
+::: geoarray.VIEWING_ANGLES
+
 ## Dim-level functions
 
 pipekit-array's functions, re-exported: `geoarray.isel is

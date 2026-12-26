@@ -31,6 +31,7 @@ back: GeoArray = GeoArray.from_xarray(da)            # identical to scene
 | `GeoArray` | a `DataArray` with the same dims; `x` / `y` centre coordinates when axis-aligned |
 | `GeoSwath` | a `DataArray` with 2-D `lat` / `lon` auxiliary coordinates |
 | `GeoPoints` | a CF Discrete Sampling Geometry `Dataset` on `obs`, `featureType` from the layout |
+| `Scene` | a `Dataset` of `data` and `geometry`; scene id, time, sensor and snapshot in its attrs |
 | CRS and transform | a scalar `spatial_ref`: `crs_wkt`, `CRS.to_cf()` attributes, GDAL `GeoTransform` |
 | `fill_value` | the `_FillValue` encoding and `attrs["fill_value"]` |
 | `SpectralAxis` | `band` names; indexed `wavelength` and `fwhm` (nm) |
