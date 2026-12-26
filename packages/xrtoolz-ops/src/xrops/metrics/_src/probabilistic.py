@@ -337,7 +337,10 @@ def gaussian_map_scores(
             )
     if not set(fields[3].dims) <= {*fields[0].dims, *fields[1].dims}:
         raise ValueError(f"'noise_std' has dims {fields[3].dims} that no map has.")
-    mu, sigma_map, y, sigma_noise = xr.broadcast(*fields)
+    # small integers would wrap when squared or subtracted
+    mu, sigma_map, y, sigma_noise = xr.broadcast(
+        *(field.astype(np.result_type(field.dtype, np.float32)) for field in fields)
+    )
     _check_std(sigma_map, "std")
     _check_std(sigma_noise, "noise_std")
     dims = list(mu.dims) if dim is None else _normalize_dim(dim)

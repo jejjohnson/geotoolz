@@ -59,6 +59,17 @@ def test_known_scores_of_a_biased_map() -> None:
     np.testing.assert_allclose(out["pit_histogram"], [0.0, 1.0])
 
 
+def test_integers_give_the_scores_of_floats() -> None:
+    # in cm: 20² and 10 - 30 do not fit in uint8
+    columns = ([30, 10, 50], [20, 20, 40], [10, 30, 45])
+    whole = [xr.DataArray(np.array(c, "uint8"), dims="points") for c in columns]
+    xr.testing.assert_allclose(
+        gaussian_map_scores(*whole, noise_std=np.uint8(20)),
+        gaussian_map_scores(*(x.astype(float) for x in whole), noise_std=20.0),
+        rtol=1e-6,
+    )
+
+
 def test_noise_can_differ_from_point_to_point(honest) -> None:
     mean, std, ref = honest
     each = xr.full_like(std, NOISE)
