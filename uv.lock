@@ -1631,7 +1631,7 @@ wheels = [
 
 [[package]]
 name = "geotoolz"
-version = "0.15.0"
+version = "0.15.1"
 source = { editable = "packages/geotoolz" }
 dependencies = [
     { name = "geotoolz-array" },
@@ -1767,7 +1767,7 @@ typecheck = [{ name = "ty", specifier = ">=0.0.35" }]
 
 [[package]]
 name = "geotoolz-catalog"
-version = "0.9.2"
+version = "0.9.3"
 source = { editable = "packages/geotoolz-catalog" }
 dependencies = [
     { name = "cyclopts" },
@@ -2206,7 +2206,7 @@ typecheck = [{ name = "ty", specifier = ">=0.0.35" }]
 
 [[package]]
 name = "geotoolz-ops"
-version = "0.22.0"
+version = "0.22.1"
 source = { editable = "packages/geotoolz-ops" }
 dependencies = [
     { name = "affine" },
@@ -2379,7 +2379,7 @@ typecheck = [{ name = "ty", specifier = ">=0.0.35" }]
 
 [[package]]
 name = "geotoolz-patcher"
-version = "0.17.1"
+version = "0.17.2"
 source = { editable = "packages/geotoolz-patcher" }
 dependencies = [
     { name = "geophysix" },
@@ -2521,7 +2521,7 @@ typecheck = [{ name = "ty", specifier = ">=0.0.31" }]
 
 [[package]]
 name = "geotoolz-products"
-version = "0.9.0"
+version = "0.9.1"
 source = { editable = "packages/geotoolz-products" }
 dependencies = [
     { name = "affine" },
@@ -7743,7 +7743,7 @@ wheels = [
 
 [[package]]
 name = "xrtoolz"
-version = "0.6.0"
+version = "0.6.1"
 source = { editable = "packages/xrtoolz" }
 dependencies = [
     { name = "geotoolz-products" },
@@ -7785,7 +7785,7 @@ provides-extras = ["wavelets", "image", "lagrangian", "maps", "sklearn", "vector
 
 [[package]]
 name = "xrtoolz-ops"
-version = "0.11.0"
+version = "0.11.1"
 source = { editable = "packages/xrtoolz-ops" }
 dependencies = [
     { name = "bottleneck" },

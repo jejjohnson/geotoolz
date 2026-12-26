@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/jejjohnson/geotoolz/compare/geotoolz-products-v0.9.0...geotoolz-products-v0.9.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **deps:** install a release from another project without overrides ([#1053](https://github.com/jejjohnson/geotoolz/issues/1053)) ([4c90993](https://github.com/jejjohnson/geotoolz/commit/4c90993c580fa8f8cfe4dbc75898fcc0ffcf766d))
+
 ## [0.9.0](https://github.com/jejjohnson/geotoolz/compare/geotoolz-products-v0.8.0...geotoolz-products-v0.9.0) (2026-12-26)
 
 
