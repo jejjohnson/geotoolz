@@ -85,26 +85,76 @@ DAILY_PASSTHROUGH_FIELDS: frozenset[str] = frozenset(
 
 
 # Monthly-annual endpoint — same physical quantities as daily but
-# aggregated; AEMET uses a different field vocabulary. We surface only
-# the most common fields via the Variable registry and leave the rest
-# accessible as raw attrs (aggregations like ``np_*`` percentile ranks).
+# aggregated; AEMET uses a different field vocabulary.
 MONTHLY_FIELDS: Mapping[str, Variable] = {
     # ``tm_mes`` is the monthly mean; ``tm_min`` / ``tm_max`` are the
     # *means of daily* min/max over the month (the usual climate
-    # quantities). AEMET also exposes ``ta_min`` / ``ta_max`` — the
-    # *absolute* extremes annotated with day-of-month (e.g.
-    # ``"-1.8(23)"``) — which we keep in the raw attrs since they're
-    # not time-series-scalar.
+    # quantities). ``ta_min`` / ``ta_max`` are the *absolute* extremes
+    # of the month, annotated with their day (``"-1.8(23)"``); the day
+    # goes to ``MONTHLY_DAY_FIELDS``.
     "tm_mes": AIR_TEMPERATURE_DAILY_MEAN,
     "tm_min": AIR_TEMPERATURE_DAILY_MIN,
     "tm_max": AIR_TEMPERATURE_DAILY_MAX,
+    "ta_min": AIR_TEMPERATURE_MIN,
+    "ta_max": AIR_TEMPERATURE_MAX,
     "p_mes": PRECIPITATION_AMOUNT,
     "w_med": WIND_SPEED_DAILY_MEAN,
     "w_racha": WIND_SPEED_OF_GUST_DAILY,
     "q_med": SURFACE_PRESSURE_HPA,
     "q_max": SURFACE_PRESSURE_MAX_HPA,
     "q_min": SURFACE_PRESSURE_MIN_HPA,
+    "hr": RELATIVE_HUMIDITY,
     "inso": SUNSHINE_DURATION_DAILY,
+}
+
+
+# Monthly fields with no entry in the Variable registry: AEMET name →
+# (output name, long name, units). The counts carry ``units="1"``, not
+# ``"days"``, which xarray would decode to a timedelta.
+MONTHLY_EXTRA_FIELDS: Mapping[str, tuple[str, str, str]] = {
+    "p_max": (
+        "precipitation_amount_daily_max",
+        "Largest daily precipitation of the month",
+        "mm",
+    ),
+    "np_010": ("days_precip_ge_1mm", "Days with 1 mm of precipitation or more", "1"),
+    "np_100": ("days_precip_ge_10mm", "Days with 10 mm of precipitation or more", "1"),
+    "np_300": ("days_precip_ge_30mm", "Days with 30 mm of precipitation or more", "1"),
+    "nt_30": ("days_tmax_ge_30c", "Days with a maximum of 30 degC or more", "1"),
+    "nt_00": ("days_tmin_le_0c", "Days with a minimum of 0 degC or less", "1"),
+    "nw_55": ("days_wind_ge_55kmh", "Days with wind of 55 km/h or more", "1"),
+    "nw_91": ("days_wind_ge_91kmh", "Days with wind of 91 km/h or more", "1"),
+}
+
+
+# Monthly fields annotated with the day of the extreme: AEMET name → the
+# variable that holds that day, ``<variable>_day``.
+MONTHLY_DAY_FIELDS: Mapping[str, str] = {
+    field: f"{name}_day"
+    for field, name in {
+        "ta_min": AIR_TEMPERATURE_MIN.name,
+        "ta_max": AIR_TEMPERATURE_MAX.name,
+        "p_max": MONTHLY_EXTRA_FIELDS["p_max"][0],
+        "w_racha": WIND_SPEED_OF_GUST_DAILY.name,
+        "q_max": SURFACE_PRESSURE_MAX_HPA.name,
+        "q_min": SURFACE_PRESSURE_MIN_HPA.name,
+    }.items()
+}
+
+
+# What `AemetSource.get_monthly` returns beside `MONTHLY_FIELDS`: output
+# name → attributes.
+MONTHLY_EXTRA_ATTRS: Mapping[str, Mapping[str, str]] = {
+    **{
+        name: {"long_name": long_name, "units": units}
+        for name, long_name, units in MONTHLY_EXTRA_FIELDS.values()
+    },
+    WIND_FROM_DIRECTION_OF_GUST.name: WIND_FROM_DIRECTION_OF_GUST.cf_attrs(),
+    **{
+        name: {"long_name": f"Day of the month of {name.removesuffix('_day')}"}
+        | {"units": "1"}
+        for name in MONTHLY_DAY_FIELDS.values()
+    },
 }
 
 

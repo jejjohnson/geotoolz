@@ -137,19 +137,25 @@ AEMET_DATASETS: dict[str, DatasetInfo] = {
             AIR_TEMPERATURE_DAILY_MEAN,
             AIR_TEMPERATURE_DAILY_MIN,
             AIR_TEMPERATURE_DAILY_MAX,
+            AIR_TEMPERATURE_MIN,
+            AIR_TEMPERATURE_MAX,
             PRECIPITATION_AMOUNT,
             WIND_SPEED_DAILY_MEAN,
             WIND_SPEED_OF_GUST_DAILY,
+            WIND_FROM_DIRECTION_OF_GUST,
             SURFACE_PRESSURE_HPA,
             SURFACE_PRESSURE_MAX_HPA,
             SURFACE_PRESSURE_MIN_HPA,
+            RELATIVE_HUMIDITY,
             SUNSHINE_DURATION_DAILY,
         ),
         spatial_coverage=_SPAIN_BBOX,
         temporal_coverage=("1920-01-01", "present"),
         license="AEMET OpenData (attribution required)",
         notes=(
-            "Month- and year-level aggregates per station. "
+            "Monthly means and totals per station, the month's extremes with "
+            "the day they fell on (``<variable>_day``), and counts of days "
+            "beyond a threshold (``days_*``). "
             "AemetSource chunks long year ranges into 3-year (36-month) "
             "requests — AEMET's per-request cap on this endpoint."
         ),
