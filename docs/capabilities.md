@@ -969,7 +969,7 @@ current).
 | `QueryRecord` | class | One row of ``queries.parquet``. |
 | `SCHEMA_VERSION_CURRENT` | constant | `1` |
 | `StreamingParquetWriter` | class | Append-only GeoParquet 1.1 writer over a row iterator. |
-| `from_geoparquet` | function | Load a GeoParquet file into an `InMemoryGeoCatalog`. |
+| `from_geoparquet` | function | Load a GeoParquet file, or a directory of them, into an `InMemoryGeoCatalog`. |
 | `migrate_geoparquet` | function | Read ``source``, migrate it to ``to_version``, write back in-place. |
 | `sort_geoparquet` | function | Rewrite a streamed GeoParquet file in `sort_by` order via DuckDB. |
 | `to_geoparquet` | function | Persist ``catalog`` as a GeoParquet file on disk. |

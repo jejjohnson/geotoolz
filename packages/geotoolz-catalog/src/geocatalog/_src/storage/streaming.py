@@ -1322,5 +1322,6 @@ def _partition_value(row: dict[str, Any], name: str) -> Any:
 
 
 def _format_partition_value(value: Any) -> str:
-    text = str(value)
+    # both engines read %XX in a path as an escape
+    text = str(value).replace("%", "%25")
     return text.replace("/", "_").replace("\\", "_").replace("=", "_")

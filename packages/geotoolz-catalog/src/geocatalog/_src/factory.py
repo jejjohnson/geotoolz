@@ -51,8 +51,9 @@ def open_catalog(
         source: Path or URI to a GeoParquet file. A directory of shards
             (``shards/``) or a glob (``shards/*.parquet``) is read as one
             virtual table by the DuckDB engine; the in-memory engine
-            requires a single file. ``icechunk://<repository>@<ref>`` opens
-            an Icechunk collection at a branch, a tag or a snapshot id.
+            reads a file or a local directory, not a glob.
+            ``icechunk://<repository>@<ref>`` opens an Icechunk collection at a
+            branch, a tag or a snapshot id.
         kind: Loader dispatch tag (``"raster"`` / ``"xarray"`` /
             ``"vector"``). ``None`` reads the ``_backend`` column from
             the artifact (default ``"raster"`` if missing).
