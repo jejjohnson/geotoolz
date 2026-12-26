@@ -24,12 +24,12 @@ classifiers = [
 dependencies = [
     "numpy>=1.26",
     # Constants, Coriolis, the dry-air column, great-circle spacing, and the formulas that take DataArrays (JAX stays optional in geophysix).
-    "geophysix>=0.0.14",
+    "geophysix>=0.0.16",
     # The diagnostics under xrops.ocn, the stencils of xrops.grad and the
     # vertical remap: gridax has the collocated grids and the calculus on
     # them, diagnostix what is built on it. Neither brings JAX.
-    "gridax>=0.4.8",
-    "diagnostix>=0.0.15",
+    "gridax>=0.4.11",
+    "diagnostix>=0.0.16",
     # The 2-D Morlet transform, its scales and cone, and the 1-D mothers under
     # xrops.wavelets (functax.transform), and the smoothing, band-pass, FIR and
     # Butterworth filters (functax.filter), and the Laplace and biharmonic gap

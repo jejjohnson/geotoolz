@@ -21,8 +21,8 @@ classifiers = [
 # This distribution holds no code (#359): it installs the family, each
 # package imported under its own name (see src/xrtoolz/__init__.py).
 dependencies = [
-    "xrtoolz-ops>=0.0.0",
-    "geotoolz-products>=0.7.1",
+    "xrtoolz-ops>=0.11.0",
+    "geotoolz-products>=0.9.0",
 ]
 
 [project.optional-dependencies]
