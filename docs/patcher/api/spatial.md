@@ -11,6 +11,8 @@ aggregations).
 ::: geopatcher.spatial.geometry.Geometry
 ::: geopatcher.spatial.geometry.Rectangular
 ::: geopatcher.spatial.geometry.SphericalCap
+::: geopatcher.spatial.geometry.GeodesicBox
+::: geopatcher.spatial.geometry.GeodesicIndices
 ::: geopatcher.spatial.geometry.KNNGraph
 ::: geopatcher.spatial.geometry.RadiusGraph
 ::: geopatcher.spatial.geometry.PolygonIntersection
@@ -19,6 +21,7 @@ aggregations).
 
 ::: geopatcher.spatial.sampler.Sampler
 ::: geopatcher.spatial.sampler.RegularStride
+::: geopatcher.spatial.sampler.GeodesicStride
 ::: geopatcher.spatial.sampler.JitteredStride
 ::: geopatcher.spatial.sampler.Random
 ::: geopatcher.spatial.sampler.PoissonDisk
@@ -34,6 +37,7 @@ aggregations).
 ::: geopatcher.spatial.window.Hann
 ::: geopatcher.spatial.window.Tukey
 ::: geopatcher.spatial.window.Gaussian
+::: geopatcher.spatial.window.LinearEdge
 ::: geopatcher.spatial.window.Custom
 ::: geopatcher.spatial.window.geom_shape
 

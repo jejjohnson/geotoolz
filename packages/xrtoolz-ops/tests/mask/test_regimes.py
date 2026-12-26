@@ -8,7 +8,12 @@ import pytest
 import xarray as xr
 from geophysix.earth import great_circle_distance
 
-from xrops.mask import add_land_mask, distance_to_coast, ocean_regimes
+from xrops.mask import (
+    add_land_mask,
+    challenge_regimes,
+    distance_to_coast,
+    ocean_regimes,
+)
 from xrops.mask.regimes import coastal_regions
 from xrops.metrics import scores_by_region
 
@@ -123,3 +128,57 @@ def test_a_mask_with_nan_on_land_is_the_same_mask() -> None:
     xr.testing.assert_equal(
         ocean_regimes(as_numbers, variance), ocean_regimes(ocean, variance)
     )
+
+
+def test_a_point_at_5_north_near_an_island_is_coastal_and_equatorial() -> None:
+    lat, lon = np.arange(-20.0, 21.0), np.arange(0.0, 41.0)
+    ocean = _sea(lat, lon, lambda g: (g["lat"] == 5.0) & (g["lon"] == 20.0))
+    regimes = challenge_regimes(
+        distance_to_coast(ocean), xr.where(ocean["lon"] > 30.0, 0.03, 0.01) * ocean
+    )
+
+    def held(lat: float, lon: float) -> list[str]:
+        here = regimes.sel(lat=lat, lon=lon)
+        return here["regime"].values[here.values].tolist()
+
+    assert held(5.0, 21.0) == ["coastal", "equatorial"]
+    assert held(5.0, 35.0) == ["offshore_strong", "equatorial"]
+    assert held(-15.0, 5.0) == ["offshore_quiet"]
+    # the island itself is in none
+    assert held(5.0, 20.0) == []
+
+
+def test_challenge_regimes_at_their_limits_along_a_track() -> None:
+    lat = [0.0, 10.0, 10.1, 70.0, 69.9, -70.0, 30.0, 30.0]
+    distance = [200.0, 201.0, 201.0, 500.0, 500.0, 500.0, 0.0, 500.0]
+    variance = [0.05, 0.02, 0.019, 0.01, 0.01, 0.01, 0.01, np.nan]
+    at = {"lat": ("points", lat)}
+    regimes = challenge_regimes(
+        xr.DataArray(distance, dims="points", coords=at),
+        xr.DataArray(variance, dims="points", coords=at),
+    )
+    assert regimes.dims == ("regime", "points")
+    expected = {
+        "coastal": [0],
+        "offshore_strong": [1],
+        "offshore_quiet": [2, 3, 4, 5],
+        "equatorial": [0, 1],
+        "arctic": [3],
+        "antarctic": [5],
+    }
+    found = {
+        str(name): np.flatnonzero(regimes.sel(regime=name)).tolist()
+        for name in regimes["regime"].values
+    }
+    assert found == expected
+
+
+def test_challenge_regimes_need_the_same_places_and_their_latitudes() -> None:
+    lat, lon = np.arange(3.0), np.arange(4.0)
+    here = xr.DataArray(
+        np.ones((3, 4)), dims=("lat", "lon"), coords={"lat": lat, "lon": lon}
+    )
+    with pytest.raises(ValueError):
+        challenge_regimes(here, here.isel(lon=slice(2)))
+    with pytest.raises(ValueError, match="lat"):
+        challenge_regimes(here.drop_vars("lat"), here)

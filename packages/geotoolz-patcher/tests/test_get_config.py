@@ -92,6 +92,7 @@ EXAMPLES: list[Any] = [
     spatial.geometry.Rectangular(size=(8, 8)),
     spatial.geometry.Rectangular(size=(4, 6), boundary="pad", pad_value=-1.0),
     spatial.geometry.SphericalCap(radius_km=500.0),
+    spatial.geometry.GeodesicBox(size_km=1100.0),
     spatial.geometry.KNNGraph(k=4, metric="haversine"),
     spatial.geometry.RadiusGraph(radius=10.0),
     spatial.geometry.PolygonIntersection(polygons=_polygons()),
@@ -105,11 +106,13 @@ EXAMPLES: list[Any] = [
         track=[(1.5, 2.5), (20.25, 9.0), (30.0, 30.0)], spacing=3.0
     ),
     spatial.sampler.ExplicitCoords(coords=[(3.0, 4.0), (17.5, 2.0)], crs="EPSG:32630"),
+    spatial.sampler.GeodesicStride(overlap_km=280.0),
     # -- spatial windows
     spatial.window.Boxcar(),
     spatial.window.Hann(),
     spatial.window.Tukey(alpha=0.4),
     spatial.window.Gaussian(sigma=0.4),
+    spatial.window.LinearEdge(width_km=280.0),
     spatial.window.Custom(fn=lambda g: np.ones(g.size)),
     # -- spatial aggregations
     spatial.aggregation.Sum(),

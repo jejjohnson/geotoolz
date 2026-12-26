@@ -12,7 +12,11 @@ from xrops.mask._src.masks import (
     apply_mask,
     bathymetry_to_mask,
 )
-from xrops.mask._src.regimes import distance_to_coast, ocean_regimes
+from xrops.mask._src.regimes import (
+    challenge_regimes,
+    distance_to_coast,
+    ocean_regimes,
+)
 from xrops.mask.operators import (
     AddCountryMask,
     AddLandMask,
@@ -33,6 +37,7 @@ __all__ = [
     "add_ocean_mask",
     "apply_mask",
     "bathymetry_to_mask",
+    "challenge_regimes",
     "distance_to_coast",
     "ocean_regimes",
 ]

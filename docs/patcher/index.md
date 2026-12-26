@@ -163,6 +163,7 @@ runs the same pipeline on real Sentinel-2 data.
   [resume a job](recipes/journal-and-resume.md),
   [cache reads](recipes/patch-cache.md),
   [mixed CRS](recipes/mixed-crs.md),
+  [patch the globe in km](recipes/global-maps.md),
   [global statistics](recipes/global-statistics.md),
   [temporal patching](recipes/temporal-patching.md).
 - **[Tutorial](notebooks/patcher_lake_tahoe.ipynb)** — patching Sentinel-2 over Lake Tahoe, with plots.

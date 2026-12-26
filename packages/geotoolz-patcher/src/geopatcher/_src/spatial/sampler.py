@@ -1,9 +1,11 @@
 """`spatial.sampler.Sampler` — where in the field to place anchors.
 
 A `spatial.sampler.Sampler` yields anchors; the `spatial.geometry.Geometry` then turns
-each anchor into backend-specific indices. Seven samplers cover the common cases:
+each anchor into backend-specific indices. Eight samplers cover the common cases:
 
 - `spatial.sampler.RegularStride` — the canonical lattice (sliding-window inference).
+- `spatial.sampler.GeodesicStride` — boxes in km over the sphere, with a strip in km
+  between neighbours.
 - `spatial.sampler.JitteredStride` — regular grid with per-anchor uniform jitter.
 - `spatial.sampler.Random` — N uniformly-random anchors (training-time augmentation).
 - `spatial.sampler.PoissonDisk` — well-spaced random anchors (Bridson on rasters,
@@ -24,9 +26,10 @@ the coordinates are reprojected to the domain CRS before the pixel mapping.
 from __future__ import annotations
 
 import warnings
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
-from functools import lru_cache
+from functools import lru_cache, partial
+from itertools import pairwise
 from typing import Any, ClassVar, Literal
 
 import numpy as np
@@ -36,8 +39,21 @@ from geopatcher._src.carrier import raster_grid
 from geopatcher._src.domains import GridDomain, PointDomain, VectorDomain
 from geopatcher._src.exceptions import IncompleteScanConfiguration
 from geopatcher._src.spatial.geometry import (
+    KM_PER_DEGREE,
+    GeodesicBox,
     Geometry as SpatialGeometry,
+    _box_width,
     _is_raster_domain,
+    _km_per_degree_east,
+    _spacing,
+    lat_lon_of,
+)
+from geopatcher._src.spatial.strip import (
+    Strip,
+    check_strip,
+    forbid_config,
+    strip_config,
+    strip_km,
 )
 
 
@@ -166,6 +182,200 @@ class RegularStride(Sampler):
 
     def get_config(self) -> dict[str, Any]:
         return config_from_fields(self)
+
+
+@dataclass(eq=False)
+class GeodesicStride(Sampler):
+    """Boxes of `spatial.geometry.GeodesicBox` that cover the grid, row by row.
+
+    Every row of boxes has one latitude, and as many boxes as go round it. Two
+    neighbours, in a row or between rows, share at least the strip that
+    ``overlap_km`` asks for at both of them. Where the strip is the same all
+    along, the boxes are evenly spaced. Where it varies, each box is as far from
+    the last as the strip allows, and the last gap is smaller.
+
+    A strip that varies along a row counts with its largest value for the
+    distance between rows. East to west it is measured at the latitude of the
+    centre: the boxes of a row share the same degrees everywhere, which are fewer
+    km at the edge towards the pole (`GeodesicIndices.length_error`).
+
+    The anchors are ``(lat, lon)`` of the centres in degrees, with the longitude
+    in [-180, 180). They are plain numbers, so a
+    `geopatcher.observe.PatchJournal` keeps them.
+
+    Args:
+        overlap_km: Width of the strip in km, or a function ``(lat, lon) -> km``
+            of two numbers in degrees. Give the same to
+            `spatial.window.LinearEdge`. It must be less than the size of the
+            box, so cap one that grows without end, as eight deformation radii
+            do towards the equator.
+        sea: Where the grid has sea, ``(lat, lon)``, boolean: a box without any
+            is left out. ``None`` keeps every box.
+
+    Raises:
+        TypeError: The geometry is not a `spatial.geometry.GeodesicBox`.
+        ValueError: The strip is as wide as the box somewhere, or ``sea`` has
+            another shape than the grid.
+
+    Note:
+        With a function or a ``sea`` the instance is ``forbid_in_yaml``:
+        ``get_config()`` is then a summary, and `from_config` refuses it.
+
+    Examples:
+        >>> import numpy as np
+        >>> from geopatcher import spatial
+        >>> from geopatcher.fields import GridDomain
+        >>> lat, lon = np.arange(-59.5, 60.0), np.arange(-179.5, 180.0)
+        >>> domain = GridDomain({"lat": lat, "lon": lon})
+        >>> box = spatial.geometry.GeodesicBox(size_km=1100.0)
+        >>> stride = spatial.sampler.GeodesicStride(overlap_km=280.0)
+        >>> len(list(stride.anchors(domain, box)))
+        656
+    """
+
+    overlap_km: Strip
+    sea: Any | None = None
+
+    def __post_init__(self) -> None:
+        check_strip(self, "overlap_km")
+        if isinstance(self.sea, str):
+            raise TypeError(
+                f"GeodesicStride.sea must be an array, got {self.sea!r} — a config "
+                "that holds its summary cannot be rebuilt; construct it in code."
+            )
+        if self.sea is not None:
+            forbid_config(self)
+
+    def anchors(self, domain: Any, geometry: SpatialGeometry) -> Iterator[Any]:
+        if not isinstance(geometry, GeodesicBox):
+            raise TypeError(
+                "spatial.sampler.GeodesicStride places the boxes of a "
+                f"spatial.geometry.GeodesicBox, not of {type(geometry).__name__}."
+            )
+        if not isinstance(domain, GridDomain):
+            raise NotImplementedError(
+                "spatial.sampler.GeodesicStride doesn't support "
+                f"{type(domain).__name__} domains."
+            )
+        lat_dim, lon_dim, lat, lon = lat_lon_of(domain, "GeodesicStride")
+        sea = None if self.sea is None else np.asarray(self.sea, dtype=bool)
+        if sea is not None and sea.shape != (lat.size, lon.size):
+            raise ValueError(
+                f"sea must be on the (lat, lon) = {(lat.size, lon.size)} of the "
+                f"grid, got {sea.shape}."
+            )
+        size = float(geometry.size_km)
+        half_lat = 0.5 * _spacing(lat).max()
+        south, north = max(lat.min() - half_lat, -90.0), min(lat.max() + half_lat, 90.0)
+        west, span = _longitude_span(lon)
+        # enough to see how the strip changes along a row
+        along = west + np.arange(0.0, span, 0.25 * size / KM_PER_DEGREE)
+
+        def widest(centre: float) -> float:
+            if not callable(self.overlap_km):
+                return self._strip(centre, west, size)
+            return max(self._strip(centre, float(x), size) for x in along)
+
+        for centre_lat in _cover(south, north, size, KM_PER_DEGREE, widest):
+            strip = partial(self._strip, centre_lat, size=size)
+            scale = _km_per_degree_east(centre_lat)
+            if _box_width(size, centre_lat) >= 360.0:
+                row = [west + 0.5 * span]
+            else:
+                row = _cover(
+                    west, west + span, size, scale, strip, circle=span == 360.0
+                )
+            for centre_lon in row:
+                anchor = (centre_lat, (centre_lon + 180.0) % 360.0 - 180.0)
+                if sea is not None:
+                    cells = geometry.neighborhood(domain, anchor)
+                    if not sea[cells[lat_dim]][:, cells[lon_dim]].any():
+                        continue
+                yield anchor
+
+    def _strip(self, lat: float, lon: float, size: float) -> float:
+        """The strip at one place, once it is known to be less than the box."""
+        width = strip_km(self.overlap_km, lat, (lon + 180.0) % 360.0 - 180.0)
+        if width >= size:
+            raise ValueError(
+                f"overlap_km must be less than size_km={size}, got {width} at "
+                f"({lat}, {lon})."
+            )
+        return width
+
+    def get_config(self) -> dict[str, Any]:
+        sea = None if self.sea is None else f"array{np.shape(self.sea)}"
+        return {"overlap_km": strip_config(self.overlap_km), "sea": sea}
+
+
+def _longitude_span(lon: np.ndarray) -> tuple[float, float]:
+    """The western edge of a grid and how far east it reaches, in degrees.
+
+    The widest gap between longitudes on the circle is outside the grid, so one
+    that crosses the date line, or from 360° to 0°, is one piece. It goes round
+    the Earth, a span of 360, where no gap is wider than twice the others.
+    """
+    around = np.unique(lon % 360.0)
+    if around.size == 1:
+        return float(lon[0]), 0.0
+    gaps = np.diff(around, append=around[0] + 360.0)
+    widest = int(np.argmax(gaps))
+    # without the widest, or two columns would look like the whole circle
+    cell = float(np.median(np.delete(gaps, widest)))
+    if gaps[widest] <= 2.0 * cell:
+        return float(around[0]) - 0.5 * cell, 360.0
+    first = float(around[(widest + 1) % around.size])
+    return first - 0.5 * cell, 360.0 - float(gaps[widest]) + cell
+
+
+def _cover(
+    low: float,
+    high: float,
+    size: float,
+    scale: float,
+    strip: Callable[[float], float],
+    *,
+    circle: bool = False,
+) -> list[float]:
+    """Centres of boxes that cover an axis and share the strip with the next.
+
+    Args:
+        low: One end of the axis in degrees.
+        high: The other.
+        size: Width of a box in km.
+        scale: Length of a degree in km.
+        strip: The strip at a place of the axis, in km, less than ``size``.
+        circle: Whether ``high`` is the same place as ``low``.
+
+    Returns:
+        The centres in degrees. Those of two neighbours are at most
+        ``size - max(strip)`` apart, with the strips of the two.
+    """
+    low, high = float(low), float(high)
+    first = low + 0.5 * size / scale
+    last = first + (high - low) if circle else high - 0.5 * size / scale
+    if last <= first:
+        return [0.5 * (low + high)]
+
+    def allowed(one: float, other: float) -> float:
+        return (size - max(strip(one), strip(other))) / scale + 1e-9
+
+    centres = [first]
+    while last - centres[-1] > allowed(centres[-1], last):
+        here = centres[-1]
+        step = (size - strip(here)) / scale
+        if here + step >= last:
+            step = 0.5 * (last - here)
+        # the strip there may ask for less; each turn is a shorter step
+        while step > allowed(here, here + step):
+            step = allowed(here, here + step) - 1e-9
+        centres.append(here + step)
+    centres.append(last)
+
+    even = np.linspace(first, last, len(centres)).tolist()
+    if all(b - a <= allowed(a, b) for a, b in pairwise(even)):
+        centres = even
+    return centres[:-1] if circle else centres
 
 
 @dataclass(eq=False)

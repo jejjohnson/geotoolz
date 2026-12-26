@@ -10,6 +10,7 @@ import xarray as xr
 from jaxtyping import Float, Shaped
 from scipy.interpolate import RegularGridInterpolator
 
+from xrops._src.collocated import whole_circle
 from xrops.utils._src.finite import _as_numeric_with_mask
 from xrops.utils._src.validation import _require_coords, _require_dims
 
@@ -268,6 +269,7 @@ def along_track(
     method: Method = "linear",
     fill_value: float | None = np.nan,
     point_dim: str = "points",
+    wrap_lon: str | None = None,
 ) -> xr.DataArray:
     """Collocate a gridded field onto an observation track.
 
@@ -287,6 +289,10 @@ def along_track(
             :class:`scipy.interpolate.RegularGridInterpolator`.
         fill_value: Value used for finite out-of-bounds track points.
         point_dim: Name of the target-track dimension.
+        wrap_lon: Name of the coordinate that holds longitudes in degrees, such as
+            ``"lon"``. The track may then use 0° to 360° where the map uses -180°
+            to 180°, and a map that goes round the Earth has values between its
+            last column and its first. By default longitudes are plain numbers.
 
     Returns:
         Values from ``da`` collocated onto ``track`` along ``point_dim``.
@@ -308,7 +314,12 @@ def along_track(
                 f"coord {name!r} must be datetime-like in both da and track, "
                 "or numeric in both"
             )
-    return sample_at_points(
+    if wrap_lon is not None:
+        if wrap_lon not in coords:
+            raise ValueError(f"wrap_lon={wrap_lon!r} is not one of coords {coords}.")
+        given = track[wrap_lon].values
+        da, track = _around(da, track, wrap_lon)
+    sampled = sample_at_points(
         da,
         track,
         coords=coords,
@@ -317,6 +328,28 @@ def along_track(
         bounds_error=False,
         point_dim=point_dim,
     )
+    if wrap_lon is not None:
+        # the values are at the track's own longitudes, not at those of the map
+        sampled = sampled.assign_coords({wrap_lon: sampled[wrap_lon].copy(data=given)})
+    return sampled
+
+
+def _around(
+    da: xr.DataArray, track: xr.Dataset, lon: str
+) -> tuple[xr.DataArray, xr.Dataset]:
+    """A map closed over its last column, and a track in its longitudes."""
+    axis = da[lon].values
+    west = float(axis.min())
+    inside = (track[lon].astype(float) - west) % 360.0 + west
+    if axis.size > 2 and whole_circle(axis, "spherical"):
+        first = da.isel({lon: [int(axis.argmin())]})
+        first = first.assign_coords({lon: first[lon] + 360.0})
+        one_chunk = len(da.chunksizes.get(lon, ())) == 1
+        da = xr.concat([da.sortby(lon), first], dim=lon)
+        if one_chunk:
+            # the added column is a chunk of its own, which sampling refuses
+            da = da.chunk({lon: -1})
+    return da, track.assign({lon: inside})
 
 
 __all__ = ["along_track", "sample_at_points"]

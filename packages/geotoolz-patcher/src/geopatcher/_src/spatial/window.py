@@ -5,9 +5,10 @@ weights multiply into the patch data on the way in (for
 `spatial.aggregation.OverlapAdd`- style aggregations) and form the denominator on the
 way out so the overlap-add reconstruction recovers the unweighted field.
 
-Five windows: `spatial.window.Boxcar` (no taper), `spatial.window.Hann`,
-`spatial.window.Tukey`, `spatial.window.Gaussian`, and a `spatial.window.Custom` escape
-hatch for caller-supplied weight functions.
+Six windows: `spatial.window.Boxcar` (no taper), `spatial.window.Hann`,
+`spatial.window.Tukey`, `spatial.window.Gaussian`, `spatial.window.LinearEdge` (a
+strip in km, for `spatial.geometry.GeodesicBox`), and a `spatial.window.Custom`
+escape hatch for caller-supplied weight functions.
 
 Taper convention: `spatial.window.Hann` and `spatial.window.Tukey` sample
 a periodic taper of period ``N`` at the **pixel centres**, ``t = (k + 1/2) / N``
@@ -29,8 +30,15 @@ import numpy as np
 
 from geopatcher._src._serialize import config_from_fields
 from geopatcher._src.spatial.geometry import (
+    GeodesicIndices,
     Geometry as SpatialGeometry,
     Rectangular as SpatialRectangular,
+)
+from geopatcher._src.spatial.strip import (
+    Strip,
+    check_strip,
+    strip_config,
+    strip_km,
 )
 
 
@@ -152,6 +160,83 @@ class Gaussian(Window):
 
     def get_config(self) -> dict[str, Any]:
         return config_from_fields(self)
+
+
+@dataclass(eq=False)
+class LinearEdge(Window):
+    """One inside, and a straight line to zero across a strip of ``width_km``.
+
+    For the patches of `spatial.geometry.GeodesicBox`, whose shape differs from
+    one to the next. With d the distance in km from a cell centre to the nearest
+    edge of the patch, along each axis (`GeodesicIndices.edge_km`)::
+
+        w(s) = min(1, d_lat / width_km) * min(1, d_lon / width_km)
+
+    ``d`` is measured from the outer face of the last cell, so every cell of a
+    patch has a weight above zero. With the ``overlap_km`` of
+    `spatial.sampler.GeodesicStride` as the width, one patch comes in as its
+    neighbour goes out. A strip wider than half the box leaves no flat part, and
+    `spatial.aggregation.OverlapAdd` divides by the sum of the weights anyway.
+
+    Args:
+        width_km: Width of the strip in km, or a function ``(lat, lon) -> km``
+            that is called at the centre of each patch.
+
+    Note:
+        With a function the instance is ``forbid_in_yaml``: ``get_config()``
+        records its name only, and `from_config` refuses it.
+
+    Examples:
+        >>> import numpy as np
+        >>> from geopatcher import spatial
+        >>> from geopatcher.fields import GridDomain
+        >>> lat, lon = np.arange(-59.5, 60.0), np.arange(-179.5, 180.0)
+        >>> box = spatial.geometry.GeodesicBox(size_km=1000.0)
+        >>> cells = box.neighborhood(GridDomain({"lat": lat, "lon": lon}), (0.0, 0.0))
+        >>> w = spatial.window.LinearEdge(width_km=222.39).patch_weights(cells)
+        >>> w[4].round(2).tolist()
+        [0.25, 0.75, 1.0, 1.0, 1.0, 1.0, 0.75, 0.25]
+    """
+
+    width_km: Strip
+
+    def __post_init__(self) -> None:
+        check_strip(self, "width_km")
+
+    def weights(self, geometry: SpatialGeometry) -> np.ndarray:
+        raise TypeError(
+            "spatial.window.LinearEdge has one weight array for each patch of a "
+            f"spatial.geometry.GeodesicBox, and none for {type(geometry).__name__}; "
+            "use patch_weights(indices)."
+        )
+
+    def patch_weights(self, indices: Any) -> np.ndarray:
+        """The weights of one patch, in the shape of its data.
+
+        Args:
+            indices: `Patch.indices` of a `spatial.geometry.GeodesicBox`, so the
+                weights can be had again without the field, to join results that
+                were saved.
+
+        Raises:
+            TypeError: ``indices`` come from another geometry.
+        """
+        if not isinstance(indices, GeodesicIndices):
+            raise TypeError(
+                "spatial.window.LinearEdge needs the patches of a "
+                f"spatial.geometry.GeodesicBox, got {type(indices).__name__} indices."
+            )
+        width = strip_km(self.width_km, *indices.centre)
+        taper = np.ones((1,) * len(indices))
+        for axis, dim in enumerate(indices):
+            if dim in indices.edge_km and width > 0:
+                along = np.minimum(1.0, indices.edge_km[dim] / width)
+                shape = [-1 if i == axis else 1 for i in range(len(indices))]
+                taper = taper * along.reshape(shape)
+        return np.broadcast_to(taper, indices.shape)
+
+    def get_config(self) -> dict[str, Any]:
+        return {"width_km": strip_config(self.width_km)}
 
 
 @dataclass(eq=False)

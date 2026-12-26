@@ -112,6 +112,8 @@ project:
               title: "Cache patch reads"
             - file: patcher/recipes/mixed-crs.md
               title: "Patch across CRSs"
+            - file: patcher/recipes/global-maps.md
+              title: "Patch the globe in km"
             - file: patcher/recipes/global-statistics.md
               title: "Global statistics"
             - file: patcher/patching/async-prefetch.md

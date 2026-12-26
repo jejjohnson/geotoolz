@@ -21,6 +21,7 @@ The geometry turns an anchor into the cells a patch covers.
 |---|---|---|
 | `Rectangular(size=(h, w))` | an `h × w` window; takes `boundary=` for the edges | raster, grid |
 | `SphericalCap(radius_km)` | a cap of great-circle radius on the sphere | grid |
+| `GeodesicBox(size_km)` | a box in km that wraps over the date line | longitude–latitude grid |
 | `KNNGraph(k)` | the `k` nearest neighbours | points |
 | `RadiusGraph(radius)` | every neighbour within a metric radius | points |
 | `PolygonIntersection(polygons)` | an arbitrary polygon | raster, vector |
@@ -33,6 +34,7 @@ the stride relative to the geometry size (`overlap = size − step`).
 | `spatial.sampler.` | Anchors |
 |---|---|
 | `RegularStride(step)` | a regular grid |
+| `GeodesicStride(overlap_km, sea)` | boxes in km over the sphere, with a strip in km between neighbours |
 | `JitteredStride(step, jitter, seed)` | a grid plus bounded noise |
 | `Random(n_samples, seed)` | uniform random |
 | `PoissonDisk(min_dist, seed)` | random with a minimum spacing |
@@ -51,6 +53,7 @@ summed weights, so a taper feathers the seams.
 | `Hann()` | periodic cosine taper |
 | `Tukey(alpha)` | flat top with cosine flanks |
 | `Gaussian(sigma)` | radial Gaussian, never zero |
+| `LinearEdge(width_km)` | flat top, and a line to zero over a strip in km |
 | `Custom(fn)` | any callable of the geometry |
 
 ### Aggregation — how local outputs merge

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from xrops.mask._src.regimes import (
+    challenge_regimes,
     coastal_regions,
     distance_to_coast,
     eddy_regions,
@@ -12,6 +13,7 @@ from xrops.mask._src.regimes import (
 
 
 __all__ = [
+    "challenge_regimes",
     "coastal_regions",
     "distance_to_coast",
     "eddy_regions",
