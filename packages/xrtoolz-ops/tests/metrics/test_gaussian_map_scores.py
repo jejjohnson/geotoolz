@@ -94,6 +94,17 @@ def test_dim_gives_one_row_per_method(honest) -> None:
         )
 
 
+def test_a_pooled_dim_can_have_the_name_of_a_score_dim(honest) -> None:
+    one = gaussian_map_scores(*honest, noise_std=NOISE)
+    for name in ("level", "pit_bin"):
+        three = [x.expand_dims({name: [850.0, 500.0, 250.0]}) for x in honest]
+        out = gaussian_map_scores(*three, noise_std=NOISE)
+        assert int(out["count"]) == 3 * N
+        xr.testing.assert_allclose(out.drop_vars("count"), one.drop_vars("count"))
+        chosen = [x.isel({name: 0}) for x in three]  # keeps a scalar coordinate
+        xr.testing.assert_allclose(gaussian_map_scores(*chosen, noise_std=NOISE), one)
+
+
 def test_a_nan_in_any_input_drops_that_point_from_every_score(honest) -> None:
     mean, std, ref = (x.isel(points=slice(0, 100)).copy() for x in honest)
     noise = xr.full_like(std, NOISE)
@@ -139,10 +150,9 @@ def test_bad_arguments_raise(honest) -> None:
     with pytest.raises(ValueError, match="that no map has"):
         noise = xr.DataArray([NOISE], dims="time")
         gaussian_map_scores(mean, std, ref, noise_std=noise)
-    pressures = [x.expand_dims(level=2) for x in (mean, std, ref)]
+    pressures = [x.expand_dims(level=[850.0, 500.0, 250.0]) for x in (mean, std, ref)]
     with pytest.raises(ValueError, match="rename it"):
         gaussian_map_scores(*pressures, noise_std=NOISE, dim="points")
-    assert int(gaussian_map_scores(*pressures, noise_std=NOISE)["count"]) == 2 * N
     here = mean.assign_coords(points=np.arange(N))
     with pytest.raises(ValueError):
         shifted = ref.assign_coords(points=np.arange(N) + 1)

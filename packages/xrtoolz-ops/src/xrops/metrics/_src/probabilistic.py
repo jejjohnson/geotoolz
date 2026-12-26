@@ -354,6 +354,12 @@ def gaussian_map_scores(
             "for example to 'pressure'."
         )
 
+    # nor can a coordinate have those names, such as the pressure of one map
+    mu, sigma_map, y, sigma_noise = (
+        field.drop_vars(["level", "pit_bin"], errors="ignore")
+        for field in (mu, sigma_map, y, sigma_noise)
+    )
+
     error = y - mu
     spread = (sigma_map**2 + sigma_noise**2) ** 0.5
     valid = np.isfinite(error) & np.isfinite(spread)
@@ -368,6 +374,8 @@ def gaussian_map_scores(
             valid,
             input_core_dims=[dims] * 4,
             output_core_dims=[names],
+            # a pooled dim can have the name of a new one, at another size
+            exclude_dims=set(dims),
         )
 
     axis = tuple(range(-len(dims), 0))
