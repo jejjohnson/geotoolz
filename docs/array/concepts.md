@@ -15,6 +15,11 @@ The *where* decides the carrier class; everything else is a named dim.
 | `GeoSwath` | per-pixel `lat`, `lon` `(…, row, col)` | `row col` | EMIT or TROPOMI in sensor geometry, an ORCA model grid, a model field on a lat-lon grid (`to_geoswath`) |
 | `GeoPoints` | `xy (obs, 2)`; optional `z`, `time`, `valid (obs,)` | `obs` | Argo profiles, weather stations, along-track altimetry |
 
+A `Scene` is not a fourth carrier. It holds one acquisition's `GeoArray` or
+`GeoSwath`, a second carrier of the sun and view angles on the same pixels
+(`sza`, `saa`, `vza`, `vaa`, in degrees), and the scene id, time, sensor and
+snapshot. `scene[:, 0:256, 0:256]` cuts both carriers and keeps the rest.
+
 Every axis has a name, stored on the carrier (`dims`), and a non-spatial
 dim may have a coordinate from `geoarray.coords` saying what its entries
 are:

@@ -39,6 +39,10 @@ anywhere else).
 - **`to_geoswath`** (`_src/model.py`) — a cell-centred model field on a
   lat-lon grid as a `GeoSwath`. The field and the grid are duck-typed:
   geoarray never imports gridax.
+- **`Scene`** (`_src/scene.py`) — one acquisition: a carrier, its angles on
+  the same pixels and its provenance. Not a pytree (its id and time would
+  recompile per scene) and not sensor-aware: units and bands are
+  geocontracts' business.
 - **Geometry functions** (`_src/geometry.py`) — `crop`, `read_window`,
   `write_window`, `pad`, `pixel_coords`, `footprint`, and the joins
   `combine` / `stack` / `concatenate` (`GridMismatchError`).
