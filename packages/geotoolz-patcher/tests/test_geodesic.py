@@ -177,6 +177,16 @@ def test_a_box_wider_than_its_circle_takes_all_of_it():
 # --- the strip and the weights ---
 
 
+def test_a_whole_circle_begins_at_its_far_side():
+    lat, lon = np.arange(60.0, 90.0), np.arange(0.0, 360.0)
+    cells = spatial.geometry.GeodesicBox(size_km=1000.0).neighborhood(
+        GridDomain({"lat": lat, "lon": lon}), (89.5, 33.0)
+    )
+    assert cells.lon.size == 360
+    np.testing.assert_allclose(np.diff(cells.lon), 1.0)
+    np.testing.assert_allclose((lon[cells["lon"]] - cells.lon) % 360.0, 0.0)
+
+
 @pytest.mark.parametrize("overlap", [OVERLAP, _radii])
 def test_the_strip_between_neighbours_is_at_least_overlap_km(overlap):
     """Both along a row and between rows, at the latitude of the centres."""

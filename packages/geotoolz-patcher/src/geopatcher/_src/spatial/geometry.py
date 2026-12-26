@@ -421,9 +421,12 @@ class GeodesicBox(Geometry):
                 f"spatial.geometry.GeodesicBox of {self.size_km} km around "
                 f"{centre} contains no grid cell."
             )
-        gap = np.flatnonzero(np.diff(cols) > 1)
+        gap = np.flatnonzero(
+            (np.diff(cols) > 1) | (np.abs(np.diff(east[cols])) > 180.0)
+        )
         if gap.size:
-            # over the edge of the grid: begin after the gap, end before it
+            # over the edge of the grid, or the whole circle: begin after the gap
+            # or the far side of the circle, end before it
             cols = np.roll(cols, -(int(gap[0]) + 1))
 
         edge_km = {

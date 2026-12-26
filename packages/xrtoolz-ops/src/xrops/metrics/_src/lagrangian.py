@@ -78,8 +78,8 @@ def drifter_current_scores(
         latitude below which there is no current.
 
     Raises:
-        ValueError: If ``drifters`` lacks a variable, or ``extra_current`` is on
-            another grid.
+        ValueError: If ``drifters`` lacks a variable, ``extra_current`` is on
+            another grid, or ``valid`` is not boolean or is of other reports.
 
     Examples:
         Two maps on the same points:
@@ -101,6 +101,10 @@ def drifter_current_scores(
     given = [drifters[name].reset_coords(drop=True) for name in names]
     if valid is None:
         valid = xr.ones_like(given[3], dtype=bool)
+    if valid.dtype != bool:
+        raise ValueError(f"valid must be boolean, got {valid.dtype}.")
+    # an outer join would fill the reports that `valid` lacks, and score them
+    xr.align(*given, valid, join="exact")
     *reports, chosen = xr.broadcast(*given, valid)
     times, lats, lons, east, north = (field.values.ravel() for field in reports)
     track = xr.Dataset(

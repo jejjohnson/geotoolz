@@ -331,6 +331,31 @@ def test_two_maps_are_scored_on_the_reports_both_have():
     assert (counts[0].sel(regime="all") == int(both.sum())).all()
 
 
+def test_valid_must_be_boolean_and_of_the_same_reports():
+    ssh = _sea_level()
+    flat = _drifters(ssh).stack(report=("particle", "time_step")).reset_index("report")
+    flat = flat.assign_coords(report=np.arange(flat.sizes["report"]))
+    some = xr.DataArray(
+        np.arange(flat.sizes["report"]) < 5,
+        dims="report",
+        coords={"report": flat["report"]},
+    )
+    out = drifter_current_scores(ssh, flat, _bands(), valid=some)
+    assert int(out["scored"].sum()) <= 5
+    with pytest.raises(ValueError):
+        drifter_current_scores(ssh, flat, _bands(), valid=some[:5])
+    with pytest.raises(ValueError, match="boolean"):
+        drifter_current_scores(ssh, flat, _bands(), valid=some.astype(float))
+
+
+def test_a_regime_unknown_at_a_point_does_not_hold_it():
+    lat = np.zeros(4)
+    ref = _points(np.array([1.0, -1.0, 2.0, 5.0]), lat, lat)
+    inside = _along_points(some=np.array([1.0, 1.0, 1.0, np.nan]))
+    out = regime_scores(0.5 * ref, ref, inside)
+    assert out["count"].sel(regime="some") == 3
+
+
 def test_reports_can_be_flat_and_have_other_names():
     ssh = _sea_level()
     drifters = _drifters(ssh)

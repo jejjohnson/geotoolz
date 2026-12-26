@@ -317,8 +317,9 @@ def along_track(
     if wrap_lon is not None:
         if wrap_lon not in coords:
             raise ValueError(f"wrap_lon={wrap_lon!r} is not one of coords {coords}.")
+        given = track[wrap_lon].values
         da, track = _around(da, track, wrap_lon)
-    return sample_at_points(
+    sampled = sample_at_points(
         da,
         track,
         coords=coords,
@@ -327,6 +328,10 @@ def along_track(
         bounds_error=False,
         point_dim=point_dim,
     )
+    if wrap_lon is not None:
+        # the values are at the track's own longitudes, not at those of the map
+        sampled = sampled.assign_coords({wrap_lon: sampled[wrap_lon].copy(data=given)})
+    return sampled
 
 
 def _around(

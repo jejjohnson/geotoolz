@@ -340,7 +340,7 @@ def _inside(
     if set(regimes.dims) == {"regime", dim}:
         if regimes.sizes[dim] != fields[0].sizes[dim]:
             raise ValueError("the regimes are of another number of points.")
-        return regimes.transpose("regime", dim).values.astype(bool)
+        return regimes.transpose("regime", dim).values.astype(float) > 0.5
     if set(regimes.dims) != {"regime", "lat", "lon"}:
         raise ValueError(
             f"regimes must be on ('regime', {dim!r}) or ('regime', 'lat', 'lon'), "
