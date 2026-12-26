@@ -9,7 +9,6 @@ from datetime import UTC, datetime
 
 import numpy as np
 import pytest
-import xarray as xr
 from geoarray import PixelWindow
 from geocontracts import SLA, Contract
 
@@ -159,10 +158,12 @@ class TestProductContract:
     DECLARED = ProductContract((Contract("L4", SLA, "field"),), "L4")
 
     def test_a_dataset_that_holds_none_of_it_is_refused(self) -> None:
+        xr = pytest.importorskip("xarray")
         with pytest.raises(KeyError, match="sla"):
             self.DECLARED.check(xr.Dataset({"other": ("x", [1.0])}))
 
     def test_other_units_are_an_error(self) -> None:
+        xr = pytest.importorskip("xarray")
         values = xr.DataArray(np.ones((2, 2)), dims=("lat", "lon"))
         ds = xr.Dataset({"sla": values.assign_attrs(units="cm")})
         assert self.DECLARED.check(ds).errors()

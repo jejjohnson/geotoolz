@@ -11,6 +11,9 @@ from geoarray import PixelWindow, Scene
 from geoproducts import goes
 
 
+pytest.importorskip("h5py")
+
+
 COUNTS = np.arange(48, dtype=np.uint16).reshape(6, 8) + 100
 
 

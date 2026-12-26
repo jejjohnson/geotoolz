@@ -63,9 +63,13 @@ class ProductContract:
                 report.issues.extend(contract.check(x).issues)
             return report
         held = 0
+        declared = {resolve(c.variable).name for c in self.contracts}
         for contract in self.contracts:
             variable = resolve(contract.variable)
-            names = (variable.name, *variable.aliases.values())
+            # a provider's name may be the registry name of another quantity:
+            # GEBCO's depth is made from its "elevation"
+            aliases = set(variable.aliases.values()) - declared
+            names = (variable.name, *sorted(aliases))
             name = next((n for n in names if n in x.data_vars), None)
             if name is not None:
                 held += 1
