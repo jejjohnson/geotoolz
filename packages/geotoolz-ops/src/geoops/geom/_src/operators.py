@@ -1928,9 +1928,14 @@ class GeostationaryParallaxCorrect(Operator):
     would appear to a geostationary satellite, on the ellipsoid
     (`radiomax.geometry.apparent_position`), and samples the input there,
     treating each input value as located at its pixel centre.
-    ``target_height_m=0`` is an exact identity. Pixels without an apparent
-    position (the target is above the limb or behind it) are filled with
-    ``gt.fill_value`` (``0`` when it is ``None``).
+    ``target_height_m=0`` is an exact identity.
+
+    Nodata follows `Reproject`: an output pixel is nodata when its target has no
+    apparent position (it is above the limb or behind it), when that position is
+    off the grid, or when any input pixel it reads with a weight above 0 is
+    nodata (`GeoArray.valid_mask`). It holds ``gt.fill_value``; when the input
+    declares none, NaN for a float output and 0 for an integer one. ``"bilinear"`` turns an integer input into
+    float64 with a NaN fill.
 
     Geo-dependent: requires a georeferenced ``GeoArray`` input on an
     EPSG:4326 grid; plain arrays raise ``TypeError``.
@@ -1986,25 +1991,12 @@ class GeostationaryParallaxCorrect(Operator):
         apparent_lon, apparent_lat, visible = apparent_position(
             lons, lats, heights, *satellite, earth=earth
         )
-        inv = ~affine_of(gt)
-        # a hidden pixel has no position; its own is as good, being filled below
-        src_cols, src_rows = inv * (
-            np.where(visible, apparent_lon, lons),
-            np.where(visible, apparent_lat, lats),
-        )
-        # ``~transform`` yields continuous pixel coordinates in which pixel
-        # ``(r, c)`` is centred at ``(r + 0.5, c + 0.5)``; the samplers index
-        # ``arr[r]`` at coordinate ``r``, so shift to centre-indexed space.
-        sampled = _sample_array(
-            np.asarray(gt),
-            np.asarray(src_rows) - 0.5,
-            np.asarray(src_cols) - 0.5,
-            method=self.method,
-            fill=gt.fill_value,
-        )
-        if not np.all(visible):
-            sampled = _apply_invalid_fill(sampled, visible, gt.fill_value)
-        return wrap_like(gt, sampled)
+        # X_*: where each output pixel reads the input, (H·W, 2); a hidden pixel
+        # has no position, so it reads nothing
+        positions = np.stack([apparent_lon, apparent_lat], axis=-1).reshape(-1, 2)
+        positions = np.where(np.reshape(visible, (-1, 1)), positions, np.nan)
+        values, fill = warp_numpy(gt, gt.grid, self.method, positions)
+        return wrap_like(gt, values, fill_value=fill)
 
     def get_config(self) -> dict[str, Any]:
         target: float | str
@@ -2626,108 +2618,6 @@ def _burn_onto(
     for carrier in nodata_from:
         valid &= valid_pixels(carrier)
     return wrap_filled(burned, values, fill_value=fill_value, valid=valid)
-
-
-def _sample_array(
-    arr: np.ndarray,
-    rows: np.ndarray,
-    cols: np.ndarray,
-    *,
-    method: str,
-    fill: float | int | None,
-) -> np.ndarray:
-    if method == "nearest":
-        return _sample_nearest(arr, rows, cols, fill)
-    return _sample_bilinear(arr, rows, cols, fill)
-
-
-def _sample_nearest(
-    arr: np.ndarray,
-    rows: np.ndarray,
-    cols: np.ndarray,
-    fill: float | int | None,
-) -> np.ndarray:
-    height, width = arr.shape[-2:]
-    row_idx = np.rint(rows).astype(int)
-    col_idx = np.rint(cols).astype(int)
-    valid = (row_idx >= 0) & (row_idx < height) & (col_idx >= 0) & (col_idx < width)
-    safe_rows = np.clip(row_idx, 0, height - 1)
-    safe_cols = np.clip(col_idx, 0, width - 1)
-    sampled = arr[..., safe_rows, safe_cols]
-    return _apply_invalid_fill(sampled, valid, fill)
-
-
-def _sample_bilinear(
-    arr: np.ndarray,
-    rows: np.ndarray,
-    cols: np.ndarray,
-    fill: float | int | None,
-) -> np.ndarray:
-    height, width = arr.shape[-2:]
-    # ``rows`` / ``cols`` are centre-indexed: ``arr[r]`` sits at coordinate
-    # ``r`` and pixel ``r`` covers ``[r - 0.5, r + 0.5]``. A sample is valid
-    # whenever it lies inside that raster footprint; in the outer half-pixel
-    # ring (between the edge centres and the footprint boundary) the
-    # coordinate is clamped to the edge centre, returning the edge value.
-    valid = (
-        (rows >= -0.5) & (rows <= height - 0.5) & (cols >= -0.5) & (cols <= width - 0.5)
-    )
-    rows = np.clip(rows, 0, height - 1)
-    cols = np.clip(cols, 0, width - 1)
-    row0 = np.floor(rows).astype(int)
-    col0 = np.floor(cols).astype(int)
-    row1 = row0 + 1
-    col1 = col0 + 1
-    # Clamping the upper neighbour below keeps the bilinear formula well
-    # defined at the trailing edge — its weight is zero there, so the edge
-    # value is returned exactly.
-    safe_row0 = np.clip(row0, 0, height - 1)
-    safe_row1 = np.clip(row1, 0, height - 1)
-    safe_col0 = np.clip(col0, 0, width - 1)
-    safe_col1 = np.clip(col1, 0, width - 1)
-    row_weight = (
-        (rows - row0).astype(arr.dtype, copy=False)
-        if np.issubdtype(arr.dtype, np.floating)
-        else rows - row0
-    )
-    col_weight = (
-        (cols - col0).astype(arr.dtype, copy=False)
-        if np.issubdtype(arr.dtype, np.floating)
-        else cols - col0
-    )
-    one = arr.dtype.type(1) if np.issubdtype(arr.dtype, np.floating) else 1.0
-    top_left = arr[..., safe_row0, safe_col0]
-    top_right = arr[..., safe_row0, safe_col1]
-    bottom_left = arr[..., safe_row1, safe_col0]
-    bottom_right = arr[..., safe_row1, safe_col1]
-    sampled = (
-        top_left * (one - row_weight) * (one - col_weight)
-        + top_right * (one - row_weight) * col_weight
-        + bottom_left * row_weight * (one - col_weight)
-        + bottom_right * row_weight * col_weight
-    )
-    if np.issubdtype(arr.dtype, np.floating) and sampled.dtype != arr.dtype:
-        sampled = sampled.astype(arr.dtype, copy=False)
-    return _apply_invalid_fill(sampled, valid, fill)
-
-
-def _apply_invalid_fill(
-    sampled: np.ndarray,
-    valid: np.ndarray,
-    fill: float | int | None,
-) -> np.ndarray:
-    """Fill samples that fall outside the input grid.
-
-    ``GeoArray.fill_value`` can be ``None``; in that case this
-    internal resampler uses ``0`` for invalid samples.
-    """
-    if valid.all():
-        return sampled
-    fill_value = 0 if fill is None else fill
-    # ``valid`` is a 2D (H, W) mask; ``sampled`` may have leading band
-    # dimensions. ``np.where`` broadcasts the mask across them, while
-    # boolean indexing with a 2D mask collapses those trailing axes.
-    return np.where(valid, sampled, np.asarray(fill_value, dtype=sampled.dtype))
 
 
 def _longitude_grid(gt: GeoArray, expected_crs: str | CRS) -> np.ndarray | None:

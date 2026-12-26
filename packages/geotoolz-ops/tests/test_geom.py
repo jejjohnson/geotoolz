@@ -938,6 +938,44 @@ def test_geostationary_parallax_fills_pixels_behind_the_limb() -> None:
     assert np.asarray(out)[0, 1].tolist() == [1.0, 1.0, -1.0]
 
 
+def _parallax_beside_a_gap(method: str, dtype: str, fill: float) -> np.ndarray:
+    """A 300 K field with one row of nodata, read about a third of a pixel away."""
+    values = np.full((2, 9, 3), 300, dtype=dtype)
+    values[:, 4] = fill
+    gt = GeoArray(
+        values,
+        transform=Affine(0.2, 0, -0.3, 0, -0.2, 45.9),
+        crs="EPSG:4326",
+        fill_value=fill,
+    )
+    out = gz.geom.GeostationaryParallaxCorrect(
+        satellite_lon_deg=0.0, target_height_m=6_000.0, method=method
+    )(gt)
+    if out.dtype.kind == "f":
+        assert out.dtype == (values.dtype if values.dtype.kind == "f" else np.float64)
+    return np.where(out.valid_mask(), np.asarray(out), np.nan)
+
+
+@pytest.mark.parametrize("dtype", ["float32", "int16"])
+def test_geostationary_parallax_keeps_the_fill_out_of_bilinear_reads(
+    dtype: str,
+) -> None:
+    """A pixel that reads a nodata one is nodata, whatever the fill (#1019)."""
+    values = _parallax_beside_a_gap("bilinear", dtype, -9999)
+    valid = np.isfinite(values)
+    # the target is seen poleward, so row 4 (the gap) is read by rows 4 and 5;
+    # row 0 reads off the grid
+    assert [row for row in range(9) if not valid[:, row].any()] == [4, 5]
+    np.testing.assert_allclose(values[valid], 300.0, rtol=1e-6)
+
+
+def test_geostationary_parallax_nearest_copies_the_pixels() -> None:
+    values = _parallax_beside_a_gap("nearest", "int16", -9999)
+    valid = np.isfinite(values)
+    assert [row for row in range(9) if not valid[:, row].any()] == [4]
+    assert np.all(values[valid] == 300)
+
+
 def test_segment_stitch_orders_segments_and_fills_missing_scan() -> None:
     fill = -1.0
     seg0 = GeoArray(
