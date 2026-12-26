@@ -7,6 +7,7 @@ from functools import lru_cache
 
 import gridax
 import numpy as np
+import pandas as pd
 import regionmask
 import xarray as xr
 from geophysix.earth import SPHERE, meridian_degree_length
@@ -126,6 +127,90 @@ def ocean_regimes(
         "variance_threshold": variance_threshold,
     }
     return regimes.rename("regime")
+
+
+def challenge_regimes(
+    distance_km: xr.DataArray,
+    variance: xr.DataArray,
+    *,
+    ocean: xr.DataArray | None = None,
+    coast_km: float = 200.0,
+    variance_threshold: float = 0.02,
+    equator_deg: float = 10.0,
+    polar_deg: float = 70.0,
+) -> xr.DataArray:
+    """The six regimes of the 2023a global mapping challenge, which may overlap.
+
+    With d the distance to the coast, v the variance of the sea-level anomaly over
+    time and φ the latitude, a place at sea is:
+
+    - ``"coastal"``: d ≤ ``coast_km``.
+    - ``"offshore_strong"``: d > ``coast_km`` and v ≥ ``variance_threshold``.
+    - ``"offshore_quiet"``: d > ``coast_km`` and v < ``variance_threshold``.
+    - ``"equatorial"``: |φ| ≤ ``equator_deg``.
+    - ``"arctic"``: φ ≥ ``polar_deg``.
+    - ``"antarctic"``: φ ≤ −``polar_deg``.
+
+    The last three go by latitude alone, so a point at 5° N near an island is both
+    coastal and equatorial, and the six counts do not add up to the global one.
+    :func:`ocean_regimes` gives one label to each cell instead.
+
+    The regimes are only those of the challenge with its own two fields
+    (``distance_to_nearest_coastline_60.nc`` and ``variance_cmems_dt_allsat.nc``).
+    A distance or a variance of your own moves the borders, and the scores with
+    them. Those two are on other grids, and the challenge interpolates each to the
+    points of the track: do that first, and give both here on the points.
+
+    Args:
+        distance_km: d [km], on ``(lat, lon)`` or on the points of a track, with
+            the coordinate ``lat``. See :func:`distance_to_coast`.
+        variance: v [m²] at the same places.
+        ocean: True over the sea, at the same places. By default the sea is where
+            d is above 0.
+        coast_km: Width of the coastal strip [km].
+        variance_threshold: The variance that separates strong from quiet [m²].
+        equator_deg: Half-width of the equatorial band [degrees].
+        polar_deg: Latitude at which the polar regimes start [degrees].
+
+    Returns:
+        True inside, over ``regime`` and the dims of ``distance_km``. Open sea whose
+        variance is missing is in neither offshore regime.
+
+    Raises:
+        ValueError: If the fields are not at the same places, or have no ``lat``.
+
+    Examples:
+        ```pycon
+        >>> regimes = challenge_regimes(distance_to_coast(ocean), sla.var("time"))
+        >>> regime_scores(sampled, track["ssh"], regimes)["mu"]
+        ```
+    """
+    if "lat" not in distance_km.coords:
+        raise ValueError("distance_km has no coordinate 'lat'.")
+    sea = distance_km > 0 if ocean is None else ocean > 0
+    distance, variance, sea = xr.align(distance_km, variance, sea, join="exact")
+    lat = distance["lat"]
+    offshore = distance > coast_km
+    rules = {
+        "coastal": distance <= coast_km,
+        "offshore_strong": offshore & (variance >= variance_threshold),
+        "offshore_quiet": offshore & (variance < variance_threshold),
+        "equatorial": np.abs(lat) <= equator_deg,
+        "arctic": lat >= polar_deg,
+        "antarctic": lat <= -polar_deg,
+    }
+    inside = [(sea & holds).transpose(*distance.dims) for holds in rules.values()]
+    regimes = xr.concat(
+        inside, dim=pd.Index(list(rules), name="regime"), coords="minimal"
+    )
+    regimes.attrs = {
+        "long_name": "inside the regime",
+        "coast_km": coast_km,
+        "variance_threshold": variance_threshold,
+        "equator_deg": equator_deg,
+        "polar_deg": polar_deg,
+    }
+    return regimes.rename("regimes")
 
 
 def coastal_regions(*, distance_km: float = 200.0) -> regionmask.Regions:
@@ -249,6 +334,7 @@ def _coarse_land_polygons() -> list[BaseGeometry]:
 
 
 __all__ = [
+    "challenge_regimes",
     "coastal_regions",
     "distance_to_coast",
     "eddy_regions",

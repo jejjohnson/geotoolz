@@ -1,4 +1,4 @@
-"""How far particles in the currents of a map drift from real buoys."""
+"""The currents of a sea-level map against real buoys: their speed, and their drift."""
 
 from __future__ import annotations
 
@@ -11,7 +11,9 @@ import xarray as xr
 from diagnostix import skill, trajectories
 
 from xrops._src.collocated import whole_circle
+from xrops.interpolate import along_track
 from xrops.lagrangian import advect_releases, make_trajectory, validate_trajectory
+from xrops.metrics._src.regimes import regime_scores
 from xrops.metrics._src.residuals import bin_of, bin_residuals_2d
 from xrops.ocn import geostrophic_velocities
 
@@ -24,6 +26,106 @@ _MAX_STEP = pd.to_timedelta("1h")
 
 #: Releases in one run, which holds every step of every buoy in memory.
 _AT_ONCE = 32
+
+
+def drifter_current_scores(
+    ssh: xr.DataArray,
+    drifters: xr.Dataset,
+    regimes: xr.DataArray,
+    *,
+    u: str = "u",
+    v: str = "v",
+    extra_current: xr.Dataset | None = None,
+    valid: xr.DataArray | None = None,
+) -> xr.Dataset:
+    """Score the geostrophic current of maps against that of drifters, by regime.
+
+    For each component, with û the current of the map at the drifter and u the
+    drifter's own, over all its reports in the regime Ω_j::
+
+        û = −(g/f) ∂η/∂y,  v̂ = (g/f) ∂η/∂x
+        μ_u,j = 1 − var(û − u) / var(u)
+
+    **Geostrophy fails at the equator, so |latitude| < 5° is left out** of the maps
+    and thus of the scores. The challenge keeps it, as DUACS has a current of its
+    own there. A regime of 10° around the equator holds only the rest of it.
+
+    **Compare maps with each other, on the same points.** A drifter also feels the
+    wind and the tide, so the score is not the error of one map. Maps with other
+    gaps are scored on other points, unless each gets the ``scored`` of the others
+    as ``valid``.
+
+    Args:
+        ssh: The maps on ``(time, lat, lon)`` [m], with ``datetime64`` times. Give
+            the absolute sea level, not the anomaly: a drifter also moves with the
+            mean current.
+        drifters: The drifters' ``u`` and ``v`` [m s⁻¹] with ``time``, ``lat`` and
+            ``lon``. Either a trajectory Dataset (see :mod:`xrops.lagrangian`), or
+            reports one after the other on a dim of any name.
+        regimes: True inside, over ``regime``, ``lat`` and ``lon``, as by
+            :func:`xrops.mask.challenge_regimes`.
+        u: Name of the eastward velocity of the drifters: ``"ve"`` from GDP,
+            ``"EWCT"`` from Copernicus.
+        v: Name of the northward one: ``"vn"``, ``"NSCT"``.
+        extra_current: ``u`` and ``v`` [m s⁻¹] on the days and grid of ``ssh``,
+            added to its current, such as an Ekman one.
+        valid: Reports to score, True on the dims of the drifters. All by default.
+
+    Returns:
+        Dataset with the variables of :func:`regime_scores` over ``component``
+        (``"u"``, ``"v"``) and ``regime``, and ``scored``, the reports that both
+        have, on the dims of the drifters. The attribute ``min_abs_lat`` is the
+        latitude below which there is no current.
+
+    Raises:
+        ValueError: If ``drifters`` lacks a variable, or ``extra_current`` is on
+            another grid.
+
+    Examples:
+        Two maps on the same points:
+
+        ```pycon
+        >>> first, second = (
+        ...     drifter_current_scores(ssh, drifters, regimes)["scored"]
+        ...     for ssh in (duacs, miost)
+        ... )
+        >>> both = first & second
+        >>> drifter_current_scores(duacs, drifters, regimes, valid=both)["mu"]
+        ```
+    """
+    names = ("time", "lat", "lon", u, v)
+    missing = [name for name in names if name not in drifters.variables]
+    if missing:
+        raise ValueError(f"drifters is missing {missing}.")
+    # every report on the same dims, whichever layout they come in
+    given = [drifters[name].reset_coords(drop=True) for name in names]
+    if valid is None:
+        valid = xr.ones_like(given[3], dtype=bool)
+    *reports, chosen = xr.broadcast(*given, valid)
+    times, lats, lons, east, north = (field.values.ravel() for field in reports)
+    track = xr.Dataset(
+        {"time": ("points", times), "lat": ("points", lats), "lon": ("points", lons)}
+    )
+    current = _current(ssh, extra_current)
+    sampled = [along_track(current[name], track, wrap_lon="lon") for name in ("u", "v")]
+    scored = chosen.values.ravel().astype(bool)
+    for values in (*sampled, east, north):
+        scored = scored & np.isfinite(np.asarray(values))
+    where = {name: ("points", track[name].values) for name in ("lat", "lon")}
+    scores = [
+        regime_scores(
+            of_map.where(xr.DataArray(scored, dims="points")),
+            xr.DataArray(
+                seen.astype(float), dims="points", coords=where, attrs={"units": "m/s"}
+            ),
+            regimes,
+        )
+        for of_map, seen in zip(sampled, (east, north), strict=True)
+    ]
+    out = xr.concat(scores, dim=pd.Index(["u", "v"], name="component"))
+    out["scored"] = chosen.copy(data=scored.reshape(chosen.shape))
+    out.attrs["min_abs_lat"] = _EQUATOR
+    return out
 
 
 def drifter_separation(
@@ -305,4 +407,4 @@ def _rms(values: np.ndarray) -> np.ndarray:
     return skill.rmse(values, np.zeros_like(values), axis=0, valid=np.isfinite(values))
 
 
-__all__ = ["drifter_separation"]
+__all__ = ["drifter_current_scores", "drifter_separation"]

@@ -60,6 +60,8 @@ These pure functions back the operators above; each takes `xr.DataArray`/`xr.Dat
 
 ::: xrops.mask.ocean_regimes
 
+::: xrops.mask.challenge_regimes
+
 ## Region registry
 
 `REGIONS` is the built-in named-region table; `RegionSpec` is the frozen

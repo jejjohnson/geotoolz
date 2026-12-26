@@ -1345,12 +1345,14 @@ class AlongTrack(Operator):
         method: _grid_to_points.Method = "linear",
         fill_value: float | None = np.nan,
         point_dim: str = "points",
+        wrap_lon: str | None = None,
     ):
         self.track = track
         self.coords = tuple(coords)
         self.method = method
         self.fill_value = fill_value
         self.point_dim = point_dim
+        self.wrap_lon = wrap_lon
 
     def _apply(self, data):
         def _sample(da):
@@ -1361,6 +1363,7 @@ class AlongTrack(Operator):
                 method=self.method,
                 fill_value=self.fill_value,
                 point_dim=self.point_dim,
+                wrap_lon=self.wrap_lon,
             )
 
         if isinstance(data, xr.Dataset):
@@ -1374,6 +1377,7 @@ class AlongTrack(Operator):
             "method": self.method,
             "fill_value": _json_fill_value(self.fill_value),
             "point_dim": self.point_dim,
+            "wrap_lon": self.wrap_lon,
         }
 
     def fingerprint(self) -> dict[str, str]:

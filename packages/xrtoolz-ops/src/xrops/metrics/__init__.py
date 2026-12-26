@@ -13,8 +13,8 @@
   currents, against reference ones such as real drifters
 
 Families without a facade module (Diebold–Mariano, instance matching,
-residual binning, composite skill scores and the score rows of the sea-level
-mapping challenges) are exported flat
+residual binning, composite skill scores, and the score rows of the sea-level
+mapping challenges with their regimes, resolution and seams) are exported flat
 from this package. Layer-1 ``Operator`` wrappers are re-exported flat
 from this package and from :mod:`xrops.metrics.operators`.
 """
@@ -49,7 +49,10 @@ from xrops.metrics._src.instance import (
     mask_iou_matrix,
     match_instances,
 )
-from xrops.metrics._src.lagrangian import drifter_separation
+from xrops.metrics._src.lagrangian import (
+    drifter_current_scores,
+    drifter_separation,
+)
 from xrops.metrics._src.masked import MaskedMetric, masked_metric
 from xrops.metrics._src.multiscale import (
     EvaluateByRegion,
@@ -95,6 +98,11 @@ from xrops.metrics._src.probabilistic import (
     rank_histogram,
     reliability_curve,
     spread_skill_ratio,
+)
+from xrops.metrics._src.regimes import (
+    effective_resolution,
+    regime_scores,
+    seam_scores,
 )
 from xrops.metrics._src.residuals import (
     BinnedResiduals2D,
@@ -222,7 +230,9 @@ __all__ = [
     "dispersion_error",
     "divergence_error",
     "dm_test",
+    "drifter_current_scores",
     "drifter_separation",
+    "effective_resolution",
     "endpoint_error",
     "endpoint_error_map",
     "energy_distance",
@@ -253,6 +263,7 @@ __all__ = [
     "pv_conservation_error",
     "r2_score",
     "rank_histogram",
+    "regime_scores",
     "reliability_curve",
     "residence_time_error",
     "resolved_scale",
@@ -260,6 +271,7 @@ __all__ = [
     "rmse",
     "rmse_skill_scores",
     "scores_by_region",
+    "seam_scores",
     "separation_distance",
     "skill_by_lead_time",
     "spread_skill_ratio",

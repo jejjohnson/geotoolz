@@ -156,3 +156,32 @@ def test_along_track_operator_matches_function() -> None:
     op = AlongTrack(track, coords=("time", "lat"))
 
     xr.testing.assert_allclose(op(da), along_track(da, track, coords=("time", "lat")))
+
+
+@pytest.mark.parametrize("west", [-180.0, 0.0])
+def test_along_track_goes_round_the_earth(west: float) -> None:
+    lat, lon = np.array([-1.0, 1.0]), west + np.arange(0.0, 360.0, 0.5)
+    wave = np.cos(np.deg2rad(lon - 17.0)) * np.ones((2, 1))
+    da = xr.DataArray(wave, dims=("lat", "lon"), coords={"lat": lat, "lon": lon})
+    # the date line, the zero meridian, and the same place in both conventions
+    seen = np.array([179.9, -179.8, -0.2, 359.8, 0.1, -90.0, 270.0])
+    track = xr.Dataset({"lat": ("points", 0.0 * seen), "lon": ("points", seen)})
+
+    out = along_track(da, track, coords=("lat", "lon"), wrap_lon="lon")
+    np.testing.assert_allclose(out, np.cos(np.deg2rad(seen - 17.0)), atol=2e-5)
+    op = AlongTrack(track, coords=("lat", "lon"), wrap_lon="lon")
+    xr.testing.assert_allclose(op(da), out)
+    assert op.get_config()["wrap_lon"] == "lon"
+    # without it a longitude is a plain number
+    assert along_track(da, track, coords=("lat", "lon")).isnull().any()
+
+
+def test_along_track_does_not_close_a_regional_map() -> None:
+    da = _surface()
+    track = xr.Dataset(
+        {"lat": ("points", [0.0, 0.0]), "lon": ("points", [-349.0, 9.0])}
+    )
+    out = along_track(da, track, coords=("lat", "lon"), wrap_lon="lon")
+    np.testing.assert_allclose(out, [22.0, np.nan])
+    with pytest.raises(ValueError, match="wrap_lon"):
+        along_track(da, track, coords=("lat", "lon"), wrap_lon="x")

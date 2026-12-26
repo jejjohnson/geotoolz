@@ -127,6 +127,60 @@ along_track_scores(sampled, track["ssh"])["lambda_x"]   # km
 
 ::: xrops.metrics.current_scores
 
+### The globe, by regime
+
+The global challenge of 2023 scores a map against a satellite that was left out,
+over all points and in six regimes that may overlap, and its currents against
+drifters.
+
+```python
+from xrops.interpolate import along_track
+from xrops.mask import challenge_regimes
+from xrops.metrics import drifter_current_scores, effective_resolution, regime_scores
+
+track = track.dropna("points")                    # as the challenge: no point with a gap
+sampled = along_track(sla_map, track, wrap_lon="lon")   # over the date line too
+sla = track["sla_unfiltered"] - track["lwe"]
+
+regimes = challenge_regimes(distance_km, variance)      # (regime, lat, lon)
+scores = regime_scores(sampled, sla, regimes, ref_variance=track["sla_unfiltered"])
+scores["mu_rms"].sel(regime="all")                # the global score it publishes
+scores["mu_challenge"], scores["mu"]              # its scores by regime; with one signal
+effective_resolution(sampled, track["sla_unfiltered"])["lambda_x_mean"]   # km
+
+drifter_current_scores(adt_map, drifters, regimes)["mu"]    # (component, regime)
+```
+
+DUACS scored this way, on the files of the challenge, gives its published numbers:
+
+| | published | here |
+|---|---|---|
+| global, `mu_rms` | 0.684 | 0.685 |
+| coastal, `mu_challenge` | 0.684 | 0.684 |
+| offshore, strong | 0.941 | 0.942 |
+| offshore, quiet | 0.800 | 0.801 |
+| equatorial | 0.765 | 0.765 |
+| Arctic | 0.667 | 0.667 |
+| Antarctic | −0.415 | −0.415 |
+
+The error is of `sla_unfiltered − lwe` but the variance of the regimes is of
+`sla_unfiltered`. With the variance of the same signal the Antarctic score is
++0.212, not −0.415.
+
+::: xrops.metrics.regime_scores
+
+::: xrops.metrics.effective_resolution
+
+::: xrops.metrics.drifter_current_scores
+
+### The seams of a map joined from patches
+
+`seam_scores` reads the variance that `geopatcher.spatial.aggregation.Variance`
+gives over the patches, and a satellite; see the recipe
+[Patch the globe in km](../../patcher/recipes/global-maps.md).
+
+::: xrops.metrics.seam_scores
+
 ## Physical — balance residuals
 
 Conservation- and balance-law residuals used as physical evaluation
