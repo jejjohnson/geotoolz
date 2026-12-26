@@ -14,10 +14,12 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 import geopandas as gpd
 import pandas as pd
@@ -145,6 +147,37 @@ def _read_schema_version(
     return versions[0]
 
 
+def _read_shards(directory: str | Path) -> gpd.GeoDataFrame:
+    """Every GeoParquet shard under ``directory`` as one frame.
+
+    One at a time: ``gpd.read_parquet(directory)`` wants the ``geo`` metadata on
+    the dataset's schema, and the streaming writer adds it to a shard's footer
+    when it closes the shard, once it knows the bounds. The writer keeps the
+    partition columns in the directory names alone, so they come from there.
+    """
+    root = Path(directory)
+    shards = sorted(root.rglob("*.parquet"))
+    if not shards:
+        raise FileNotFoundError(f"No .parquet files found in directory: {directory}")
+    frames = [
+        gpd.read_parquet(shard).assign(**_partition_keys(shard.relative_to(root)))
+        for shard in shards
+    ]
+    # a column all null in one shard comes back as objects; the others type it
+    gdf = pd.concat(frames, ignore_index=True).infer_objects()
+    for name in _partition_keys(shards[0].relative_to(root)):
+        # year=2024 is a number, as in the DuckDB engine; tile=01 is a name
+        if all(re.fullmatch("0|-?[1-9][0-9]*", str(v)) for v in gdf[name].unique()):
+            gdf[name] = gdf[name].astype("int64")
+    return gdf
+
+
+def _partition_keys(shard: Path) -> dict[str, str]:
+    """The Hive partition columns in a shard's path, ``year=2024/part-0.parquet``."""
+    pairs = (part.partition("=") for part in shard.parent.parts)
+    return {name: unquote(value) for name, sep, value in pairs if sep}
+
+
 def _apply_migrations(gdf: gpd.GeoDataFrame, *, from_version: int) -> gpd.GeoDataFrame:
     """Chain forward migrations from `from_version` to `SCHEMA_VERSION_CURRENT`.
 
@@ -265,7 +298,7 @@ def from_geoparquet(
     retries: int = 3,
     storage_options: dict[str, Any] | None = None,
 ) -> InMemoryGeoCatalog:
-    """Load a GeoParquet file into an `InMemoryGeoCatalog`.
+    """Load a GeoParquet file, or a directory of them, into an `InMemoryGeoCatalog`.
 
     Inverse of `to_geoparquet`: rebuilds the `IntervalIndex` from
     ``start_time`` / ``end_time`` columns and recovers the `kind` from
@@ -283,7 +316,9 @@ def from_geoparquet(
 
     Args:
         source: Path to a GeoParquet file produced by `to_geoparquet`,
-            DuckDB's ``COPY ... TO``, or any GeoParquet 1.x writer.
+            DuckDB's ``COPY ... TO``, or any GeoParquet 1.x writer. A local
+            directory (``to_geoparquet(..., partition_by=...)``) is read as
+            all the shards under it.
         kind: Kind override (loader dispatch). ``None`` reads the
             reserved ``_backend`` column; an explicit value skips tag
             recovery entirely (no warning, no strict raise).
@@ -302,6 +337,7 @@ def from_geoparquet(
         recoverable) kind as the source.
 
     Raises:
+        FileNotFoundError: ``source`` is a directory without ``.parquet`` files.
         CatalogSchemaError: If the artifact's `_schema_version` exceeds
             `SCHEMA_VERSION_CURRENT`.
         CatalogMetadataError: ``strict=True`` and the artifact has no
@@ -317,8 +353,13 @@ def from_geoparquet(
         retries=retries,
     )
     resolved = _resolve_uri(source, storage_options=storage_options)
+    read = (
+        _read_shards
+        if isinstance(resolved, str | Path) and Path(resolved).is_dir()
+        else gpd.read_parquet
+    )
     try:
-        gdf = retry_transient_io(gpd.read_parquet, resolved, retries=retries)
+        gdf = retry_transient_io(read, resolved, retries=retries)
     finally:
         _close_resolved_uri(resolved)
     backend_col = gdf.pop("_backend") if "_backend" in gdf.columns else None
