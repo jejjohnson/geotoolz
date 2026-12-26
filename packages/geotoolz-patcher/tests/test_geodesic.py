@@ -7,13 +7,14 @@ from itertools import pairwise
 
 import numpy as np
 import pytest
-import xarray as xr
 from geophysix.earth import great_circle_distance
 
 from geopatcher import Patch, SpatialPatcher, spatial
 from geopatcher.fields import GridDomain, XarrayField
 from geopatcher.observe import PatchJournal
 
+
+xr = pytest.importorskip("xarray")
 
 SIZE, OVERLAP = 1100.0, 280.0
 
