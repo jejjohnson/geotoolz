@@ -1379,14 +1379,55 @@ PV_BAROTROPIC = Variable(
     cmap="RdBu_r",
 )
 
-# ---- Optical imagery (L1) --------------------------------------------------
+# ---- Imagery, before a retrieval (L0, L1) ----------------------------------
 
 TOA_SPECTRAL_RADIANCE = Variable(
     name="toa_spectral_radiance",
     standard_name="toa_outgoing_radiance_per_unit_wavelength",
     long_name="Top-of-atmosphere spectral radiance",
     units="uW cm-2 sr-1 nm-1",
+    aliases={"emit": "radiance"},
     cmap="viridis",
+)
+
+# What the infrared channels of ABI are delivered in.
+TOA_SPECTRAL_RADIANCE_WAVENUMBER = Variable(
+    name="toa_spectral_radiance_wavenumber",
+    standard_name="toa_outgoing_radiance_per_unit_wavenumber",
+    long_name="Top-of-atmosphere spectral radiance per unit wavenumber",
+    units="mW m-2 sr-1 (cm-1)-1",
+    cmap="viridis",
+)
+
+# No standard name: CF's toa_bidirectional_reflectance is divided by the
+# cosine of the solar zenith, and the imagers' reflectance factor is not.
+TOA_REFLECTANCE_FACTOR = Variable(
+    name="toa_reflectance_factor",
+    long_name="Top-of-atmosphere reflectance factor",
+    units="1",
+    cmap="gray",
+)
+
+TOA_BRIGHTNESS_TEMPERATURE = Variable(
+    name="toa_brightness_temperature",
+    standard_name="toa_brightness_temperature",
+    long_name="Top-of-atmosphere brightness temperature",
+    units="K",
+    cmap="gray_r",
+)
+
+DETECTOR_COUNTS = Variable(
+    name="detector_counts",
+    long_name="Uncalibrated detector counts",
+    units="1",
+    cmap="gray",
+)
+
+SAR_DIGITAL_NUMBER = Variable(
+    name="sar_digital_number",
+    long_name="Detected SAR amplitude, before its calibration table",
+    units="DN",
+    cmap="gray",
 )
 
 
@@ -1531,8 +1572,13 @@ REGISTRY: dict[str, Variable] = {
         LAPSE_RATE,
         MLD,
         PV_BAROTROPIC,
-        # Optical imagery (L1)
+        # Imagery, before a retrieval (L0, L1)
         TOA_SPECTRAL_RADIANCE,
+        TOA_SPECTRAL_RADIANCE_WAVENUMBER,
+        TOA_REFLECTANCE_FACTOR,
+        TOA_BRIGHTNESS_TEMPERATURE,
+        DETECTOR_COUNTS,
+        SAR_DIGITAL_NUMBER,
     )
 }
 

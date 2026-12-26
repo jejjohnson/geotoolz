@@ -16,7 +16,9 @@ from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
+from geocontracts import Contract
 
+from geoproducts._src.contracts import ProductContract
 from geoproducts.goes import constants
 from geoproducts.goes._src.base import ABIFile, Source, grid_variables
 from geoproducts.goes.l1b import QualityReader
@@ -135,6 +137,19 @@ class L2Reader(ABIFile):
     def product(self) -> str:
         """The L2 product code (``"ACM"``, ``"ACHA"``, ``"MCMIP"``, …)."""
         return self._product
+
+    @property
+    def contract(self) -> ProductContract:
+        """What the reads are (see `ProductContract`).
+
+        CMI imagery is calibrated measurements, so L1 although NOAA calls it
+        L2. The units are the file's, when all bands share them.
+        """
+        level = "L1" if self._wavelengths is not None else "L2"
+        return ProductContract(
+            (Contract(level, self._quantity(self._product.lower()), "scene"),),
+            self._provider_level,
+        )
 
     @property
     def available_variables(self) -> tuple[str, ...]:

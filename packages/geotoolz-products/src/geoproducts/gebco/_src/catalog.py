@@ -8,7 +8,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from geocontracts import BATHYMETRY, ELEVATION, LAND_MASK, BBox
+from geocontracts import (
+    BATHYMETRY,
+    ELEVATION,
+    LAND_MASK,
+    BBox,
+    Level,
+)
 
 from geoproducts._src.archive import DatasetInfo
 
@@ -29,6 +35,7 @@ GEBCO_DATASETS: dict[str, DatasetInfo] = {
     "gebco_2026": DatasetInfo(
         dataset_id="gebco_2026",
         title="GEBCO_2026 Grid (15 arc-seconds, ice surface)",
+        level=Level.L4,
         notes=(
             "Elevation in whole metres above mean sea level, cell-centred. Over "
             "Greenland and Antarctica it is the top of the ice."
@@ -41,6 +48,7 @@ GEBCO_DATASETS: dict[str, DatasetInfo] = {
     "gebco_2026_sub_ice": DatasetInfo(
         dataset_id="gebco_2026_sub_ice",
         title="GEBCO_2026 Grid (15 arc-seconds, under the ice)",
+        level=Level.L4,
         notes=(
             "As gebco_2026, with the bedrock under the ice sheets, so the "
             "cavities under the ice shelves are sea."
@@ -55,6 +63,7 @@ GEBCO_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="etopo_2022_15s",
         source="gebco",
         title="ETOPO 2022 v1 (15 arc-seconds)",
+        level=Level.L4,
         variables=_VARIABLES,
         spatial_coverage=BBox.global_(),
         doi="10.25921/fd45-gt74",

@@ -9,11 +9,15 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 from affine import Affine
-from geoarray import FrozenAttrs, GeoArray, Grid, PixelWindow
+from geoarray import FrozenAttrs, GeoArray, Grid, PixelWindow, Scene
 from geoarray.coords import SpectralAxis
+
+from geoproducts._src.contracts import ProductContract
 
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     import pyproj
 
 
@@ -91,6 +95,46 @@ class ProductReader(ABC):
     @abstractmethod
     def _track(self) -> Track:
         """Track A for clean affine grids, Track B for irregular geolocation."""
+
+    # -- what is read ------------------------------------------------------
+
+    @property
+    def contract(self) -> ProductContract:
+        """What the reads are: level, quantity, shape and the provider's level.
+
+        Raises:
+            NotImplementedError: The reader declares none.
+        """
+        raise NotImplementedError(f"{type(self).__name__} declares no contract")
+
+    def _provenance(self) -> tuple[str, datetime | None, str]:
+        """The scene id, the acquisition time and the sensor, for `read_scene`."""
+        raise NotImplementedError(f"{type(self).__name__} gives no scene provenance")
+
+    def read_scene(self, window: PixelWindow | None = None) -> Scene:
+        """Read the scene, or a window of it, with its provenance.
+
+        Args:
+            window: As in `read_window`; ``None`` reads the full extent.
+
+        Returns:
+            A `geoarray.Scene` whose ``data`` is what `load` or `read_window`
+            returns. Its ``geometry`` is ``None``: these files hold no angles.
+
+        Raises:
+            ValueError: The file does not say when it was acquired.
+            NotImplementedError: The reader gives no provenance.
+        """
+        scene_id, time, sensor = self._provenance()
+        if time is None:
+            raise ValueError(f"{scene_id} does not say when it was acquired")
+        return Scene(
+            data=self.load() if window is None else self.read_window(window),
+            geometry=None,
+            scene_id=scene_id,
+            time=time,
+            sensor=sensor,
+        )
 
     # -- RasterSource metadata ---------------------------------------------
 

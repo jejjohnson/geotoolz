@@ -10,7 +10,7 @@ import _emit_granule as fx
 import numpy as np
 import pyproj
 import pytest
-from geoarray import GeoArray, GeoSwath
+from geoarray import GeoArray, GeoSwath, Scene
 
 import geoproducts
 from geoproducts import emit
@@ -18,11 +18,17 @@ from geoproducts import emit
 
 def test_the_package_exports_the_reader() -> None:
     assert geoproducts.emit is emit
-    assert set(emit.__all__) == {"ANGLES", "FILL_VALUE", "open_l1b", "read_l1b"}
+    assert set(emit.__all__) == {
+        "ANGLES",
+        "CONTRACTS",
+        "FILL_VALUE",
+        "open_l1b",
+        "read_l1b",
+    }
 
 
 def test_the_granule_round_trips_exactly(granule: fx.Granule) -> None:
-    scene = emit.read_l1b(granule.rad, loc=granule.loc)
+    scene = emit.read_l1b(granule.rad, loc=granule.loc).data
     assert isinstance(scene, GeoSwath)
     assert scene.dims == ("band", "row", "col")
     assert scene.data.dtype == np.float32
@@ -35,13 +41,13 @@ def test_the_granule_round_trips_exactly(granule: fx.Granule) -> None:
     assert axis.fwhm_nm == tuple(fx.FWHM)
     assert scene.attrs["wavelengths"] == tuple(fx.WAVELENGTHS)
     assert scene.attrs["fwhm"] == tuple(fx.FWHM)
-    assert scene.attrs["units"] == "uW/cm^2/SR/nm"
+    assert scene.attrs["units"] == "uW cm-2 sr-1 nm-1"
     assert scene.attrs["granule_id"] == granule.rad.stem
     assert scene.attrs["acquired_at"] == datetime(2026, 10, 14, 17, 15, 12, tzinfo=UTC)
 
 
 def test_the_glt_is_carried_on_its_map_grid(granule: fx.Granule) -> None:
-    scene = emit.read_l1b(granule.rad, loc=granule.loc)
+    scene = emit.read_l1b(granule.rad, loc=granule.loc).data
     glt = scene.attrs["glt"]
     assert isinstance(glt, GeoArray)
     assert glt.data.dtype == np.int32
@@ -61,12 +67,12 @@ def test_the_glt_is_carried_on_its_map_grid(granule: fx.Granule) -> None:
 
 
 def test_without_loc_lat_lon_come_from_the_radiance_file(granule: fx.Granule) -> None:
-    scene = emit.read_l1b(granule.rad)
+    scene = emit.read_l1b(granule.rad).data
     np.testing.assert_array_equal(scene.lat, granule.rad_lat)
 
 
 def test_bad_pixels_are_the_carriers_nodata(granule: fx.Granule) -> None:
-    scene = emit.read_l1b(granule.rad, loc=granule.loc)
+    scene = emit.read_l1b(granule.rad, loc=granule.loc).data
     assert scene.fill_value == emit.FILL_VALUE == -9999.0
     # the nodata model: a pixel is invalid where any band is the fill or
     # non-finite (GeoSwath has no valid_mask method of its own)
@@ -93,7 +99,7 @@ def test_a_wavelength_window_keeps_exactly_its_bands_lazily(
     np.testing.assert_array_equal(
         loaded.values, granule.radiance[:, :, 1:].transpose(2, 0, 1)
     )
-    scene = emit.read_l1b(granule.rad, loc=granule.loc, bands=(2100, 2450))
+    scene = emit.read_l1b(granule.rad, loc=granule.loc, bands=(2100, 2450)).data
     assert scene.coords[0].wavelength_nm == (2200.0, 2400.0)
     assert scene.attrs["fwhm"] == (8.5, 8.6)
     assert scene.shape == (2, fx.H, fx.W)
@@ -131,19 +137,62 @@ def test_bad_band_selections_are_refused(
         emit.open_l1b(granule.rad, bands=bands)  # type: ignore[arg-type]
 
 
-def test_obs_attaches_the_four_angles_in_degrees(granule: fx.Granule) -> None:
+def test_obs_gives_the_viewing_geometry_in_degrees(granule: fx.Granule) -> None:
     scene = emit.read_l1b(granule.rad, loc=granule.loc, obs=granule.obs)
-    angles = scene.attrs["angles"]
+    angles = scene.geometry
     assert isinstance(angles, GeoSwath)
     assert angles.dims == ("angle", "row", "col")
-    assert angles.coords[0].labels == tuple(name for name, _ in emit.ANGLES)
+    assert angles.coords[0].labels == ("sza", "saa", "vza", "vaa")
     assert angles.attrs["units"] == "degree"
     assert angles.fill_value == -9999.0
     np.testing.assert_array_equal(
         angles.data, granule.angles[:, :, list(fx.OBS_INDEX)].transpose(2, 0, 1)
     )
-    np.testing.assert_array_equal(angles.lat, scene.lat)
-    assert "angles" not in emit.read_l1b(granule.rad).attrs
+    np.testing.assert_array_equal(angles.lat, scene.data.lat)
+    assert emit.read_l1b(granule.rad).geometry is None
+
+
+def test_the_scene_says_which_granule_when_and_which_sensor(
+    granule: fx.Granule,
+) -> None:
+    scene = emit.read_l1b(granule.rad)
+    assert isinstance(scene, Scene)
+    assert (scene.scene_id, scene.sensor) == (granule.rad.stem, "EMIT")
+    assert scene.time == datetime(2026, 10, 14, 17, 15, 12, tzinfo=UTC)
+
+
+def test_both_forms_meet_their_contracts(granule: fx.Granule) -> None:
+    lazy = emit.open_l1b(granule.rad, obs=granule.obs)
+    scene = emit.read_l1b(granule.rad, obs=granule.obs)
+    assert emit.CONTRACTS["open_l1b"].check(lazy).issues == []
+    assert emit.CONTRACTS["read_l1b"].check(scene).issues == []
+
+
+@pytest.mark.parametrize(
+    ("units", "factor"),
+    # 1 W m⁻² µm⁻¹ = 100 µW cm⁻² per 1000 nm = 0.1 µW cm⁻² nm⁻¹
+    [("uW cm-2 sr-1 nm-1", 1.0), ("W/m^2/sr/um", 0.1), ("mW m**-2 sr**-1 nm**-1", 0.1)],
+)
+def test_radiance_is_converted_to_the_contracts_units(
+    granule: fx.Granule, units: str, factor: float
+) -> None:
+    h5py = pytest.importorskip("h5py")
+    with h5py.File(granule.rad, "r+") as f:
+        f["radiance"].attrs["units"] = units
+    scene = emit.read_l1b(granule.rad)
+    assert emit.CONTRACTS["read_l1b"].check(scene).issues == []
+    stored = granule.radiance.transpose(2, 0, 1)
+    expected = np.where(stored == -9999.0, stored, stored * np.float32(factor))
+    np.testing.assert_allclose(scene.data.data, expected, rtol=1e-6)
+    assert scene.data.data.dtype == np.float32
+
+
+def test_unknown_radiance_units_are_refused(granule: fx.Granule) -> None:
+    h5py = pytest.importorskip("h5py")
+    with h5py.File(granule.rad, "r+") as f:
+        f["radiance"].attrs["units"] = "photons"
+    with pytest.raises(ValueError, match="photons"):
+        emit.open_l1b(granule.rad)
 
 
 def test_missing_files_and_variables_are_named(
@@ -233,7 +282,7 @@ REAL_GRANULE = os.environ.get("GEOPRODUCTS_EMIT_L1B_RAD")
 def test_a_real_granule() -> None:
     h5py = pytest.importorskip("h5py")
     assert REAL_GRANULE is not None
-    scene = emit.read_l1b(REAL_GRANULE, bands=slice(None))
+    scene = emit.read_l1b(REAL_GRANULE, bands=slice(None)).data
     with h5py.File(REAL_GRANULE, "r") as f:
         rows, cols, n_bands = f["radiance"].shape
         wavelengths = f["sensor_band_parameters/wavelengths"][:]

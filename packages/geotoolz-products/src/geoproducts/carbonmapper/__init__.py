@@ -28,6 +28,8 @@ catalogue API, split into modules by concern:
   concentrations, IME-clipped concentrations, RGB, outline). Handles
   both v3a (STAC-resident) and v3c (CDN-only) plumes via
   URL-pattern derivation.
+- :mod:`~geoproducts.carbonmapper.contracts` — ``CONTRACTS``, what
+  each raster class holds (level, quantity, shape, provider's level).
 
 Optional install: ``pip install 'geotoolz-products[carbonmapper]'``
 (adds ``pydantic`` and ``requests`` — both Carbon-Mapper-only).
@@ -71,6 +73,7 @@ from geoproducts.carbonmapper.api_queries import (
     list_tiles_for_source,
 )
 from geoproducts.carbonmapper.config import CarbonMapperConfig
+from geoproducts.carbonmapper.contracts import CONTRACTS
 from geoproducts.carbonmapper.download import (
     download_asset,
     download_plume_assets,
@@ -139,6 +142,7 @@ __all__ = [
     "CM_INSTRUMENT_TO_SATELLITE",
     "CM_L2B_BANDS",
     "CM_PLUME_IMAGE_ASSETS",
+    "CONTRACTS",
     "DEFAULT_L2B_COLLECTION",
     "DEFAULT_L2B_RGB_COLLECTION",
     "DEFAULT_PLUME_PRODUCTS",

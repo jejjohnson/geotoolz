@@ -7,6 +7,8 @@
 ::: geocontracts.Stage
 ::: geocontracts.Shape
 ::: geocontracts.L1_RADIANCE_SCENE
+::: geocontracts.L2_CH4_ENHANCEMENT_SCENE
+::: geocontracts.L4_REANALYSIS_WIND
 
 ## Variables
 
@@ -39,6 +41,7 @@ Each entry of `REGISTRY` can also be imported by its name, as in
 | `COLUMN_AK` | `column_averaging_kernel` |  | 1 |
 | `D2M` | `d2m` | `dew_point_temperature` | K |
 | `DENS` | `dens` | `sea_water_density` | kg m-3 |
+| `DETECTOR_COUNTS` | `detector_counts` |  | 1 |
 | `DEW_POINT_TEMPERATURE` | `dew_point_temperature` | `dew_point_temperature` | degC |
 | `DOWNWARD_LONGWAVE_RADIATION` | `downward_longwave_radiation` | `surface_downwelling_longwave_flux_in_air` | W m-2 |
 | `DOWNWARD_SHORTWAVE_RADIATION` | `downward_shortwave_radiation` | `surface_downwelling_shortwave_flux_in_air` | W m-2 |
@@ -65,6 +68,7 @@ Each entry of `REGISTRY` can also be imported by its name, as in
 | `RRS510` | `rrs510` | `surface_ratio_of_upwelling_radiance_emerging_from_sea_water_to_downwelling_radiative_flux_in_air` | sr-1 |
 | `RRS555` | `rrs555` | `surface_ratio_of_upwelling_radiance_emerging_from_sea_water_to_downwelling_radiative_flux_in_air` | sr-1 |
 | `RRS670` | `rrs670` | `surface_ratio_of_upwelling_radiance_emerging_from_sea_water_to_downwelling_radiative_flux_in_air` | sr-1 |
+| `SAR_DIGITAL_NUMBER` | `sar_digital_number` |  | DN |
 | `SEA_LEVEL_PRESSURE` | `sea_level_pressure` | `air_pressure_at_mean_sea_level` | hPa |
 | `SEA_SURFACE_SALINITY` | `sea_surface_salinity` | `sea_surface_salinity` | 1e-3 |
 | `SEA_SURFACE_TEMPERATURE_INSITU` | `sea_surface_temperature_insitu` | `sea_surface_temperature` | degC |
@@ -90,7 +94,10 @@ Each entry of `REGISTRY` can also be imported by its name, as in
 | `SURFACE_SNOW_THICKNESS` | `surface_snow_thickness` | `surface_snow_thickness` | cm |
 | `T` | `t` | `air_temperature` | K |
 | `T2M` | `t2m` | `air_temperature` | K |
+| `TOA_BRIGHTNESS_TEMPERATURE` | `toa_brightness_temperature` | `toa_brightness_temperature` | K |
+| `TOA_REFLECTANCE_FACTOR` | `toa_reflectance_factor` |  | 1 |
 | `TOA_SPECTRAL_RADIANCE` | `toa_spectral_radiance` | `toa_outgoing_radiance_per_unit_wavelength` | uW cm-2 sr-1 nm-1 |
+| `TOA_SPECTRAL_RADIANCE_WAVENUMBER` | `toa_spectral_radiance_wavenumber` | `toa_outgoing_radiance_per_unit_wavenumber` | mW m-2 sr-1 (cm-1)-1 |
 | `TOTAL_CLOUD_COVER` | `total_cloud_cover` | `cloud_area_fraction` | 1 |
 | `TP` | `tp` | `lwe_thickness_of_precipitation_amount` | m |
 | `U` | `u` | `eastward_wind` | m s-1 |
@@ -102,7 +109,6 @@ Each entry of `REGISTRY` can also be imported by its name, as in
 | `VGOS` | `vgos` | `surface_geostrophic_northward_sea_water_velocity` | m s-1 |
 | `VISIBILITY` | `visibility` | `visibility_in_air` | km |
 | `VO` | `vo` | `northward_sea_water_velocity` | m s-1 |
-| `W_OMEGA` | `w` | `lagrangian_tendency_of_air_pressure` | Pa s-1 |
 | `WATER_VAPOUR_PRESSURE` | `water_vapour_pressure` | `water_vapor_partial_pressure_in_air` | hPa |
 | `WAVE_FROM_DIRECTION` | `wave_from_direction` | `sea_surface_wave_from_direction` | degree |
 | `WAVE_PERIOD` | `wave_period` | `sea_surface_wave_period` | s |
@@ -114,6 +120,7 @@ Each entry of `REGISTRY` can also be imported by its name, as in
 | `WIND_SPEED_DAILY_MEAN` | `wind_speed_daily_mean` | `wind_speed` | m s-1 |
 | `WIND_SPEED_OF_GUST` | `wind_speed_of_gust` | `wind_speed_of_gust` | m s-1 |
 | `WIND_SPEED_OF_GUST_DAILY` | `wind_speed_of_gust_daily` | `wind_speed_of_gust` | m s-1 |
+| `W_OMEGA` | `w` | `lagrangian_tendency_of_air_pressure` | Pa s-1 |
 | `XCH4` | `xch4` | `dry_atmosphere_mole_fraction_of_methane` | 1e-9 |
 | `XCH4_BC` | `xch4_bias_corrected` | `dry_atmosphere_mole_fraction_of_methane` | 1e-9 |
 | `XCH4_PRECISION` | `xch4_precision` |  | 1e-9 |

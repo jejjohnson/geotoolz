@@ -55,8 +55,19 @@ report = L1_RADIANCE_SCENE.check(scene)
 [issue.code for issue in report.errors()]  # ['missing_fwhm']
 ```
 
-The same check passes or fails on `scene.to_xarray()`. A required name may be
-an attribute or a coordinate.
+The same check passes or fails on `scene.to_xarray()`, and on a
+`geoarray.Scene`, whose `data` is checked. A required name may be an attribute
+or a coordinate; the centres and widths of a `SpectralAxis` count as
+`wavelengths` and `fwhm`.
+
+Three contracts are ready to import. Every product of
+[geoproducts](../products/concepts.md#what-a-product-holds) declares its own.
+
+| Contract | What it is |
+|---|---|
+| `L1_RADIANCE_SCENE` | an optical radiance scene, in µW cm⁻² sr⁻¹ nm⁻¹, with band centres and widths |
+| `L2_CH4_ENHANCEMENT_SCENE` | a methane enhancement raster of one acquisition, in ppm m |
+| `L4_REANALYSIS_WIND` | ERA5's 10 m wind field: a pair, for `u10` and `v10`, in m s⁻¹ |
 
 | Code | The field that fails |
 |---|---|
@@ -86,9 +97,9 @@ levels are observed at their valid time, so they refuse one.
 
 | Shape | What it is | Dims it allows |
 |---|---|---|
-| `scene` | one acquisition on its own geometry | `row col`, or `y x` with at most one `time` |
+| `scene` | one acquisition on its own geometry | `row col`, `scanline ground_pixel`, or `y x` with at most one `time` |
 | `field` | a shared grid, usually with time | `lat lon`, or `y x` |
-| `collection` | discrete things | `obs` or `station` |
+| `collection` | discrete things | `obs`, `station` or `plume` |
 
 The definitions are those of geostack's
 [level](https://github.com/jejjohnson/geostack/issues/486) and

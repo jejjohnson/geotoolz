@@ -8,10 +8,17 @@ import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
-from geocontracts import BBox, TimeRange, apply_cf_attrs, resolve
+from geocontracts import (
+    L2_CH4_ENHANCEMENT_SCENE,
+    BBox,
+    TimeRange,
+    apply_cf_attrs,
+    resolve,
+)
 
 from geoproducts import CATALOG, DatasetKind, describe
 from geoproducts.local import (
+    CONTRACTS,
     LocalL2Source,
     open_emit_ch4_l2b,
     open_emit_l2a_mask,
@@ -493,7 +500,8 @@ def test_open_ghgsat_promotes_lonlat(tmp_path: Path):
     assert ds["lon"].dims == ("y", "x") and "lon" in ds.coords
     assert "latitude" not in ds.variables
     assert ds["xch4"].attrs["standard_name"] == resolve("xch4").standard_name
-    assert ds["xch4"].attrs["units"] == "ppb"  # existing attrs win
+    assert ds["xch4"].attrs["units"] == "1e-9"  # the CF spelling of ppb
+    assert float(ds["xch4"].max()) == 1900.0
     assert ds["time"].values[0] == np.datetime64("2022-03-04T05:06:07")
 
 
@@ -680,3 +688,19 @@ def test_source_open_scene_time_masks_out_of_order_paths(tmp_path: Path):
     )
     assert out.sizes["time"] == 1
     assert out["time"].values[0] == np.datetime64("2023-08-01T10:00:00")
+
+
+def test_scenes_meet_their_contracts(tmp_path, tropomi_file, emit_files) -> None:
+    path, glt = emit_files
+    emit = open_emit_ch4_l2b(path, glt_path=glt)
+    assert not CONTRACTS["open_emit_ch4_l2b"].check(emit).errors()
+    assert not L2_CH4_ENHANCEMENT_SCENE.check(emit).errors()
+    tropomi = open_tropomi_ch4_l2(tropomi_file)
+    assert not CONTRACTS["open_tropomi_ch4_l2"].check(tropomi).errors()
+    ghgsat = open_ghgsat_ch4_l2(write_synthetic_ghgsat(tmp_path / "g.nc"))
+    assert not CONTRACTS["open_ghgsat_ch4_l2"].check(ghgsat).errors()
+
+
+def test_the_mask_meets_its_contract(emit_mask_files) -> None:
+    mask = open_emit_l2a_mask(emit_mask_files[0])
+    assert not CONTRACTS["open_emit_l2a_mask"].check(mask).errors()

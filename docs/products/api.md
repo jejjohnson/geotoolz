@@ -6,6 +6,7 @@ The reader base class and `stack`. The contract is in
 [Concepts](concepts.md).
 
 ::: geoproducts.ProductReader
+::: geoproducts.ProductContract
 ::: geoproducts.stack
 
 ## `geoproducts.toy_sensor`
@@ -43,13 +44,13 @@ Himawari AHI HSD and L2 readers, NOAA bucket helpers, recipes and presets
 
 ## `geoproducts.sentinel1`
 
-The Sentinel-1 GRD reader: annotation, calibration and noise as arrays, and the digital numbers as a `geoarray.GeoSwath` ([guide](sentinel1.md)).
+The Sentinel-1 GRD reader: annotation, calibration and noise as arrays, and the digital numbers as a `geoarray.Scene` ([guide](sentinel1.md)).
 
 ::: geoproducts.sentinel1
 
 ## `geoproducts.emit`
 
-The EMIT L1B radiance reader: the swath in sensor geometry as a `geoarray.GeoSwath`, with its GLT and, from the OBS file, the sun and sensor angles ([guide](emit.md); `[emit]` extra).
+The EMIT L1B radiance reader: the swath in sensor geometry as a `geoarray.Scene`, with its GLT and, from the OBS file, the sun and sensor angles ([guide](emit.md); `[emit]` extra).
 
 ::: geoproducts.emit
 

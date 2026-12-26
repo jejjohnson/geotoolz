@@ -7,7 +7,14 @@ the uppercase "METOFFICE-…" form directly as ``dataset_id``.
 
 from __future__ import annotations
 
-from geocontracts import ANALYSED_SST, ICE_CONC, SST_OBS, BBox
+from geocontracts import (
+    ANALYSED_SST,
+    ICE_CONC,
+    SST_OBS,
+    BBox,
+    Level,
+    Stage,
+)
 
 from geoproducts._src.archive import DatasetInfo, DatasetKind
 
@@ -18,6 +25,9 @@ SST_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="METOFFICE-GLO-SST-L4-REP-OBS-SST",
         source="cmems",
         title="OSTIA L4 — Global SST + sea-ice (reprocessed, 0.05°, daily)",
+        level=Level.L4,
+        stage=Stage.REANALYSIS,
+        provider_level="L4",
         kind=DatasetKind.GRIDDED,
         variables=(ANALYSED_SST, ICE_CONC),
         spatial_coverage=BBox.global_(),
@@ -33,6 +43,9 @@ SST_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="METOFFICE-GLO-SST-L4-NRT-OBS-SST-V2",
         source="cmems",
         title="OSTIA L4 — Global SST + sea-ice (NRT, 0.05°, daily)",
+        level=Level.L4,
+        stage=Stage.ANALYSIS,
+        provider_level="L4",
         kind=DatasetKind.GRIDDED,
         variables=(ANALYSED_SST, ICE_CONC),
         spatial_coverage=BBox.global_(),
@@ -43,6 +56,8 @@ SST_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-sst_glo_phy_my_l3s_P1D-m_202311",
         source="cmems",
         title="ODYSSEA L3S — Global multi-sensor SST (reprocessed, 0.1°, daily)",
+        level=Level.L3,
+        provider_level="L3S",
         kind=DatasetKind.GRIDDED,
         variables=(SST_OBS,),
         spatial_coverage=BBox.global_(),
@@ -54,6 +69,8 @@ SST_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-sst_glo_phy_l3s_gir_P1D-m",
         source="cmems",
         title="CMEMS L3 — Geostationary IR SST (multi-platform, 0.05°, daily)",
+        level=Level.L3,
+        provider_level="L3S",
         kind=DatasetKind.GRIDDED,
         variables=(SST_OBS,),
         spatial_coverage=BBox.global_(),
@@ -64,6 +81,8 @@ SST_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-sst_glo_phy_l3s_pir_P1D-m",
         source="cmems",
         title="CMEMS L3 — Polar-orbiting IR SST (multi-platform, 0.1°, daily)",
+        level=Level.L3,
+        provider_level="L3S",
         kind=DatasetKind.GRIDDED,
         variables=(SST_OBS,),
         spatial_coverage=BBox.global_(),
@@ -74,6 +93,8 @@ SST_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_obs-sst_glo_phy_l3s_pmw_P1D-m",
         source="cmems",
         title="CMEMS L3 — Passive microwave SST (multi-platform, 0.25°, daily)",
+        level=Level.L3,
+        provider_level="L3S",
         kind=DatasetKind.GRIDDED,
         variables=(SST_OBS,),
         spatial_coverage=BBox.global_(),

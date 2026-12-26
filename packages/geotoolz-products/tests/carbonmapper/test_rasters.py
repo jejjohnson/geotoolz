@@ -1102,3 +1102,10 @@ def test_read_window_rejects_antimeridian_bbox(tmp_path):
     ir = CMImageRaster.from_local(_make_l2b_dir(tmp_path))
     with pytest.raises(ValueError, match="antimeridian"):
         ir.read_window(BBox(179.5, -179.5, 10.0, 11.0))
+
+
+def test_a_scene_meets_its_contract(tmp_path):
+    from geoproducts.carbonmapper import CONTRACTS
+
+    scene = CMImageRaster.from_local(_make_l2b_dir(tmp_path))
+    assert CONTRACTS["CMImageRaster"].check(scene.cmf.load()).issues == []

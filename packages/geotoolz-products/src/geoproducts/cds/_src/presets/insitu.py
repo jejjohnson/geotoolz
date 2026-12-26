@@ -34,6 +34,7 @@ from geocontracts import (
     WIND_FROM_DIRECTION,
     WIND_SPEED,
     BBox,
+    Level,
 )
 
 from geoproducts._src.archive import DatasetInfo, DatasetKind
@@ -48,6 +49,7 @@ INSITU_LAND_PRESET = DatasetInfo(
     dataset_id="insitu-observations-surface-land",
     source="cds",
     title="Global land surface atmospheric variables from 1763 to present",
+    level=Level.L2,
     kind=DatasetKind.STATIONS,
     variables=(
         AIR_TEMPERATURE,
@@ -81,6 +83,7 @@ INSITU_MARINE_PRESET = DatasetInfo(
     dataset_id="insitu-observations-surface-marine",
     source="cds",
     title="Global marine surface observations from 1850 to present",
+    level=Level.L2,
     kind=DatasetKind.STATIONS,
     variables=(
         AIR_TEMPERATURE,

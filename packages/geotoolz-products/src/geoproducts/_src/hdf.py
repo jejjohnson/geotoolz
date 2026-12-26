@@ -27,6 +27,7 @@ from typing import IO, TYPE_CHECKING, Any, ClassVar
 
 import numpy as np
 from geoarray import PixelWindow
+from geocontracts import Variable
 
 from geoproducts._src.base import ProductReader
 from geoproducts._src.extras import missing_extra, require
@@ -211,6 +212,11 @@ class PackedGridReader(ProductReader):
 
     def _band_attrs(self) -> dict[str, Any]:
         return {"units": tuple(v.units for v in self._vars)}
+
+    def _quantity(self, product: str) -> Variable:
+        """The bands as one quantity, in their units when they share them."""
+        units = {v.units for v in self._vars}
+        return Variable(product, units=units.pop() if len(units) == 1 else None)
 
     def _read_window(self, window: PixelWindow) -> np.ndarray:
         def read(rows: slice, cols: slice) -> np.ndarray:

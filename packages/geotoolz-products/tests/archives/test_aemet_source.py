@@ -231,6 +231,7 @@ def test_get_daily_stitches_chunked_windows(source_and_fake):
     assert ds.attrs["source"] == "aemet"
     assert ds.attrs["featureType"] == "timeSeries"
     assert ds.attrs["endpoint"] == "daily"
+    assert not src2.describe("aemet_daily").contract.check(ds).errors()
     # CF attrs wired through
     attrs = ds["air_temperature_daily_mean"].attrs
     assert attrs.get("standard_name") == "air_temperature"

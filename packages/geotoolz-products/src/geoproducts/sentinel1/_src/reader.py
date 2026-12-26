@@ -11,11 +11,14 @@ work.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
-from geoarray import GeoSwath
+from geoarray import GeoSwath, Scene
+from geocontracts import SAR_DIGITAL_NUMBER, Contract
 
+from geoproducts._src.contracts import ProductContract
 from geoproducts.sentinel1._src.annotation import S1Annotation, read_annotation
 from geoproducts.sentinel1._src.calibration import (
     S1Calibration,
@@ -26,10 +29,15 @@ from geoproducts.sentinel1._src.calibration import (
 from geoproducts.sentinel1._src.xml import parse, text
 
 
-__all__ = ["POLARISATIONS", "read_grd"]
+__all__ = ["CONTRACTS", "POLARISATIONS", "read_grd"]
 
 #: The polarisations a GRD product can hold.
 POLARISATIONS = ("VV", "VH", "HH", "HV")
+
+#: What the scene of `read_grd` is, by the function's name.
+CONTRACTS: dict[str, ProductContract] = {
+    "read_grd": ProductContract((Contract("L1", SAR_DIGITAL_NUMBER, "scene"),), "L1")
+}
 
 
 def _safe_root(safe_path: str | Path) -> Path:
@@ -93,12 +101,12 @@ def _lonlat(annotation: S1Annotation) -> tuple[np.ndarray, np.ndarray]:
 
 def read_grd(
     safe_path: str | Path, pol: str = "VV"
-) -> tuple[S1Annotation, GeoSwath, S1Calibration]:
+) -> tuple[S1Annotation, Scene, S1Calibration]:
     """One polarisation of a Sentinel-1 GRD product, as arrays.
 
-    The `GeoSwath` holds the digital numbers on ``row col`` (lines along
-    track, ground-range columns across), with lat and lon per pixel
-    interpolated bilinearly from the annotation's geolocation grid. Those
+    The scene's ``data`` is a `GeoSwath` of the digital numbers on ``row col``
+    (lines along track, ground-range columns across), with lat and lon per
+    pixel interpolated bilinearly from the annotation's geolocation grid. Those
     positions are on the ellipsoid at the tie points' heights, not on the
     terrain: a pixel's true ground position needs a DEM and the geometry in
     `S1Annotation`. Zero DN is nodata (``fill_value=0``).
@@ -116,7 +124,10 @@ def read_grd(
         pol: ``"VV"``, ``"VH"``, ``"HH"`` or ``"HV"``.
 
     Returns:
-        The annotation, the DN swath and the calibration tables.
+        The annotation, the DN `Scene` and the calibration tables. The
+        scene's id is the SAFE folder's name with the polarisation, its time
+        is the start of the first line, and it has no ``geometry``: the
+        annotation gives the incidence angle only at the tie points.
 
     Raises:
         ValueError: ``pol`` is not a GRD polarisation, the files disagree on
@@ -127,10 +138,12 @@ def read_grd(
     Example:
         >>> import geoproducts
         >>> import radiomax as rmx
-        >>> annotation, dn, cal = geoproducts.sentinel1.read_grd(  # doctest: +SKIP
+        >>> annotation, scene, cal = geoproducts.sentinel1.read_grd(  # doctest: +SKIP
         ...     "S1A_IW_GRDH_1SDV_….SAFE", pol="VV"
         ... )
-        >>> beta0 = rmx.sar.dn_to_backscatter(dn.data, cal.beta0)  # doctest: +SKIP
+        >>> beta0 = rmx.sar.dn_to_backscatter(  # doctest: +SKIP
+        ...     scene.data.data, cal.beta0
+        ... )
     """
     import rasterio
 
@@ -166,4 +179,13 @@ def read_grd(
     }
     lat, lon = _lonlat(annotation)
     swath = GeoSwath(dn, lat, lon, dims="row col", fill_value=0, attrs=attrs)
-    return annotation, swath, S1Calibration(sigma0, beta0, gamma0, noise)
+    first_line = "imageAnnotation/imageInformation/productFirstLineUtcTime"
+    scene = Scene(
+        data=swath,
+        geometry=None,
+        scene_id=f"{root.resolve().name.removesuffix('.SAFE')}_{pol}",
+        # the header gives UTC without an offset
+        time=datetime.fromisoformat(text(header, first_line)).replace(tzinfo=UTC),
+        sensor=f"{attrs['mission']} SAR",
+    )
+    return annotation, scene, S1Calibration(sigma0, beta0, gamma0, noise)

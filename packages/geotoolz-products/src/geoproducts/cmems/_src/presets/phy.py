@@ -2,7 +2,16 @@
 
 from __future__ import annotations
 
-from geocontracts import SO, SSH, SST, UO, VO, BBox
+from geocontracts import (
+    SO,
+    SSH,
+    SST,
+    UO,
+    VO,
+    BBox,
+    Level,
+    Stage,
+)
 
 from geoproducts._src.archive import DatasetInfo, DatasetKind
 
@@ -12,6 +21,8 @@ PHY_DATASETS: dict[str, DatasetInfo] = {
         dataset_id="cmems_mod_glo_phy_my_0.083deg_P1D-m",
         source="cmems",
         title="GLORYS12 — Global ocean physics reanalysis, 1/12°, daily mean",
+        level=Level.L4,
+        stage=Stage.REANALYSIS,
         kind=DatasetKind.GRIDDED,
         variables=(SST, SSH, UO, VO, SO),
         spatial_coverage=BBox.global_(),

@@ -221,7 +221,8 @@ class CDSSource(DataSource):
                 ) from exc
             raise
         # CDS may over-fetch (year/month/day cartesian); trim to the window.
-        return _name_surface_fluxes(_trim_to_time(ds, time))
+        ds = _name_surface_fluxes(_trim_to_time(ds, time))
+        return _stamp_registry_attrs(ds, self.describe(dataset_id).variables)
 
     # ---- payload construction --------------------------------------------
 
@@ -422,6 +423,29 @@ def _name_surface_fluxes(ds: xr.Dataset) -> xr.Dataset:
     ds = rename_variables(ds, _SURFACE_FLUX_NAMES)
     present = [n for n in set(_SURFACE_FLUX_NAMES.values()) if n in ds.data_vars]
     return ds.assign({n: apply_cf_attrs(ds[n], n, overwrite=True) for n in present})
+
+
+def _stamp_registry_attrs(
+    ds: xr.Dataset, variables: tuple[Variable, ...]
+) -> xr.Dataset:
+    """Give the variables a dataset lists their registry units and names.
+
+    CDS files write ``m s**-1`` for ``m s-1`` and ``(0 - 1)`` for ``1``, and
+    many standard names are ``unknown``. Only the spelling changes: a variable
+    in other units keeps all its attributes.
+    """
+    stamped = {}
+    for variable in variables:
+        if variable.name not in ds.data_vars:
+            continue
+        units = str(ds[variable.name].attrs.get("units", "")).replace("**", "")
+        if units in ("(0 - 1)", "~", "dimensionless"):
+            units = "1"
+        if units == variable.units:
+            stamped[variable.name] = apply_cf_attrs(
+                ds[variable.name], variable, overwrite=True
+            )
+    return ds.assign(stamped)
 
 
 # ---- format <-> filesystem / xarray glue ------------------------------------

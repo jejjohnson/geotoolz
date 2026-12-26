@@ -44,6 +44,9 @@ def open_ghgsat_ch4_l2(path: str | Path) -> xr.Dataset:
         if raw != var.name:
             ds = ds.rename({raw: var.name})
         ds[var.name] = apply_cf_attrs(ds[var.name], var)
+        # "ppb" is a unit of mole fraction, and 1e-9 is its CF spelling
+        if var is XCH4 and ds[var.name].attrs["units"] == "ppb":
+            ds[var.name].attrs["units"] = XCH4.units
     if not found:
         raise KeyError(
             f"{path!s} has neither {XCH4.for_source('ghgsat')!r} nor "

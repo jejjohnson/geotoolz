@@ -89,6 +89,7 @@ window without loading the scene.
 | Namespace | Use it to… | Guide |
 |---|---|---|
 | `geoproducts.ProductReader` | build a reader: a `geoarray.RasterSource` | [Concepts](concepts.md#the-productreader-contract) |
+| `geoproducts.ProductContract` | read what a product holds: level, quantity, units, shape | [Concepts](concepts.md#what-a-product-holds) |
 | `geoproducts.stack` | put several readers' bands on one grid | [Concepts](concepts.md#one-grid-stack) |
 | `geoproducts.goes` | read GOES-R ABI L1b and L2, find files on NOAA's buckets | [GOES-R ABI](goes.md) |
 | `geoproducts.himawari` | read Himawari AHI HSD segments and L2 cloud products | [Himawari AHI](himawari.md) |

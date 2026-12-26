@@ -17,7 +17,7 @@ to `geocontracts`.
 |---|---|
 | `_src/variable.py` | `Variable`, the named entries, `REGISTRY`, `resolve`, `register` |
 | `_src/validation.py` | `validate_variable`, `validate_dataset`, `apply_cf_attrs`, `ValidationReport` |
-| `_src/contract.py` | `Level`, `Stage`, `Shape`, `Contract`, `L1_RADIANCE_SCENE` |
+| `_src/contract.py` | `Level`, `Stage`, `Shape`, `Contract`, and the named contracts (`L1_RADIANCE_SCENE`, …) |
 | `_src/geometry.py`, `_src/time.py`, `_src/levels.py` | `BBox`, `TimeRange`, `DepthRange`, `PressureLevels` |
 | `_src/subset.py` | `subset_bbox`, `subset_time`, `subset_where` |
 | `_src/cf.py` | public as `geocontracts.cf`: coordinate validators and renames |

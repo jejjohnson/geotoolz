@@ -11,7 +11,8 @@ either provides.
 - Validators: `validate_variable`, `validate_dataset`, `apply_cf_attrs`, and
   the `ValidationReport` of `Issue`s, each with a `Severity`.
 - Contracts: `Contract` = `Level` × `Variable` × `Shape`, with the metadata it
-  requires and, for L4 and L5, a `Stage`; `L1_RADIANCE_SCENE`.
+  requires and, for L4 and L5, a `Stage`; `L1_RADIANCE_SCENE`,
+  `L2_CH4_ENHANCEMENT_SCENE` and `L4_REANALYSIS_WIND`.
 - Subsetting of xarray datasets: `subset_bbox`, `subset_time`,
   `subset_where`.
 - `geocontracts.cf`: coordinate validators, and renames to and from CF
@@ -22,6 +23,8 @@ from __future__ import annotations
 
 from geocontracts._src.contract import (
     L1_RADIANCE_SCENE,
+    L2_CH4_ENHANCEMENT_SCENE,
+    L4_REANALYSIS_WIND,
     Contract,
     Level,
     Shape,
@@ -60,6 +63,7 @@ from geocontracts._src.variable import (
     COLUMN_AK,
     D2M,
     DENS,
+    DETECTOR_COUNTS,
     DEW_POINT_TEMPERATURE,
     DOWNWARD_LONGWAVE_RADIATION,
     DOWNWARD_SHORTWAVE_RADIATION,
@@ -94,6 +98,7 @@ from geocontracts._src.variable import (
     RRS510,
     RRS555,
     RRS670,
+    SAR_DIGITAL_NUMBER,
     SEA_LEVEL_PRESSURE,
     SEA_SURFACE_SALINITY,
     SEA_SURFACE_TEMPERATURE_INSITU,
@@ -120,7 +125,10 @@ from geocontracts._src.variable import (
     T2M,
     TAUX,
     TAUY,
+    TOA_BRIGHTNESS_TEMPERATURE,
+    TOA_REFLECTANCE_FACTOR,
     TOA_SPECTRAL_RADIANCE,
+    TOA_SPECTRAL_RADIANCE_WAVENUMBER,
     TOTAL_CLOUD_COVER,
     TP,
     U10,
@@ -181,6 +189,7 @@ __all__ = [
     "COLUMN_AK",
     "D2M",
     "DENS",
+    "DETECTOR_COUNTS",
     "DEW_POINT_TEMPERATURE",
     "DOWNWARD_LONGWAVE_RADIATION",
     "DOWNWARD_SHORTWAVE_RADIATION",
@@ -190,6 +199,8 @@ __all__ = [
     "ICE_CONC",
     "KD490",
     "L1_RADIANCE_SCENE",
+    "L2_CH4_ENHANCEMENT_SCENE",
+    "L4_REANALYSIS_WIND",
     "LAND_MASK",
     "LSM",
     "MDT",
@@ -216,6 +227,7 @@ __all__ = [
     "RRS510",
     "RRS555",
     "RRS670",
+    "SAR_DIGITAL_NUMBER",
     "SEA_LEVEL_PRESSURE",
     "SEA_SURFACE_SALINITY",
     "SEA_SURFACE_TEMPERATURE_INSITU",
@@ -242,7 +254,10 @@ __all__ = [
     "T2M",
     "TAUX",
     "TAUY",
+    "TOA_BRIGHTNESS_TEMPERATURE",
+    "TOA_REFLECTANCE_FACTOR",
     "TOA_SPECTRAL_RADIANCE",
+    "TOA_SPECTRAL_RADIANCE_WAVENUMBER",
     "TOTAL_CLOUD_COVER",
     "TP",
     "U10",

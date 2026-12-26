@@ -35,6 +35,9 @@ and every read returns a `geoarray.GeoArray` (`packages/geotoolz-array/AGENTS.md
   explicitly — never left to a default;
 - band names under `attrs["band_names"]` (the base class sets them from
   `_bands`);
+- `contract`, a `ProductContract` with the level of what the data holds and the
+  provider's own level (a function goes in its subpackage's `CONTRACTS`), and
+  `_provenance` when the file says when it was acquired, for `read_scene`;
 - per-band extras (units, `wavelengths` in nm) through `_band_attrs`;
 - no georeader `GeoTensor` / `GeoData` in the public API: georeader may be
   an internal engine, converting at the boundary with
@@ -57,6 +60,7 @@ in `geoproducts/__init__.py`.
   `@pytest.mark.live` (needs credentials).
 - Assert that the reader is a `geoarray.RasterSource` and that
   `read_window`, `load` and `read_from_bounds` agree on the same pixels.
+- Assert that the fixture's read passes `reader.contract.check(...)`.
 - Coverage gate: 80 %.
 
 ## 4. Docs and checklist

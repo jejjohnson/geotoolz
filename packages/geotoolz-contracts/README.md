@@ -67,6 +67,7 @@ january = TimeRange.parse("2020-01-01", "2020-01-31")
 |---|---|
 | `Contract` | `Level` × `Variable` × `Shape`, the metadata it requires, and a `Stage` for L4 and L5; `check` returns a `ValidationReport` |
 | `L1_RADIANCE_SCENE` | An optical radiance scene: µW cm⁻² sr⁻¹ nm⁻¹, with `wavelengths` and `fwhm` |
+| `L2_CH4_ENHANCEMENT_SCENE`, `L4_REANALYSIS_WIND` | A methane enhancement scene in ppm m; the pair of contracts of ERA5's 10 m wind |
 | `Variable`, `REGISTRY`, `resolve`, `register` | CF names, canonical units, per-source aliases and valid ranges; each entry is also importable by name (`SST`, `U10`) |
 | `validate_variable`, `validate_dataset`, `apply_cf_attrs` | Compare an array with its `Variable`, or put its CF attributes on |
 | `BBox`, `TimeRange`, `DepthRange`, `PressureLevels` | What a request asks for, with the serialisers of CMEMS and CDS |

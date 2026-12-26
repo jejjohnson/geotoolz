@@ -27,9 +27,9 @@ from geoarray.coords import Vertical
 import geoops as gz
 
 # the scene: geometry records, DN in radar geometry, calibration tables
-annotation, swath, calibration = geoproducts.sentinel1.read_grd(
+annotation, scene, calibration = geoproducts.sentinel1.read_grd(
     "S1A_IW_GRDH_1SDV_20240601T053522_20240601T053547_054123_069456_ABCD.SAFE", pol="VV"
-)                                                              # swath: (N_ℓ, N_j) uint16 DN
+)                                                              # scene.data: (N_ℓ, N_j) uint16 DN
 
 # a Copernicus DEM tile over the area, heights above EGM2008, with a margin
 dem: GeoArray = gz.io.ReadBounds(
@@ -41,7 +41,7 @@ egm2008 = Vertical(kind="height", units="m", positive="up", datum="EGM2008")
 dem = dem.with_attrs(vertical=egm2008)
 
 correct = gz.geom.TerrainCorrect(dem=dem, annotation=annotation, calibration=calibration)
-out: GeoArray = correct(swath)                                 # (3, 3600, 3600) float64
+out: GeoArray = correct(scene.data)                            # (3, 3600, 3600) float64
 gamma0 = out.data[0]                                           # (3600, 3600) γ⁰_T
 mask = out.data[2]                                             # (3600, 3600) 0 to 3
 ```

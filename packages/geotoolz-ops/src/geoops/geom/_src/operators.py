@@ -4417,13 +4417,13 @@ class TerrainCorrect(Operator):
     Example:
         >>> import geoproducts
         >>> import geoops as gz
-        >>> annotation, swath, calibration = geoproducts.sentinel1.read_grd(
+        >>> annotation, scene, calibration = geoproducts.sentinel1.read_grd(
         ...     "S1A_IW_GRDH_1SDV_….SAFE", pol="VV"
         ... )  # doctest: +SKIP
         >>> correct = gz.geom.TerrainCorrect(
         ...     dem=dem, annotation=annotation, calibration=calibration
         ... )  # doctest: +SKIP
-        >>> out = correct(swath)  # doctest: +SKIP
+        >>> out = correct(scene.data)  # doctest: +SKIP
         >>> out.attrs["band_names"]  # doctest: +SKIP
         ('gamma0', 'local_incidence', 'layover_shadow_mask')
     """

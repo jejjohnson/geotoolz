@@ -16,10 +16,12 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from affine import Affine
+from geocontracts import Contract
 from rasterio.crs import CRS
 
 from geoproducts._src import hdf
 from geoproducts._src.base import Track
+from geoproducts._src.contracts import ProductContract
 from geoproducts._src.geostationary import FixedGrid
 from geoproducts._src.hdf import PackedGridReader, Source
 from geoproducts.himawari import constants
@@ -168,6 +170,15 @@ class L2Reader(PackedGridReader):
     def product(self) -> str:
         """Product code (``"CMSK"``, ``"CHGT"``, ``"CPHS"``)."""
         return self._product
+
+    @property
+    def contract(self) -> ProductContract:
+        """What the reads are (see `ProductContract`), in the file's units."""
+        quantity = self._quantity(self._product.lower())
+        return ProductContract((Contract("L2", quantity, "scene"),), "L2")
+
+    def _provenance(self) -> tuple[str, datetime | None, str]:
+        return self._describe().removesuffix(".nc"), self.start_time, "AHI"
 
     @property
     def satellite(self) -> str:

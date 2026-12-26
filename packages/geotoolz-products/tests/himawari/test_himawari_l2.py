@@ -140,3 +140,11 @@ def test_stacks_onto_an_l1b_grid(cmsk: Path) -> None:
     out = stack([mask, himawari.L2Reader(cmsk, variables="CloudProbability")])
     assert out.attrs["band_names"] == ("CloudMaskBinary", "CloudProbability")
     assert out.shape == (2, 5500, 5500)
+
+
+def test_reads_meet_their_contract(cmsk: Path) -> None:
+    reader = himawari.L2Reader(cmsk)
+    assert reader.contract.provider_level == "L2"
+    assert not reader.contract.check(reader.load()).errors()
+    scene = reader.read_scene()
+    assert (scene.scene_id, scene.sensor) == (NAME.removesuffix(".nc"), "AHI")
