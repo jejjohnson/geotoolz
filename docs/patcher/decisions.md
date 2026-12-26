@@ -964,6 +964,43 @@ for batch, valid in batch_split(patcher, field, batch_size=64):  # PatchBatch
 
 ---
 
+## ADR-014 — Patches in km carry their own frame, and may wrap in longitude
+
+**Status.** Accepted (#1037).
+
+**Context.** A global map is computed one region at a time. On a grid of
+longitude and latitude a patch of fixed size in km has another number of
+columns in each row, and one over the date line is two pieces of the array.
+`SphericalCap` gives a round, masked patch, and no window can weigh a patch
+whose shape changes.
+
+**Decision.**
+
+- `GeodesicBox.neighborhood` returns `GeodesicIndices`, a dict as every grid
+  patch has, with the centre, the coordinates and the distance to the edge as
+  attributes. An index along the longitudes is a slice, or an integer array when
+  the box goes over the edge of the grid.
+- `LinearEdge` has `patch_weights(indices)`. The patcher calls it for a geometry
+  without a fixed `size`, once per patch.
+- `GeodesicStride` gives `(lat, lon)` in degrees as anchors, not cells, so a
+  schedule does not depend on the resolution of the grid.
+- The strip is a number or a function of `(lat, lon)`, the same for the sampler
+  and the window. With a function there is no config to rebuild from, so the
+  instance is `forbid_in_yaml`.
+
+**Alternatives.**
+
+- *Pad the grid by a copy of its first columns.* The join then has to add the
+  two copies up, and every method sees a grid that is not the one it was given.
+- *A local metric projection for each patch.* Exact lengths, but each patch would
+  have to be regridded twice. `GeodesicIndices.length_error` says what the flat
+  box costs instead.
+
+**Consequences.** Code that reads `patch.indices` of such a patch must accept an
+array where it expected a slice. `np.ix_` and xarray's `isel` do.
+
+---
+
 ## How to add a decision
 
 1. Open a PR with the proposed addition. The PR description argues the

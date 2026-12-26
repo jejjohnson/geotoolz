@@ -8,10 +8,11 @@ because the raster path matches a protocol (`RasterDomain`: a
 rather than a single concrete class — Protocol nominal-typing is
 unreliable in `singledispatch` registries.
 
-Five geometries:
+Six geometries:
 
 - `spatial.geometry.Rectangular`     — Raster + Grid
 - `spatial.geometry.SphericalCap`    — Grid + Point
+- `spatial.geometry.GeodesicBox`     — Grid (longitude and latitude)
 - `spatial.geometry.KNNGraph`        — Point + Vector
 - `spatial.geometry.RadiusGraph`     — Point + Vector
 - `spatial.geometry.PolygonIntersection` — Raster + Vector
@@ -24,7 +25,12 @@ from dataclasses import dataclass
 from typing import Any, ClassVar, Literal
 
 import numpy as np
-from geophysix.earth import great_circle_distance
+from geophysix.earth import (
+    SPHERE,
+    great_circle_distance,
+    meridian_degree_length,
+    parallel_degree_length,
+)
 
 from geopatcher._src._serialize import config_from_fields
 from geopatcher._src.carrier import raster_grid
@@ -203,10 +209,7 @@ class SphericalCap(Geometry):
         )
 
     def _grid_neighborhood(self, domain: GridDomain, anchor: Any) -> _MaskedWindow:
-        lat_dim = _find_dim(domain, ("lat", "latitude"))
-        lon_dim = _find_dim(domain, ("lon", "longitude"))
-        lat = np.asarray(domain.coords[lat_dim], dtype=float)
-        lon = np.asarray(domain.coords[lon_dim], dtype=float)
+        lat_dim, lon_dim, lat, lon = lat_lon_of(domain, "SphericalCap")
         if isinstance(anchor, dict):
             lat_a, lon_a = lat[int(anchor[lat_dim])], lon[int(anchor[lon_dim])]
         else:
@@ -244,13 +247,268 @@ class SphericalCap(Geometry):
         return config_from_fields(self)
 
 
-def _find_dim(domain: GridDomain, names: tuple[str, ...]) -> str:
+#: One degree of latitude on the IUGG mean sphere, in km (111.195).
+KM_PER_DEGREE = float(meridian_degree_length(0.0, earth=SPHERE)) / 1000.0
+
+#: Slack on the edge of a box, in degrees (0.1 m), so that rounding leaves no
+#: cell between two boxes that touch.
+_EDGE_SLACK = 1e-6
+
+
+class GeodesicIndices(dict[str, Any]):
+    """The cells of one `GeodesicBox`, and where on the sphere they are.
+
+    A ``{dim: slice}`` dict, as every grid patch has, except that the
+    longitudes of a box over the edge of the grid are an integer array: a
+    slice cannot go from the last column to the first. It stays on
+    `Patch.indices`, so a method that maps the patch finds its frame here.
+
+    Attributes:
+        centre: ``(lat, lon)`` of the box in degrees.
+        size_km: Width of the box in km.
+        lat: ``(ny,)`` latitudes of the cells in degrees.
+        lon: ``(nx,)`` longitudes in degrees, within 180° of the centre. They
+            do not jump at the date line, as the coordinates of the grid do.
+        edge_km: ``{dim: (n,) array}``, the distance of each cell centre from
+            the nearest edge of the patch, in km. It is half a cell or more.
+            Infinite for the longitudes of a patch that goes round the Earth.
+    """
+
+    def __init__(
+        self,
+        indexer: dict[str, Any],
+        *,
+        centre: tuple[float, float],
+        size_km: float,
+        lat: np.ndarray,
+        lon: np.ndarray,
+        edge_km: dict[str, np.ndarray],
+    ) -> None:
+        super().__init__(indexer)
+        self.centre = centre
+        self.size_km = size_km
+        self.lat = lat
+        self.lon = lon
+        self.edge_km = edge_km
+
+    @property
+    def shape(self) -> tuple[int, ...]:
+        """The shape of the patch, one entry for each dim of the domain."""
+        return tuple(_index_length(index) for index in self.values())
+
+    @property
+    def north_km(self) -> np.ndarray:
+        """``(ny,)`` distances north of the centre in km."""
+        return (self.lat - self.centre[0]) * KM_PER_DEGREE
+
+    @property
+    def east_km(self) -> np.ndarray:
+        """``(nx,)`` distances east of the centre in km, at its latitude."""
+        return (self.lon - self.centre[1]) * _km_per_degree_east(self.centre[0])
+
+    @property
+    def bounds(self) -> tuple[float, float, float, float]:
+        """``(west, south, east, north)`` of the box in degrees.
+
+        ``west`` may be below -180 and ``east`` above 180, so ``west < east``
+        also over the date line.
+        """
+        lat, lon = self.centre
+        up = 0.5 * self.size_km / KM_PER_DEGREE
+        side = 0.5 * _box_width(self.size_km, lat)
+        return lon - side, max(lat - up, -90.0), lon + side, min(lat + up, 90.0)
+
+    @property
+    def length_error(self) -> float:
+        """Largest relative error of `east_km` in the patch.
+
+        ``max_φ |cos φ / cos φ_c - 1|`` over the rows φ, with φ_c the latitude
+        of the centre: a flat box is only right along its middle.
+        """
+        scale = np.cos(np.deg2rad(self.lat)) / np.cos(np.deg2rad(self.centre[0]))
+        return float(np.abs(scale - 1.0).max())
+
+    def get_config(self) -> dict[str, Any]:
+        """The indices as plain numbers, for a log or a job of its own.
+
+        Cell ``k`` along ``dim`` is ``(start[dim] + k) % n`` for a dim of
+        length ``n``. ``GeodesicBox(size_km).neighborhood(domain, centre)``
+        gives the same indices.
+        """
+        return {
+            "centre": [float(v) for v in self.centre],
+            "size_km": float(self.size_km),
+            "bounds": [float(v) for v in self.bounds],
+            "start": {
+                dim: int(index.start if isinstance(index, slice) else index[0])
+                for dim, index in self.items()
+            },
+            "size": dict(zip(self, self.shape, strict=True)),
+        }
+
+
+@dataclass(eq=False)
+class GeodesicBox(Geometry):
+    """A box of ``size_km`` by ``size_km`` on a grid of longitude and latitude.
+
+    The number of columns follows the latitude: 1,100 km are 40 cells of 0.25°
+    at the equator and 79 at 60°. The box wraps in longitude, so one over the
+    date line, or over the edge of a grid from 0° to 360°, is one patch.
+
+    With the centre (φ_c, λ_c) and R the mean radius, the cells inside have::
+
+        R |φ - φ_c| <= size_km / 2
+        R cos φ_c |λ - λ_c| <= size_km / 2
+
+    The box is flat, so its width is right along its middle and off by
+    ``cos φ / cos φ_c - 1`` at another latitude φ. At the edge of 1,100 km that
+    is 0.4 % at the equator, 5 % at 30° and 15 % at 60°
+    (`GeodesicIndices.length_error`). Nothing special happens at a pole: a box
+    that is wider than its circle of latitude takes the whole circle.
+
+    The latitude and longitude dims of the `GridDomain` are found by name, as
+    for `spatial.geometry.SphericalCap`, and every other dim is kept whole. The
+    anchor is a ``(lat, lon)`` pair in degrees, as
+    `spatial.sampler.GeodesicStride` gives, or the index dict of a cell.
+
+    Args:
+        size_km: Width of the box in km, north to south and west to east.
+
+    Examples:
+        A box over the date line:
+
+        >>> import numpy as np
+        >>> from geopatcher import spatial
+        >>> from geopatcher.fields import GridDomain
+        >>> lat, lon = np.arange(-59.5, 60.0), np.arange(-179.5, 180.0)
+        >>> box = spatial.geometry.GeodesicBox(size_km=1000.0)
+        >>> cells = box.neighborhood(GridDomain({"lat": lat, "lon": lon}), (0.0, 180.0))
+        >>> cells.shape
+        (8, 8)
+        >>> [round(v, 1) for v in cells.bounds]
+        [175.5, -4.5, 184.5, 4.5]
+    """
+
+    size_km: float
+
+    def __post_init__(self) -> None:
+        if not (np.isfinite(self.size_km) and self.size_km > 0):
+            raise ValueError(f"size_km must be finite and > 0, got {self.size_km!r}")
+
+    def neighborhood(self, domain: Any, anchor: Any) -> GeodesicIndices:
+        if not isinstance(domain, GridDomain):
+            raise NotImplementedError(
+                f"spatial.geometry.GeodesicBox doesn't support {type(domain).__name__} "
+                "domains; it needs a GridDomain with latitudes and longitudes."
+            )
+        lat_dim, lon_dim, lat, lon = lat_lon_of(domain, "GeodesicBox")
+        if isinstance(anchor, dict):
+            centre = float(lat[int(anchor[lat_dim])]), float(lon[int(anchor[lon_dim])])
+        else:
+            centre = float(anchor[0]), float(anchor[1])
+
+        # --- the cells inside ---
+        north = lat - centre[0]
+        # the short way round, so that both sides of the date line are near
+        east = (lon - centre[1] + 180.0) % 360.0 - 180.0
+        width = _box_width(self.size_km, centre[0])
+        rows = np.flatnonzero(
+            np.abs(north) <= 0.5 * self.size_km / KM_PER_DEGREE + _EDGE_SLACK
+        )
+        cols = np.flatnonzero(np.abs(east) <= 0.5 * width + _EDGE_SLACK)
+        if rows.size == 0 or cols.size == 0:
+            raise ValueError(
+                f"spatial.geometry.GeodesicBox of {self.size_km} km around "
+                f"{centre} contains no grid cell."
+            )
+        gap = np.flatnonzero(np.diff(cols) > 1)
+        if gap.size:
+            # over the edge of the grid: begin after the gap, end before it
+            cols = np.roll(cols, -(int(gap[0]) + 1))
+
+        edge_km = {
+            lat_dim: _edge_distance(north[rows], _spacing(lat)[rows]) * KM_PER_DEGREE,
+            lon_dim: np.full(cols.size, np.inf)
+            if width >= 360.0
+            else _edge_distance(
+                east[cols], _spacing(np.unwrap(lon, period=360.0))[cols]
+            )
+            * _km_per_degree_east(centre[0]),
+        }
+        box: dict[str, Any] = {
+            lat_dim: slice(int(rows[0]), int(rows[-1]) + 1),
+            lon_dim: cols if gap.size else slice(int(cols[0]), int(cols[-1]) + 1),
+        }
+        return GeodesicIndices(
+            {d: box.get(d, slice(0, len(domain.coords[d]))) for d in domain.coords},
+            centre=centre,
+            size_km=float(self.size_km),
+            lat=lat[rows],
+            lon=centre[1] + east[cols],
+            edge_km=edge_km,
+        )
+
+    def get_config(self) -> dict[str, Any]:
+        return config_from_fields(self)
+
+
+def lat_lon_of(
+    domain: GridDomain, user: str
+) -> tuple[str, str, np.ndarray, np.ndarray]:
+    """The names and the values of the latitude and longitude dims.
+
+    Args:
+        domain: The grid.
+        user: The class that asks, for the error of `_find_dim`.
+
+    Returns:
+        ``(lat_dim, lon_dim, lat, lon)``, the values in degrees as float64.
+    """
+    lat_dim = _find_dim(domain, ("lat", "latitude"), user)
+    lon_dim = _find_dim(domain, ("lon", "longitude"), user)
+    lat = np.asarray(domain.coords[lat_dim], dtype=float)
+    lon = np.asarray(domain.coords[lon_dim], dtype=float)
+    return lat_dim, lon_dim, lat, lon
+
+
+def _km_per_degree_east(lat: float) -> float:
+    """One degree of longitude at ``lat`` on the mean sphere, in km."""
+    return float(parallel_degree_length(lat, earth=SPHERE)) / 1000.0
+
+
+def _box_width(size_km: float, lat: float) -> float:
+    """Width in degrees of ``size_km`` along the circle of ``lat``, 360 at most."""
+    circle = 360.0 * _km_per_degree_east(lat)
+    return 360.0 if size_km >= circle else 360.0 * size_km / circle
+
+
+def _spacing(axis: np.ndarray) -> np.ndarray:
+    """The width of each cell of an axis, 0 for a single cell."""
+    return np.abs(np.gradient(axis)) if axis.size > 1 else np.zeros(1)
+
+
+def _edge_distance(offset: np.ndarray, width: np.ndarray) -> np.ndarray:
+    """Distance of cell centres from the nearest outer face of their patch."""
+    low, high = (offset - 0.5 * width).min(), (offset + 0.5 * width).max()
+    return np.minimum(offset - low, high - offset)
+
+
+def _index_length(index: Any) -> int:
+    """How many cells a slice with both ends, or an index array, selects."""
+    if isinstance(index, slice):
+        return int(index.stop) - int(index.start)
+    return len(index)
+
+
+def _find_dim(
+    domain: GridDomain, names: tuple[str, ...], user: str = "SphericalCap"
+) -> str:
     """The first of ``names`` that is a dim of ``domain``."""
     for name in names:
         if name in domain.coords:
             return name
     raise ValueError(
-        f"spatial.geometry.SphericalCap needs one of the dims {names} on the "
+        f"spatial.geometry.{user} needs one of the dims {names} on the "
         "GridDomain; "
         f"got {tuple(domain.coords)}."
     )

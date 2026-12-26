@@ -61,6 +61,7 @@ from geopatcher._src.spatial.aggregation import (
 )
 from geopatcher._src.spatial.geometry import (
     Geometry as SpatialGeometry,
+    _index_length,
     _is_raster_domain,
     _MaskedWindow,
 )
@@ -83,6 +84,11 @@ from geopatcher._src.walk import (
     awalk,
     walk,
 )
+
+
+BaseWeights = np.ndarray | Callable[[Any], np.ndarray] | None
+"""Window weights resolved once per split: one array, a function of a patch's
+indices, or ``None`` for no weights."""
 
 
 @dataclass(eq=False)
@@ -931,7 +937,7 @@ class _ChipReader:
     field: Any
     domain: Any
     cache_ctx: Any | None
-    base_weights: np.ndarray | None
+    base_weights: BaseWeights
     boundary: str
     pad_value: float | None
     aio: bool
@@ -1429,12 +1435,12 @@ def _fits_dtype(values: np.ndarray, dtype: np.dtype) -> bool:
     return int(values.min()) >= lo and int(values.max()) <= hi
 
 
-def _safe_base_weights(
-    window: SpatialWindow, geometry: SpatialGeometry
-) -> np.ndarray | None:
+def _safe_base_weights(window: SpatialWindow, geometry: SpatialGeometry) -> BaseWeights:
     """Compute the geometry-shaped base weights, or `None` for a ragged
     geometry (graph, polygon, spherical-cap) whose patch shape — and so
-    any weight grid — is anchor-dependent.
+    any weight grid — is anchor-dependent. A window that can weigh such a
+    patch from its indices (`spatial.window.LinearEdge`) returns the function
+    that does, and `_build_weights` calls it.
 
     Only the "no fixed size" case is detected, and it is detected up
     front: a ``TypeError`` raised by the window itself (say, a bug in a
@@ -1442,7 +1448,7 @@ def _safe_base_weights(
     weights.
     """
     if getattr(geometry, "size", None) is None:
-        return None
+        return getattr(window, "patch_weights", None)
     return window.weights(geometry)
 
 
@@ -1632,7 +1638,7 @@ def _build_patch(
     domain: Any,
     anchor: Any,
     geometry: SpatialGeometry,
-    base_weights: np.ndarray | None,
+    base_weights: BaseWeights,
     boundary: str,
 ) -> Patch:
     """Single-anchor read pipeline shared by `split` and `patch_at`."""
@@ -1653,7 +1659,7 @@ def _build_patch_from_indices(
     domain: Any,
     anchor: Any,
     indices: Any,
-    base_weights: np.ndarray | None,
+    base_weights: BaseWeights,
     boundary: str,
     pad_value: float | None = None,
 ) -> Patch:
@@ -1673,7 +1679,7 @@ async def _build_patch_async(
     domain: Any,
     anchor: Any,
     geometry: SpatialGeometry,
-    base_weights: np.ndarray | None,
+    base_weights: BaseWeights,
     boundary: str,
 ) -> Patch:
     """Async mirror of `_build_patch` — awaits `field.select`."""
@@ -1694,7 +1700,7 @@ async def _build_patch_async_from_indices(
     domain: Any,
     anchor: Any,
     indices: Any,
-    base_weights: np.ndarray | None,
+    base_weights: BaseWeights,
     boundary: str,
     pad_value: float | None = None,
 ) -> Patch:
@@ -1714,7 +1720,7 @@ def _build_mask_patch(
     domain: Any,
     anchor: Any,
     indices: Any,
-    base_weights: np.ndarray | None,
+    base_weights: BaseWeights,
     boundary: str,
 ) -> Patch:
     """The ``on_error="mask"`` placeholder: all NaN, flagged ``masked``.
@@ -1788,12 +1794,9 @@ def _indices_hw(indices: Any) -> tuple[int, int]:
     if isinstance(indices, dict):
         sizes = []
         for index in indices.values():
-            if (
-                isinstance(index, slice)
-                and index.start is not None
-                and index.stop is not None
-            ):
-                sizes.append(int(index.stop) - int(index.start))
+            whole = isinstance(index, slice) and None not in (index.start, index.stop)
+            if whole or isinstance(index, np.ndarray):
+                sizes.append(_index_length(index))
         if len(sizes) >= 2:
             return sizes[-2], sizes[-1]
     raise ValueError(f"cannot infer mask shape for indices {indices!r}")
@@ -1824,7 +1827,7 @@ def _unwrap_for_select(indices: Any) -> Any:
 
 def _build_weights(
     indices: Any,
-    base_weights: np.ndarray | None,
+    base_weights: BaseWeights,
     *,
     boundary: str = "drop",
     anchor: Any = None,
@@ -1843,7 +1846,11 @@ def _build_weights(
     """
     if isinstance(indices, _MaskedWindow):
         return indices.mask
-    if boundary != "shrink" or base_weights is None:
+    if base_weights is None:
+        return None
+    if not isinstance(base_weights, np.ndarray):
+        return base_weights(indices)
+    if boundary != "shrink":
         return base_weights
     crop = _shrink_crop(indices, anchor, base_weights.ndim)
     return base_weights if crop is None else base_weights[crop]
