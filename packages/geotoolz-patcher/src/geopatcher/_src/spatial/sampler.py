@@ -320,7 +320,8 @@ def _longitude_span(lon: np.ndarray) -> tuple[float, float]:
         return float(lon[0]), 0.0
     gaps = np.diff(around, append=around[0] + 360.0)
     widest = int(np.argmax(gaps))
-    cell = float(np.median(gaps))
+    # without the widest, or two columns would look like the whole circle
+    cell = float(np.median(np.delete(gaps, widest)))
     if gaps[widest] <= 2.0 * cell:
         return float(around[0]) - 0.5 * cell, 360.0
     first = float(around[(widest + 1) % around.size])

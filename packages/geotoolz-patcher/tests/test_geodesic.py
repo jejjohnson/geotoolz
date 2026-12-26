@@ -178,6 +178,15 @@ def test_a_box_wider_than_its_circle_takes_all_of_it():
 # --- the strip and the weights ---
 
 
+def test_two_columns_are_a_region_and_not_the_whole_circle():
+    domain = GridDomain({"lat": np.array([10.0, 11.0]), "lon": np.array([10.0, 11.0])})
+    box = spatial.geometry.GeodesicBox(size_km=SIZE)
+    anchors = list(spatial.sampler.GeodesicStride(OVERLAP).anchors(domain, box))
+    assert anchors
+    for anchor in anchors:
+        assert box.neighborhood(domain, anchor).shape == (2, 2)
+
+
 def test_a_whole_circle_begins_at_its_far_side():
     lat, lon = np.arange(60.0, 90.0), np.arange(0.0, 360.0)
     cells = spatial.geometry.GeodesicBox(size_km=1000.0).neighborhood(

@@ -176,7 +176,9 @@ def effective_resolution(
         overlap: Share of its length that a segment has in common with the next:
             0.75 for the ``segment_overlapping = 0.25`` of the challenge, which is a
             step.
-        max_gap: A track is cut where two samples are further apart in time.
+        max_gap: A track is cut where two samples are further apart in time. With
+            the default of 2 s a single missing sample at 1 Hz is closed up, as in
+            the challenge. Give less, such as 1.5 s, to cut there too.
         box_deg: Width of a box in latitude and in longitude [degrees].
         lat_centers: Latitudes of the middles of the boxes [degrees], every degree
             from −80° to 90° if not given.
