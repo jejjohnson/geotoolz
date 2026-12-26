@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.22.0](https://github.com/jejjohnson/geotoolz/compare/geotoolz-ops-v0.21.0...geotoolz-ops-v0.22.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* **products:** emit.read_l1b and the second item of sentinel1.read_grd are now a geoarray.Scene. The GeoSwath they returned is scene.data, and EMIT's attrs["angles"] is scene.geometry, labelled sza, saa, vza and vaa.
+* **xrops:** the [functax] extra of xrtoolz-ops and xrtoolz is gone. Nothing behind it needs JAX any more; the base install has all of it.
+
+### Features
+
+* **compositing:** choose the reference pass of a multi-pass retrieval ([#1028](https://github.com/jejjohnson/geotoolz/issues/1028)) ([208e33f](https://github.com/jejjohnson/geotoolz/commit/208e33f8b68e6ef6439598371a194e7d9a9a84d2)), refs [#884](https://github.com/jejjohnson/geotoolz/issues/884)
+* **mask:** add a 10 m water mask from ESA WorldCover ([#1026](https://github.com/jejjohnson/geotoolz/issues/1026)) ([6faa941](https://github.com/jejjohnson/geotoolz/commit/6faa941fadb1b1f47e00af5d5aa738931366fc35)), refs [#883](https://github.com/jejjohnson/geotoolz/issues/883)
+* **products:** declare what every product holds, and read scenes as a Scene ([#1049](https://github.com/jejjohnson/geotoolz/issues/1049)) ([2a8ba52](https://github.com/jejjohnson/geotoolz/commit/2a8ba525dc35e2588a1e28b6fb4287135493c696))
+* **restore:** add total-variation denoising and self-supervised calibration ([#1027](https://github.com/jejjohnson/geotoolz/issues/1027)) ([2ee086d](https://github.com/jejjohnson/geotoolz/commit/2ee086d0abf5729070ed50a1015ca9dff285b761)), refs [#882](https://github.com/jejjohnson/geotoolz/issues/882)
+
+
+### Bug Fixes
+
+* **mask:** stop global polygons from inverting on projected grids ([#1033](https://github.com/jejjohnson/geotoolz/issues/1033)) ([674aa27](https://github.com/jejjohnson/geotoolz/commit/674aa275a98a9104947ceccb595d1b41ce486c57))
+* **ops:** give PROJ certificates when a geoid grid download fails ([#1047](https://github.com/jejjohnson/geotoolz/issues/1047)) ([077777c](https://github.com/jejjohnson/geotoolz/commit/077777c77441b353a9e853ad28ecfe89a0f20367))
+* **ops:** keep the fill value out of parallax-corrected pixels ([#1043](https://github.com/jejjohnson/geotoolz/issues/1043)) ([f350dca](https://github.com/jejjohnson/geotoolz/commit/f350dcabc5f4417cbcbada97b603ca0c0f647408))
+* **ops:** read a cubic spline beside missing pixels ([#1044](https://github.com/jejjohnson/geotoolz/issues/1044)) ([9442d8c](https://github.com/jejjohnson/geotoolz/commit/9442d8c3ac0ec1fb9dec73df1e4bb0dca7531c33))
+
+
+### Code Refactoring
+
+* **xrops:** weigh scattered neighbours on SciPy, without JAX ([#1018](https://github.com/jejjohnson/geotoolz/issues/1018)) ([1f4ab13](https://github.com/jejjohnson/geotoolz/commit/1f4ab13178163d45f36acf8e39dac26af03f7d1a))
+
 ## [0.21.0](https://github.com/jejjohnson/geotoolz/compare/geotoolz-ops-v0.20.1...geotoolz-ops-v0.21.0) (2026-12-25)
 
 

@@ -90,7 +90,7 @@ from geocatalog._src.ops import intersect, query, union
 _logger.disable("geocatalog")
 
 
-__version__ = "0.9.1"  # x-release-please-version
+__version__ = "0.9.2"  # x-release-please-version
 
 __all__ = [
     "GeoCatalog",

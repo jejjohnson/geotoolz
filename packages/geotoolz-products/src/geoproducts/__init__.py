@@ -67,7 +67,7 @@ from geoproducts._src.stack import stack
 from geoproducts._src.station import Station, StationCollection
 
 
-__version__ = "0.8.0"  # x-release-please-version
+__version__ = "0.9.0"  # x-release-please-version
 
 __all__ = [
     "CATALOG",

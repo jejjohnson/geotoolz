@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.3](https://github.com/jejjohnson/geotoolz/compare/geotoolz-array-v0.6.2...geotoolz-array-v0.6.3) (2026-12-26)
+
+
+### Features
+
+* **array:** add Scene, one acquisition's data, viewing geometry and provenance ([#1042](https://github.com/jejjohnson/geotoolz/issues/1042)) ([30068e6](https://github.com/jejjohnson/geotoolz/commit/30068e6fcc8121648292591c819b5a1ce733754a)), refs [#927](https://github.com/jejjohnson/geotoolz/issues/927)
+
 ## [0.6.2](https://github.com/jejjohnson/geotoolz/compare/geotoolz-array-v0.6.1...geotoolz-array-v0.6.2) (2026-12-25)
 
 

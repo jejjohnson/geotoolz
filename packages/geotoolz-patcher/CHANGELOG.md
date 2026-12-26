@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.17.1](https://github.com/jejjohnson/geotoolz/compare/geotoolz-patcher-v0.17.0...geotoolz-patcher-v0.17.1) (2026-12-26)
+
+
+### Features
+
+* patch the globe in km and score global maps by regime ([#1040](https://github.com/jejjohnson/geotoolz/issues/1040)) ([36e30c8](https://github.com/jejjohnson/geotoolz/commit/36e30c810fb1bc971bbcfc6a90b472d12be00d31))
+* **patcher:** cut boxes in km from a lon-lat grid, across the date line ([#1037](https://github.com/jejjohnson/geotoolz/issues/1037)) ([36e30c8](https://github.com/jejjohnson/geotoolz/commit/36e30c810fb1bc971bbcfc6a90b472d12be00d31))
+* **xrops:** score global maps by regime, against drifters and at seams ([#1038](https://github.com/jejjohnson/geotoolz/issues/1038)) ([36e30c8](https://github.com/jejjohnson/geotoolz/commit/36e30c810fb1bc971bbcfc6a90b472d12be00d31))
+
 ## [0.17.0](https://github.com/jejjohnson/geotoolz/compare/geotoolz-patcher-v0.16.1...geotoolz-patcher-v0.17.0) (2026-12-25)
 
 

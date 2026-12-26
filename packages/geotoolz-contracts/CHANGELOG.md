@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0](https://github.com/jejjohnson/geotoolz/compare/geotoolz-contracts-v0.1.0...geotoolz-contracts-v0.2.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* **products:** emit.read_l1b and the second item of sentinel1.read_grd are now a geoarray.Scene. The GeoSwath they returned is scene.data, and EMIT's attrs["angles"] is scene.geometry, labelled sza, saa, vza and vaa.
+
+### Features
+
+* **products:** declare what every product holds, and read scenes as a Scene ([#1049](https://github.com/jejjohnson/geotoolz/issues/1049)) ([2a8ba52](https://github.com/jejjohnson/geotoolz/commit/2a8ba525dc35e2588a1e28b6fb4287135493c696))
+
+
+### Bug Fixes
+
+* **products:** state GLORYS temperature as potential temperature in Celsius ([#1051](https://github.com/jejjohnson/geotoolz/issues/1051)) ([265c39e](https://github.com/jejjohnson/geotoolz/commit/265c39ec1502ec804a6d087095cf4e92091e6075))
+* **products:** use the names Copernicus Marine gives its datasets ([#1052](https://github.com/jejjohnson/geotoolz/issues/1052)) ([1696459](https://github.com/jejjohnson/geotoolz/commit/16964597d9ba343df35472f58b05fc9f07c9b931))
+
 ## 0.1.0 (2026-12-25)
 
 

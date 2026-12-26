@@ -1,12 +1,12 @@
 {
   "packages/geotoolz": "0.15.0",
-  "packages/geotoolz-ops": "0.21.0",
-  "packages/geotoolz-patcher": "0.17.0",
-  "packages/geotoolz-catalog": "0.9.1",
-  "packages/geotoolz-products": "0.8.0",
+  "packages/geotoolz-ops": "0.22.0",
+  "packages/geotoolz-patcher": "0.17.1",
+  "packages/geotoolz-catalog": "0.9.2",
+  "packages/geotoolz-products": "0.9.0",
   "packages/geotoolz-cloud": "0.7.2",
-  "packages/geotoolz-array": "0.6.2",
-  "packages/geotoolz-contracts": "0.1.0",
-  "packages/xrtoolz": "0.5.0",
-  "packages/xrtoolz-ops": "0.10.0"
+  "packages/geotoolz-array": "0.6.3",
+  "packages/geotoolz-contracts": "0.2.0",
+  "packages/xrtoolz": "0.6.0",
+  "packages/xrtoolz-ops": "0.11.0"
 }
