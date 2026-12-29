@@ -778,7 +778,8 @@ def _bandpass(
     and dims as ``da``.
 
     NaN values (typical on masked oceanic grids) are filled with the
-    field's nan-mean before the FFT so they do not propagate through
+    nan-mean of their own slice over ``dims`` before the FFT so they do
+    not propagate through
     the inverse transform; the original NaN mask is reapplied to the
     output so downstream metrics still skip masked cells.
 
@@ -791,10 +792,8 @@ def _bandpass(
     """
     arr = np.asarray(da.values, dtype=float)
     nan_mask = np.isnan(arr)
-    if nan_mask.any():
-        fill = float(np.nanmean(arr)) if not np.all(nan_mask) else 0.0
-        arr = np.where(nan_mask, fill, arr)
     axes = tuple(da.get_axis_num(d) for d in dims)
+    arr = _mean_filled(arr, axes)
     steps = tuple(spacing[d] for d in dims)
     if _has_modes(arr, axes, steps, lo, hi):
         out = band_pass(arr, steps, lo, hi, axes=axes)
@@ -1000,9 +999,9 @@ def band_limited_rmse(
     pred_da = pred_da.transpose(*batch, *dim_list)
     ref_da = ref_da.transpose(*batch, *dim_list)
     p, r = (np.asarray(da.values, dtype=float) for da in (pred_da, ref_da))
-    # the cells both fields have; a gap is filled with its field's mean
+    # the cells both fields have; a gap is filled with its slice's mean
     used = ~(np.isnan(p) | np.isnan(r))
-    p, r = (_mean_filled(x) for x in (p, r))
+    p, r = (_mean_filled(x, (-2, -1)) for x in (p, r))
     shape = p.shape[: len(batch)]
 
     names = list(bands)
@@ -1038,13 +1037,18 @@ def band_limited_rmse(
     return out.to_dataset(name=variable)
 
 
-def _mean_filled(x: np.ndarray) -> np.ndarray:
-    """``x`` with its NaN at the mean of the rest, or 0 if all are NaN."""
+def _mean_filled(x: np.ndarray, axes: tuple[int, ...]) -> np.ndarray:
+    """``x`` with its NaN at the mean of the rest over ``axes``, or 0 if all are NaN.
+
+    Each slice has a mean of its own: another time's mean would put a step at the
+    edge of every gap, which passes the band as error.
+    """
     missing = np.isnan(x)
     if not missing.any():
         return x
-    fill = 0.0 if missing.all() else float(np.nanmean(x))
-    return np.where(missing, fill, x)
+    count = np.sum(~missing, axis=axes, keepdims=True)
+    total = np.nansum(x, axis=axes, keepdims=True)
+    return np.where(missing, total / np.maximum(count, 1), x)
 
 
 class FrequencyBandSkill(Operator):

@@ -183,7 +183,8 @@ def along_track_psd_score(
 
 Returns Dataset with:
 - **dims**: `(segment, wavenumber)`
-- **data_vars**: `psd_ref`, `psd_pred`, `psd_err`, `psd_score`, `coherence`
+- **data_vars**: `psd_ref`, `psd_pred`, `psd_err`, `psd_score`, `csd_real`,
+  `csd_imag` (no coherence: that of one segment is 1 for any two series)
 - **coords**: `segment_lon`, `segment_lat` (per-segment median, with
   prime-meridian wrap-around handled via `scipy.stats.circmean`),
   `wavenumber` [1/km], `wavelength` [km]
@@ -194,8 +195,8 @@ Internal flow:
 3. Call `segment_signal` once on the index array to derive segment
    start/stop indices; reuse for all variables.
 4. Per-segment: call `scipy.signal.welch` for `psd_ref`, `psd_pred`,
-   `psd_err = psd of (pred − ref)`; `scipy.signal.coherence` for
-   coherence. `psd_score = 1 − psd_err / psd_ref`.
+   `psd_err = psd of (pred − ref)`; the cross spectrum
+   of `ref` and `pred`. `psd_score = 1 − psd_err / psd_ref`.
 5. Per-segment representative longitude via `scipy.stats.circmean(lon,
    high=360, low=0)` (or equivalently `atan2(mean(sin(lon_rad)),
    mean(cos(lon_rad)))`) — wraps the dateline cleanly without
@@ -221,7 +222,8 @@ def psd_score_by_region(
 ```
 
 Returns `(lat, lon, wavenumber)`-shaped Dataset of `psd_ref`, `psd_pred`,
-`psd_err`, `psd_score`, `coherence`, `n_segments`.
+`psd_err`, `csd_real`, `csd_imag`, `psd_score`, `coherence`, `n_segments`. The
+coherence is formed from the averaged spectra of a box.
 
 ### 4.5 Layer-1 Operator
 

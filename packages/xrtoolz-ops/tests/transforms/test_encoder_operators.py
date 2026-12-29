@@ -179,6 +179,17 @@ def test_encode_time_ordinal_operator_handles_aux_time_coord() -> None:
     assert out.coords["valid_time_ordinal"].dims == ("forecast", "lead")
 
 
+def test_time_round_trip_is_exact_over_a_decade() -> None:
+    """The offsets keep the seconds of dates far from the first one."""
+    dates = np.datetime64("2010-01-01T00:00:07", "ns") + (
+        np.array([0, 86_401, 315_360_013]).astype("timedelta64[s]")
+    )
+    ds = xr.Dataset(coords={"time": dates})
+    for unit in ("s", "h", "D"):
+        rescaled = TimeRescale(freq_unit=unit)(ds)
+        np.testing.assert_array_equal(TimeUnrescale()(rescaled)["time"], dates)
+
+
 def test_time_rescale_unrescale_round_trip(ds_time: xr.Dataset) -> None:
     rescale = TimeRescale(freq_dt=6.0, freq_unit="h")
     unrescale = TimeUnrescale()

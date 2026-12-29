@@ -38,8 +38,10 @@ from xrops.metrics import (
     ReliabilityCurve,
     SpreadSkillRatio,
     Wasserstein1,
+    energy_distance,
     masked_metric,
     phase_shift_error,
+    wasserstein_1,
 )
 
 
@@ -151,6 +153,29 @@ def test_energy_distance_separated_distributions() -> None:
     out = EnergyDistance("x")(ds_a, ds_b)
     # Well-separated: energy distance grows with the gap.
     assert float(out.values.item()) > 1.0
+
+
+def test_energy_distance_is_the_documented_sum() -> None:
+    rng = np.random.default_rng(8)
+    a, b = rng.normal(size=12), rng.normal(1.0, 2.0, size=9)
+    mean_gap = lambda x, y: np.abs(x[:, None] - y[None]).mean()
+    expected = 2 * mean_gap(a, b) - mean_gap(a, a) - mean_gap(b, b)
+    out = energy_distance(
+        xr.DataArray(a, dims="member"), xr.DataArray(b, dims="member")
+    )
+    np.testing.assert_allclose(out.values, expected, rtol=1e-12)
+
+
+@pytest.mark.parametrize("distance", [energy_distance, wasserstein_1])
+def test_two_sample_distances_pair_the_points_by_name(distance) -> None:
+    rng = np.random.default_rng(9)
+    values = rng.normal(size=(10, 4, 4)) + np.arange(16.0).reshape(4, 4)
+    a = xr.DataArray(values, dims=("member", "lat", "lon"))
+    out = distance(a, a.transpose("lon", "member", "lat"))
+    assert out.dims == ("lat", "lon")
+    np.testing.assert_allclose(out.values, 0.0, atol=1e-12)
+    with pytest.raises(ValueError, match="non-sample dims"):
+        distance(a, a.isel(lat=0))
 
 
 def test_wasserstein_1_identical_samples_zero() -> None:

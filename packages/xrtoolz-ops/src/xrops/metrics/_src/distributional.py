@@ -189,6 +189,25 @@ def threshold_weighted_crps_ensemble(
     return score.mean(dim=list(dims))
 
 
+# ---------- Two-sample distances ------------------------------------------
+
+
+def _paired_samples(
+    a: xr.DataArray, b: xr.DataArray, sample_dim_a: str, sample_dim_b: str
+) -> tuple[np.ndarray, np.ndarray]:
+    """``(n, *rest)`` and ``(m, *rest)``, with ``rest`` in the order of ``a``."""
+    rest = [d for d in a.dims if d != sample_dim_a]
+    if set(rest) != {d for d in b.dims if d != sample_dim_b}:
+        raise ValueError(
+            "a and b must share their non-sample dims; "
+            f"got dims={tuple(a.dims)} and dims={tuple(b.dims)}."
+        )
+    return (
+        a.transpose(sample_dim_a, *rest).values,
+        b.transpose(sample_dim_b, *rest).values,
+    )
+
+
 # ---------- Energy distance ----------------------------------------------
 
 
@@ -226,20 +245,18 @@ def energy_distance(
     _check_member_dim(da_a, sample_dim_a)
     _check_member_dim(da_b, sample_dim_b)
 
-    # Move sample dims to the leading axis for clarity.
-    arr_a = da_a.transpose(sample_dim_a, ...).values  # (n, *rest)
-    arr_b = da_b.transpose(sample_dim_b, ...).values  # (m, *rest)
+    arr_a, arr_b = _paired_samples(da_a, da_b, sample_dim_a, sample_dim_b)
     rest_shape = arr_a.shape[1:]
 
     a_flat = arr_a.reshape(arr_a.shape[0], -1)  # (n, K)
     b_flat = arr_b.reshape(arr_b.shape[0], -1)  # (m, K)
 
-    # Per-pixel energy distance via scipy: O(n+m) per pixel rather than
-    # O((n+m)^2), and uses the unbiased self-distance estimator (excludes
-    # i==j pairs) so small ensembles aren't biased downward.
+    # Per-pixel via scipy: O((n+m) log(n+m)) per pixel rather than O((n+m)^2).
+    # scipy returns the root of E(a, b); its self-distances include the pairs
+    # i == j, so E is never negative and is 0 for equal samples.
     energy_flat = np.array(
         [
-            _scipy_energy_distance(a_flat[:, k], b_flat[:, k])
+            _scipy_energy_distance(a_flat[:, k], b_flat[:, k]) ** 2
             for k in range(a_flat.shape[1])
         ]
     )
@@ -271,7 +288,7 @@ def wasserstein_1(
     """1-D Wasserstein (earth-mover's) distance between two sample sets.
 
     Uses :func:`scipy.stats.wasserstein_distance` along the sample
-    dims; supports broadcasting over the remaining dims.
+    dims, at each point of the remaining dims, which both must have.
 
     Args:
         a: Sample DataArray with samples along ``sample_dim_a``.
@@ -284,8 +301,7 @@ def wasserstein_1(
     _check_member_dim(da_a, sample_dim_a)
     _check_member_dim(da_b, sample_dim_b)
 
-    arr_a = da_a.transpose(sample_dim_a, ...).values
-    arr_b = da_b.transpose(sample_dim_b, ...).values
+    arr_a, arr_b = _paired_samples(da_a, da_b, sample_dim_a, sample_dim_b)
     rest_shape = arr_a.shape[1:]
     a_flat = arr_a.reshape(arr_a.shape[0], -1)
     b_flat = arr_b.reshape(arr_b.shape[0], -1)

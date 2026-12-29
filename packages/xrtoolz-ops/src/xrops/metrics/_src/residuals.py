@@ -103,9 +103,9 @@ def scores_by_region(
         lon=lon,
         lat=lat,
     )
-    ref = ds_track[var_ref].values.ravel()
-    pred = ds_track[var_pred].values.ravel()
-    labels = mask.values.ravel()
+    # the same dims in the same order, so that raveled points pair up
+    paired = xr.broadcast(ds_track[var_ref], ds_track[var_pred], mask)
+    ref, pred, labels = (da.values.ravel() for da in paired)
     valid = ~pd.isna(labels) & np.isfinite(ref) & np.isfinite(pred)
     labels_valid = labels[valid]
     ref_valid = ref[valid]

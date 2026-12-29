@@ -346,3 +346,30 @@ def test_band_limited_rmse_over_two_dims_is_diagnostix_band_rmse(latlon_pair) ->
         coord_spacing={"lat": spacing[0], "lon": spacing[1]},
     )
     np.testing.assert_allclose(out["ssh"].values, via_rmse["ssh"].values, rtol=1e-10)
+
+
+@pytest.mark.parametrize("score", [band_limited_rmse, evaluate_by_frequency_band])
+def test_a_gap_is_filled_with_the_mean_of_its_own_time(score) -> None:
+    """The error of a time does not depend on the bias of the other times."""
+    n = 32
+    x = np.arange(n, dtype=float)
+    wave = np.cos(2 * np.pi * 2 * x / n)[None, None] * np.ones((3, n, 1))
+    dims, coords = ("time", "y", "x"), {"y": x, "x": x}
+    ref = xr.DataArray(wave, dims=dims, coords=coords)
+    ref[:, 8:16, 8:16] = np.nan
+    bias = xr.DataArray([0.0, 5.0, -2.0], dims="time")
+    pred = ref * 1.1 + bias
+
+    def run(times: list[int]) -> xr.DataArray:
+        return score(
+            pred.isel(time=times).to_dataset(name="ssh"),
+            ref.isel(time=times).to_dataset(name="ssh"),
+            variable="ssh",
+            bands={"all": (0.01, 0.2)},
+            dims=("y", "x"),
+            coord_spacing={"y": 1.0, "x": 1.0},
+        )["ssh"]
+
+    together = run([0, 1, 2])
+    alone = xr.concat([run([t]) for t in range(3)], dim="time")
+    np.testing.assert_allclose(together, alone.transpose(*together.dims), rtol=1e-10)

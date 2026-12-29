@@ -1,7 +1,7 @@
 """Gap-tolerant along-track segmented PSD score drivers.
 
 The windows and their spectra are ``diagnostix.spectra``'s
-(``segment_signal``, ``segmented_psd``, ``segmented_coherence``); this module
+(``segment_signal``, ``segmented_psd``, ``segmented_csd``); this module
 keeps the track geometry, the gap detection and the dims and coordinates.
 """
 
@@ -151,8 +151,11 @@ def along_track_psd_score(
         scaling: Welch ``scaling`` (``"density"`` or ``"spectrum"``).
 
     Returns:
-        Per-segment Dataset with ``psd_ref``, ``psd_pred``, ``psd_err``,
-        ``psd_score`` and ``coherence`` variables.
+        Per-segment Dataset with ``psd_ref``, ``psd_pred``, ``psd_err`` and
+        ``psd_score``, and the cross spectrum of ``ref`` and ``pred`` as its real
+        and imaginary parts, ``csd_real`` and ``csd_imag``.
+        :func:`psd_score_by_region` averages them into a coherence, which one
+        segment does not have: it would be 1 for any two series.
     """
     if dim not in pred.dims or dim not in ref.dims:
         raise ValueError(f"{dim!r} is not a dimension of pred/ref.")
@@ -187,7 +190,7 @@ def along_track_psd_score(
     lon_segments = _segment_stack(lon_values, bounds)
     lat_segments = _segment_stack(lat_values, bounds)
     if ref_segments.size == 0:
-        freqs, psd_ref, psd_pred, psd_err, coherence = _empty_spectra(npt=npt, fs=fs)
+        freqs, psd_ref, psd_pred, psd_err, csd = _empty_spectra(npt=npt, fs=fs)
         segment_lons = np.empty(0, dtype=float)
         segment_lats = np.empty(0, dtype=float)
     else:
@@ -202,9 +205,7 @@ def along_track_psd_score(
         ref_segments = ref_segments[finite]
         pred_segments = pred_segments[finite]
         if ref_segments.shape[0] == 0:
-            freqs, psd_ref, psd_pred, psd_err, coherence = _empty_spectra(
-                npt=npt, fs=fs
-            )
+            freqs, psd_ref, psd_pred, psd_err, csd = _empty_spectra(npt=npt, fs=fs)
             segment_lons = np.empty(0, dtype=float)
             segment_lats = np.empty(0, dtype=float)
         else:
@@ -234,9 +235,14 @@ def along_track_psd_score(
                 window=taper,
                 scaling=cast("Literal['density', 'spectrum']", scaling),
             ).score
-            coherence = spectra.segmented_coherence(
-                ref_segments, pred_segments, fs=fs, npt=npt, window=taper
-            ).coherence
+            csd = spectra.segmented_csd(
+                ref_segments,
+                pred_segments,
+                fs=fs,
+                npt=npt,
+                window=taper,
+                scaling=cast("Literal['density', 'spectrum']", scaling),
+            ).cross
             segment_lons = _segment_lons(lon_values, bounds)
             segment_lats = np.asarray(
                 [np.nanmedian(lat_values[start:stop]) for start, stop in bounds],
@@ -261,7 +267,8 @@ def along_track_psd_score(
             "psd_pred": (("segment", "wavenumber"), psd_pred),
             "psd_err": (("segment", "wavenumber"), psd_err),
             "psd_score": (("segment", "wavenumber"), score),
-            "coherence": (("segment", "wavenumber"), coherence),
+            "csd_real": (("segment", "wavenumber"), csd.real),
+            "csd_imag": (("segment", "wavenumber"), csd.imag),
         },
         coords=coords,
         attrs={"spacing_km": spacing},
@@ -277,7 +284,13 @@ def psd_score_by_region(
     delta_lon: float = 10.0,
     min_segments: int = 2,
 ) -> xr.Dataset:
-    """Average per-segment PSDs into overlapping circular-longitude boxes."""
+    """Average per-segment spectra into overlapping circular-longitude boxes.
+
+    ``psd_score`` and ``coherence`` are formed from the averages of a box, never
+    averaged themselves. ``coherence = |⟨P_xy⟩|² / (⟨P_xx⟩ ⟨P_yy⟩)`` is NaN in a
+    box of one segment, where it would be 1 for any two series, and M
+    independent segments of unrelated series give about ``1 / M``.
+    """
     lat_values = np.asarray(ds_segments["segment_lat"].values, dtype=float)
     lon_values = np.mod(
         np.asarray(ds_segments["segment_lon"].values, dtype=float), 360.0
@@ -291,7 +304,7 @@ def psd_score_by_region(
 
     data_names = [
         name
-        for name in ("psd_ref", "psd_pred", "psd_err", "coherence")
+        for name in ("psd_ref", "psd_pred", "psd_err", "csd_real", "csd_imag")
         if name in ds_segments
     ]
     out = {
@@ -339,6 +352,15 @@ def psd_score_by_region(
                 np.nan,
             )
         data_vars["psd_score"] = (("lat", "lon", "wavenumber"), score)
+    if {"psd_ref", "psd_pred", "csd_real", "csd_imag"} <= out.keys():
+        # C = |⟨P_xy⟩|² / (⟨P_xx⟩ ⟨P_yy⟩)
+        power = out["psd_ref"] * out["psd_pred"]
+        cross = out["csd_real"] ** 2 + out["csd_imag"] ** 2
+        defined = (power > 0.0) & (counts[..., None] > 1)
+        coherence = np.divide(
+            cross, power, out=np.full_like(cross, np.nan), where=defined
+        )
+        data_vars["coherence"] = (("lat", "lon", "wavenumber"), coherence)
     data_vars["n_segments"] = (("lat", "lon"), counts)
     return xr.Dataset(data_vars=data_vars, coords=coords)
 
