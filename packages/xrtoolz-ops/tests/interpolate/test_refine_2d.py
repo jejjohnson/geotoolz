@@ -1,19 +1,11 @@
 from __future__ import annotations
 
-import importlib.util
-
 import numpy as np
 import pytest
 import xarray as xr
 
 from xrops.interpolate import refine, refine_2d
 from xrops.interpolate.operators import Refine
-
-
-pytestmark = pytest.mark.skipif(
-    importlib.util.find_spec("skimage") is None,
-    reason="scikit-image is not installed",
-)
 
 
 @pytest.fixture
@@ -40,6 +32,57 @@ def test_refine_2d_updates_shape_and_coords(plate: xr.DataArray) -> None:
     )
     assert result.lon.values[[0, -1]].tolist() == pytest.approx(
         plate.lon.values[[0, -1]].tolist()
+    )
+
+
+@pytest.mark.parametrize("factor", [2, 3, 1.5, 0.5])
+@pytest.mark.parametrize("order", [1, 3])
+def test_refine_2d_values_sit_at_their_coordinates(
+    factor: int | float, order: int
+) -> None:
+    """A linear field keeps its value at every new coordinate.
+
+    A pixel-centred resize of the same field, labelled with coordinates that
+    keep the end points, is off by up to half an input cell near the edges.
+    """
+    lat, lon = np.linspace(30.0, 40.0, 11), np.linspace(-60.0, -40.0, 21)
+    da = xr.DataArray(
+        2.0 * lat[:, None] - lon, dims=("lat", "lon"), coords={"lat": lat, "lon": lon}
+    )
+    result = refine_2d(
+        da, factor={"lat": factor, "lon": factor}, order=order, anti_aliasing=False
+    )
+    expected = 2.0 * result["lat"] - result["lon"]
+    # cubic: the spline's mirrored ends bend a linear field by up to 0.25
+    inner = (
+        slice(None)
+        if order == 1
+        else slice(result.sizes["lat"] // 3, -result.sizes["lat"] // 3)
+    )
+    np.testing.assert_allclose(
+        result.isel(lat=inner, lon=inner),
+        expected.isel(lat=inner, lon=inner),
+        atol=1e-10 if order == 1 else 2e-2,
+    )
+
+
+def test_refine_2d_keeps_the_original_points() -> None:
+    rng = np.random.default_rng(0)
+    da = xr.DataArray(
+        rng.standard_normal((7, 9)),
+        dims=("lat", "lon"),
+        coords={"lat": np.arange(7.0), "lon": np.arange(9.0)},
+    )
+    for order in (1, 3, 5):
+        result = refine_2d(da, factor={"lat": 2, "lon": 3}, order=order)
+        np.testing.assert_allclose(result[::2, ::3], da, atol=1e-10)
+        assert float(result.max()) <= float(da.max())
+
+
+def test_refine_2d_linear_matches_refine(plate: xr.DataArray) -> None:
+    factor = {"lat": 2, "lon": 3}
+    xr.testing.assert_allclose(
+        refine_2d(plate, factor=factor, order=1), refine(plate, factor)
     )
 
 
