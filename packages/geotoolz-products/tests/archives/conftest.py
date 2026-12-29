@@ -13,6 +13,7 @@ import importlib.util
 collect_ignore_glob = (
     [
         "test_aemet_archive.py",
+        "test_aemet_monthly_extremes.py",
         "test_aemet_source.py",
         "test_cds_insitu_archive.py",
         "test_cds_surface_forcing.py",

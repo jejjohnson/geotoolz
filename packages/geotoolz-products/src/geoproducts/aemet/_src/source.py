@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import pandas as pd
 from geocontracts import (
+    WIND_FROM_DIRECTION_OF_GUST,
     BBox,
     DepthRange,
     PressureLevels,
@@ -46,13 +47,18 @@ from geoproducts.aemet._src.geo import canonical_province, community_for
 from geoproducts.aemet._src.parsers import (
     format_aemet_datetime,
     parse_aemet_datetime,
+    parse_day_annotation,
     parse_dms,
+    parse_gust,
     parse_spanish_float,
 )
 from geoproducts.aemet._src.schema import (
     DAILY_FIELDS,
     DAILY_PASSTHROUGH_FIELDS,
     HOURLY_FIELDS,
+    MONTHLY_DAY_FIELDS,
+    MONTHLY_EXTRA_ATTRS,
+    MONTHLY_EXTRA_FIELDS,
     MONTHLY_FIELDS,
     NORMALS_FIELDS,
     canonical_for,
@@ -464,7 +470,22 @@ class AemetSource(DataSource):
         time: TimeRange | None = None,
         variables: list[str | Variable] | None = None,
     ) -> xr.Dataset:
-        """Fetch monthly aggregates for ``stations`` over ``time``."""
+        """Fetch monthly aggregates and extremes for ``stations`` over ``time``.
+
+        Each month has two kinds of maximum: ``air_temperature_daily_max`` is
+        the mean of the daily maxima, and ``air_temperature_max`` the highest
+        temperature of the month (likewise for the minima). The month's
+        extremes of temperature, daily precipitation, gust and pressure come
+        with the day they fell on, in ``<variable>_day``, and the counts of
+        days beyond a threshold are the ``days_*`` variables.
+
+        Example:
+            The date of each month's highest temperature::
+
+                ds = source.get_monthly(["3195"], time=TimeRange.parse("2018", "2020"))
+                day = ds["air_temperature_max_day"]
+                date = ds["time"] + (day - 1) * np.timedelta64(1, "D")
+        """
         station_ids = tuple(stations)
         if not station_ids:
             raise ValueError("at least one station id required")
@@ -539,6 +560,7 @@ class AemetSource(DataSource):
             field_map=MONTHLY_FIELDS,
             passthrough=frozenset(),
             endpoint_name="monthly",
+            extra_attrs=MONTHLY_EXTRA_ATTRS,
         )
         if variables:
             ds = _subset_variables(ds, variables)
@@ -1063,14 +1085,24 @@ def _monthly_frame(rows: list[dict[str, Any]]) -> pd.DataFrame:
                 continue
         except ValueError:
             continue
-        rec: dict[str, Any] = {
-            "time": pd.Timestamp(year=year, month=month, day=1, tz=UTC)
-        }
+        start = pd.Timestamp(year=year, month=month, day=1, tz=UTC)
+        rec: dict[str, Any] = {"time": start}
         for field_name in MONTHLY_FIELDS:
             rec[field_name] = parse_spanish_float(row.get(field_name))
+        for field_name, (name, _, _) in MONTHLY_EXTRA_FIELDS.items():
+            rec[name] = parse_spanish_float(row.get(field_name))
+        # The gust packs its direction in front of the speed.
+        rec["w_racha"], rec[WIND_FROM_DIRECTION_OF_GUST.name] = parse_gust(
+            row.get("w_racha")
+        )
+        for field_name, name in MONTHLY_DAY_FIELDS.items():
+            day = parse_day_annotation(row.get(field_name))
+            # Keep the extreme but not a day its month does not have.
+            valid = day is not None and 1 <= day <= start.days_in_month
+            rec[name] = day if valid else None
         records.append(rec)
     if not records:
-        return pd.DataFrame(columns=[*MONTHLY_FIELDS])
+        return pd.DataFrame(columns=[*MONTHLY_FIELDS, *MONTHLY_EXTRA_ATTRS])
     frame = pd.DataFrame.from_records(records).set_index("time").sort_index()
     return frame
 
@@ -1100,13 +1132,19 @@ def _frames_to_stations_dataset(
     field_map: Mapping[str, Variable],
     passthrough: frozenset[str],
     endpoint_name: str,
+    extra_attrs: Mapping[str, Mapping[str, str]] | None = None,
 ) -> xr.Dataset:
-    """Stitch per-station frames onto a common time grid as (station, time)."""
+    """Stitch per-station frames onto a common time grid as (station, time).
+
+    ``extra_attrs`` names the numeric columns that are not in the Variable
+    registry, with their attributes; they keep their name.
+    """
     xr = require("xarray", "geoproducts.aemet", "aemet")
     n_station = len(station_ids)
     n_time = len(time_index)
     arrays: dict[str, np.ndarray] = {}
-    for field_name in field_map:
+    extra_attrs = extra_attrs or {}
+    for field_name in (*field_map, *extra_attrs):
         arrays[field_name] = np.full((n_station, n_time), np.nan, dtype=np.float64)
     string_arrays: dict[str, np.ndarray] = {}
     for field_name in passthrough:
@@ -1126,6 +1164,10 @@ def _frames_to_stations_dataset(
 
     data_vars: dict[str, tuple[tuple[str, str], np.ndarray, dict[str, str]]] = {}
     for field_name, buf in arrays.items():
+        if field_name in extra_attrs:
+            attrs = dict(extra_attrs[field_name])
+            data_vars[field_name] = (("station", "time"), buf, attrs)
+            continue
         variable = field_map[field_name]
         data_vars[variable.name] = (("station", "time"), buf, variable.cf_attrs())
     for field_name, buf in string_arrays.items():

@@ -17,6 +17,10 @@ _DMS_RE = re.compile(
 )
 
 
+# ``(28)`` in ``"20.8(28)"``; not ``(--)`` or ``(03/ago)``.
+_DAY_RE = re.compile(r"\((?P<day>\d{1,2})\)\s*$")
+
+
 def parse_dms(text: str) -> float:
     """Parse AEMET's ``DDMMSS[NSEW]`` coordinate string into decimal degrees.
 
@@ -67,6 +71,32 @@ def parse_spanish_float(value: str | float | int | None) -> float | None:
         return float(stripped.replace(",", "."))
     except ValueError:
         return None
+
+
+def parse_day_annotation(value: str | None) -> int | None:
+    """Day of the month in an annotated extreme: ``"20.8(28)"`` → ``28``.
+
+    ``None`` when no single day is given: no annotation, ``"0.0(--)"`` (a
+    month without rain), or an annual row's ``"39.9(03/ago)"``.
+    """
+    match = _DAY_RE.search(value) if isinstance(value, str) else None
+    return None if match is None else int(match.group("day"))
+
+
+def parse_gust(value: str | None) -> tuple[float | None, float | None]:
+    """Split AEMET's composite gust into speed (m/s) and direction (degrees).
+
+    ``"25/23.3(01)"`` → ``(23.3, 250.0)``: a gust of 23.3 m/s from 250°, on
+    the 1st (see :func:`parse_day_annotation`). The direction is in tens of
+    degrees; ``99`` (variable) and ``88`` (not recorded) are not directions
+    and give ``None``. A bare speed has no direction either.
+    """
+    if not isinstance(value, str) or "/" not in value.partition("(")[0]:
+        return parse_spanish_float(value), None
+    code, _, speed = value.partition("/")
+    tens = parse_spanish_float(code)
+    known = tens is not None and 0 <= tens <= 36
+    return parse_spanish_float(speed), (tens * 10.0) % 360.0 if known else None
 
 
 def format_aemet_datetime(dt: datetime) -> str:

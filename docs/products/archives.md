@@ -172,6 +172,40 @@ resolution. The tutorial
 [Gulf Stream bathymetry](notebooks/gebco_gulf_stream.ipynb) goes from the server to
 that mask.
 
+## AEMET monthly extremes
+
+AEMET's monthly answer holds two kinds of maximum. `aemet_monthly` returns both:
+
+| Variable | What it is |
+|---|---|
+| `air_temperature_daily_max`, `air_temperature_daily_min` | the mean over the month of the daily maxima and minima |
+| `air_temperature_max`, `air_temperature_min` | the highest and lowest temperature of the month |
+| `precipitation_amount_daily_max` | the largest daily precipitation of the month |
+| `wind_speed_of_gust_daily`, `wind_from_direction_of_gust` | the strongest gust of the month and where it came from |
+| `surface_pressure_max_hpa`, `surface_pressure_min_hpa` | the highest and lowest station pressure of the month |
+| `<extreme>_day` | the day of the month each extreme fell on |
+| `days_precip_ge_1mm`, `days_tmax_ge_30c`, `days_wind_ge_91kmh`, … | how many days of the month passed a threshold |
+
+These are block maxima, ready for an extreme-value fit. The whole network since 1920 takes many hours at the pace AEMET allows, so fetch it with `AemetArchive.backfill`, which stores each station as it arrives. If it stops, run it again and it goes on with the stations that are missing:
+
+```python
+from pathlib import Path
+
+from geoproducts.aemet import AemetArchive, AemetSource
+
+# One worker and a second between calls: faster settings have had keys revoked.
+source = AemetSource(max_workers=1, min_interval_s=1.0)
+archive = AemetArchive(Path("aemet"), source)
+
+stations = archive.load_stations().filter(province="Valencia")
+archive.backfill("aemet_monthly", stations=stations, since="1950-01-01")
+ds = archive.load_dataset("aemet_monthly")   # (station, time)
+```
+
+`since` also takes one date per station id, which avoids asking for the years before a station opened.
+
+An `aemet_monthly.parquet` written before these variables existed keeps its old rows without them, and `backfill` skips its stations. Use a new folder to fetch them.
+
 ## API reference
 
 - [`geoproducts.cmems`, `cds`, `aemet`, `gebco` and `local`](https://jejjohnson.github.io/geotoolz/reference/products/api/#geoproductscmems)
