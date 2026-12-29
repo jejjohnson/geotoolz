@@ -90,6 +90,19 @@ def test_cross_spectrum_naming(da_grid_daily):
     assert out.name == "ssh_ssh2_csd"
 
 
+def test_cross_spectrum_phase_does_not_depend_on_the_storage_order():
+    """A north-to-south latitude gives the phase of the south-to-north one."""
+    y = np.arange(64.0)
+    wave = 2.0 * np.pi * 4.0 * y / 64.0
+    a = xr.DataArray(np.cos(wave), dims="lat", coords={"lat": y}, name="a")
+    b = xr.DataArray(np.cos(wave - np.pi / 4), dims="lat", coords={"lat": y}, name="b")
+    out = cross_spectrum(a, b, dim="lat")
+    # b is a, an eighth of a wavelength later: a leads
+    assert float(np.angle(out[4])) == pytest.approx(np.pi / 4)
+    flipped = cross_spectrum(a[::-1], b[::-1], dim="lat")
+    xr.testing.assert_allclose(flipped, out)
+
+
 def test_coherence_self_is_unity(da_grid_daily):
     """Coherence of a signal with itself is identically 1."""
     a = da_grid_daily.isel(lat=4, lon=6)
@@ -184,6 +197,15 @@ def test_rotary_spectrum_ccw_signal_peaks_positive_wavenumber():
     assert float(out["psd_ccw"].idxmax("wavenumber")) == pytest.approx(k)
     assert float(out["psd_cw"].sel(wavenumber=k)) == pytest.approx(0.0, abs=1e-12)
     assert float(out["polarization"].sel(wavenumber=k)) == pytest.approx(-1.0)
+
+
+def test_rotary_spectrum_does_not_depend_on_the_storage_order():
+    ds = _rotary_fixture(rotation_direction=1.0)
+    out = rotary_spectrum(ds["u"], ds["v"], dim="x")
+    reverse = ds.isel(x=slice(None, None, -1))
+    xr.testing.assert_allclose(
+        rotary_spectrum(reverse["u"], reverse["v"], dim="x"), out
+    )
 
 
 def test_rotary_spectrum_cw_signal_has_positive_polarization():

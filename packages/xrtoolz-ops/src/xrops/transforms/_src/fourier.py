@@ -82,6 +82,13 @@ def _spacing(da: xr.DataArray, dim: str) -> float:
     return float(abs(positions[-1] - positions[0]) / (positions.size - 1))
 
 
+def _growing(dim: str, *fields: xr.DataArray) -> tuple[xr.DataArray, ...]:
+    """The fields, reversed along ``dim`` if the first one's coordinate decreases."""
+    if fields[0][dim][0] > fields[0][dim][-1]:
+        return tuple(da.isel({dim: slice(None, None, -1)}) for da in fields)
+    return fields
+
+
 def _transform(
     kernel: Callable[..., tuple[Any, ...]],
     *fields: xr.DataArray,
@@ -306,8 +313,7 @@ def _spectral_flux(
     # (y, x), each growing: the kernel's derivatives point with the coordinates
     core = dims[::-1]
     for d in core:
-        if u[d][0] > u[d][-1]:
-            u, v = (da.isel({d: slice(None, None, -1)}) for da in (u, v))
+        u, v = _growing(d, u, v)
     steps = [_spacing(u, d) for d in core]
 
     def kernel(u_: Any, v_: Any) -> tuple[Any, ...]:
@@ -462,8 +468,11 @@ def cross_spectrum(
 ) -> xr.DataArray:
     """Cross-power spectrum of ``da_a`` and ``da_b`` along ``dim``.
 
+    The phase is that along the growing coordinate, whichever way the samples
+    are stored.
+
     Args:
-        da_a: One series; its phase is positive where it leads.
+        da_a: One series; the phase is positive where it leads.
         da_b: The other series.
         dim: The dim to transform.
         segment: Length in samples of the segments to average over; the whole
@@ -479,6 +488,7 @@ def cross_spectrum(
         covariance.
     """
     step = _spacing(da_a, dim)
+    da_a, da_b = _growing(dim, da_a, da_b)
     options: dict[str, Any] = {
         "segment": segment,
         "overlap": overlap,
@@ -582,7 +592,7 @@ def rotary_spectrum(
 ) -> xr.Dataset:
     """Rotary power spectrum from horizontal velocity components.
 
-    The variance of ``u + i v``, split by the way it turns along ``dim``
+    The variance of ``u + i v``, split by the way it turns as ``dim`` grows
     (``diagnostix.spectra.rotary_spectrum``), with the mean removed and no
     taper: the sum of ``psd_cw + psd_ccw`` times the step of the wavenumbers is
     the variance of ``u`` plus that of ``v``. Polarization is NaN where total
@@ -605,7 +615,10 @@ def rotary_spectrum(
             f"dim={dim!r} must be present on both u (dims={u.dims}) and "
             f"v (dims={v.dims})."
         )
-    step = _spacing(u, dim) if dim in u.coords else 1.0
+    step = 1.0
+    if dim in u.coords:
+        step = _spacing(u, dim)
+        u, v = _growing(dim, u, v)
 
     def kernel(u_: Any, v_: Any) -> tuple[Any, ...]:
         out = spectra.rotary_spectrum(u_, v_, step)

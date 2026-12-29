@@ -42,7 +42,7 @@ def time_rescale(
         t0: Reference time. Defaults to ``time.min()``.
 
     Returns:
-        DataArray of ``float32`` offsets, with ``units`` / ``freq`` /
+        DataArray of ``float64`` offsets, with ``units`` / ``freq`` /
         ``t0`` attrs attached for :func:`time_unrescale`.
     """
     delta = pd.Timedelta(freq_dt, unit=freq_unit)
@@ -58,7 +58,7 @@ def time_rescale(
         .astype("timedelta64[ns]")
         .astype(np.int64)
     )
-    rescaled = (td_ns.astype(np.float64) / float(delta_ns)).astype(np.float32)
+    rescaled = td_ns.astype(np.float64) / float(delta_ns)
     out = xr.DataArray(
         rescaled,
         dims=time.dims,
@@ -85,7 +85,8 @@ def time_unrescale(time: xr.DataArray) -> xr.DataArray:
     delta = pd.Timedelta(attrs["freq"], unit=attrs["units"])
     t0 = np.datetime64(attrs["t0"], "ns")
     delta_ns = np.int64(delta.asm8.astype("timedelta64[ns]").astype(np.int64))
-    offsets = (time.values.astype(np.float64) * delta_ns).astype("timedelta64[ns]")
+    nanoseconds = np.rint(time.values.astype(np.float64) * delta_ns)
+    offsets = nanoseconds.astype("timedelta64[ns]")
     restored = t0 + offsets
     return xr.DataArray(
         restored,

@@ -82,9 +82,14 @@ def test_along_track_psd_score_bounds() -> None:
     )
     assert float(out["psd_score"].min()) > 0.0
     assert float(out["psd_score"].max()) < 1.0
-    assert {"psd_ref", "psd_pred", "psd_err", "psd_score", "coherence"} <= set(
-        out.data_vars
-    )
+    assert {
+        "psd_ref",
+        "psd_pred",
+        "psd_err",
+        "psd_score",
+        "csd_real",
+        "csd_imag",
+    } == set(out.data_vars)
 
 
 def test_along_track_segment_longitude_uses_circular_mean() -> None:
@@ -133,7 +138,6 @@ def test_psd_score_by_region_applies_min_segments_threshold() -> None:
             "psd_ref": (("segment", "wavenumber"), np.ones((3, 2))),
             "psd_pred": (("segment", "wavenumber"), np.ones((3, 2)) * 0.8),
             "psd_err": (("segment", "wavenumber"), np.ones((3, 2)) * 0.25),
-            "coherence": (("segment", "wavenumber"), np.ones((3, 2))),
         },
         coords={
             "segment_lon": ("segment", [359.0, 1.0, 30.0]),
@@ -204,6 +208,39 @@ def test_psd_score_by_region_omits_psd_score_when_inputs_missing() -> None:
         min_segments=1,
     )
     assert "psd_score" not in out.data_vars
+
+
+@pytest.mark.parametrize("scaling", ["density", "spectrum"])
+def test_regional_coherence_is_scipys_over_the_segments(scaling) -> None:
+    """Averaged over a box, it is Welch's coherence of the track."""
+    n, npt, dim = 64 * 40, 64, "num_lines"
+    rng = np.random.default_rng(7)
+    ref, noise = rng.standard_normal((2, n))
+    pred = 0.5 * ref + noise
+
+    def by_region(pred: np.ndarray, **options: int) -> xr.Dataset:
+        out = along_track_psd_score(
+            xr.DataArray(pred, dims=dim),
+            xr.DataArray(ref, dims=dim),
+            lon=xr.DataArray(np.zeros(n), dims=dim),
+            lat=xr.DataArray(np.zeros(n), dims=dim),
+            max_gap=None,
+            npt=npt,
+            overlap=0.5,
+            spacing_km=7.0,
+            scaling=scaling,
+        )
+        if options:
+            out = out.isel(segment=[0])
+        return psd_score_by_region(out, lat_centers=[0.0], lon_centers=[0.0], **options)
+
+    _, expected = signal.coherence(ref, pred, fs=1.0 / 7.0, nperseg=npt)
+    coherence = by_region(pred)["coherence"].values.squeeze()
+    np.testing.assert_allclose(coherence, expected, rtol=1e-10)
+    # unrelated series: near 0, not 1
+    assert float(by_region(noise)["coherence"].mean()) < 0.1
+    # one segment has none
+    assert np.isnan(by_region(pred, min_segments=1)["coherence"]).all()
 
 
 def test_segmented_psd_score_operator_config_round_trips() -> None:

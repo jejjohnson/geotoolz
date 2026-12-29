@@ -69,6 +69,21 @@ def test_scores_by_region_with_categorical_dataarray() -> None:
     assert "nan" not in {str(v) for v in out["region"].values}
 
 
+def test_scores_by_region_pairs_the_points_by_name() -> None:
+    ref = xr.DataArray(np.arange(16.0).reshape(4, 4), dims=("lat", "lon"))
+    regions = xr.DataArray(["south", "south", "north", "north"], dims="lat")
+    ds = xr.Dataset({"ref": ref, "pred": (ref + regions.lat).T})
+    out = scores_by_region(
+        ds,
+        var_ref="ref",
+        var_pred="pred",
+        regions=regions.astype(object),
+        metrics=("bias",),
+    )
+    np.testing.assert_allclose(out["bias"].sel(region="south"), 0.5)
+    np.testing.assert_allclose(out["bias"].sel(region="north"), 2.5)
+
+
 def test_scores_by_region_with_regionmask_regions() -> None:
     regionmask = pytest.importorskip("regionmask")
     from shapely.geometry import box
