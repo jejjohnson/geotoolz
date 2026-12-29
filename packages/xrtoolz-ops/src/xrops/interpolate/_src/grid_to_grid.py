@@ -9,21 +9,27 @@ along one or more dimensions. Learned counterparts
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Literal
 
 import numpy as np
 import xarray as xr
 from jaxtyping import Float
-from scipy import sparse
+from scipy import ndimage, sparse
 
 from xrops.interpolate._src.grid_to_points import _check_dask_chunks
 from xrops.utils._src.finite import _finite_mask_da
-from xrops.utils._src.optional_imports import _require_optional
 from xrops.utils._src.validation import _validate_coarsen_factor
 
 
-_RESIZE_MODES = frozenset({"reflect", "constant", "edge", "symmetric", "wrap"})
+# numpy.pad's names for the boundary modes, in scipy.ndimage's words
+_RESIZE_MODES = {
+    "reflect": "mirror",
+    "constant": "grid-constant",
+    "edge": "nearest",
+    "symmetric": "reflect",
+    "wrap": "grid-wrap",
+}
 
 Geometry = Literal["spherical", "planar"]
 RegridMode = Literal["mean", "sum"]
@@ -34,6 +40,9 @@ GridLike = xr.Dataset | xr.DataArray | Mapping[str, Sequence[float] | np.ndarray
 #: Longitude period assumed by :func:`regrid_conservative` when unwrapping
 #: target longitude bounds into the source's range (degrees).
 _LON_WRAP = 360.0
+#: How far, relative to it, a global grid's bounds may exceed one period:
+#: longitudes stored in float32 are rounded to about 1e-7 of 360 degrees.
+_LON_WRAP_RTOL = 1e-6
 
 
 def coarsen(
@@ -176,11 +185,12 @@ def refine_2d(
     mode: Literal["reflect", "constant", "edge", "symmetric", "wrap"] = "reflect",
     cval: float = 0.0,
 ) -> xr.DataArray:
-    """Resize a 2-D ``(lat, lon)`` plate via ``skimage.transform.resize``.
+    """Resample a 2-D ``(lat, lon)`` plate onto a denser or coarser grid.
 
-    Order follows scikit-image's spline convention: ``0`` nearest, ``1``
-    bilinear, ``2`` biquadratic, ``3`` bicubic, ``4`` biquartic, and ``5``
-    biquintic. Leading dimensions are broadcast independently with
+    The new grid keeps the first and last coordinate of the old one, and each
+    value is the spline evaluated at its own coordinate. ``order`` is ``0``
+    nearest, ``1`` bilinear, ``2`` biquadratic, ``3`` bicubic, ``4`` biquartic
+    or ``5`` biquintic. Leading dimensions are broadcast independently with
     :func:`xarray.apply_ufunc`.
 
     Args:
@@ -189,16 +199,17 @@ def refine_2d(
         lat: Name of the latitude-like dimension.
         lon: Name of the longitude-like dimension.
         order: Spline interpolation order from 0 to 5.
-        anti_aliasing: Whether to apply scikit-image's anti-aliasing filter.
-            ``None`` uses scikit-image's default.
-        mode: Boundary extension mode passed to scikit-image.
+        anti_aliasing: Whether to smooth with a Gaussian of
+            σ = (s − 1) / 2 cells along each axis coarsened by s before
+            resampling. ``None`` does so when an axis is coarsened.
+        mode: How the field continues past its edges, in ``numpy.pad``'s
+            names; the smoothing and the spline use it.
         cval: Fill value used when ``mode="constant"``.
 
     Returns:
         Resized data with updated ``lat`` and ``lon`` coordinates.
 
     Raises:
-        ImportError: If scikit-image is not installed.
         ValueError: If required dims or factors are missing, ``order`` is
             outside 0..5, or either resize factor is non-positive.
 
@@ -207,7 +218,6 @@ def refine_2d(
         >>> refined = refine_2d(da, factor={"lat": 2, "lon": 2}, order=3)
         ```
     """
-    resize = _get_skimage_resize()
     if lat not in da.dims or lon not in da.dims:
         raise ValueError(f"da must have dims {lat!r} and {lon!r}.")
     if lat not in factor or lon not in factor:
@@ -231,7 +241,7 @@ def refine_2d(
 
     # Match :func:`refine` semantics for integer factors: (n-1)*f + 1 preserves
     # the original endpoints on the refined grid. Non-integer factors fall back
-    # to round(size * factor) for backwards-compat with skimage's resize.
+    # to round(size * factor).
     def _new_size(size: int, factor_value: int | float) -> int:
         if isinstance(factor_value, int) or float(factor_value).is_integer():
             return (size - 1) * int(factor_value) + 1
@@ -242,17 +252,35 @@ def refine_2d(
     new_lat = _interp_coord(da[lat].values, n_lat)
     new_lon = _interp_coord(da[lon].values, n_lon)
 
+    old_sizes = np.array([da.sizes[lat], da.sizes[lon]])
+    new_sizes = np.array([n_lat, n_lon])
+    zoom = new_sizes / old_sizes
+    ndimage_mode = _RESIZE_MODES[mode]
+    sigma = np.maximum(0.0, (old_sizes / new_sizes - 1.0) / 2.0)
+    smooth = bool(np.any(sigma > 0)) if anti_aliasing is None else anti_aliasing
+
     def _resize_slice(arr2d: np.ndarray) -> np.ndarray:
         arr2d = np.asarray(arr2d, dtype=np.float64)
-        return resize(
-            arr2d,
-            (n_lat, n_lon),
+        smoothed = arr2d
+        if smooth:
+            smoothed = ndimage.gaussian_filter(
+                arr2d, sigma, mode=ndimage_mode, cval=cval
+            )
+        # grid_mode=False maps output i to input i (n − 1) / (m − 1), the
+        # position `_interp_coord` gives it.
+        out2d = ndimage.zoom(
+            smoothed,
+            zoom,
             order=order,
-            anti_aliasing=anti_aliasing,
-            mode=mode,
+            mode=ndimage_mode,
             cval=cval,
-            preserve_range=True,
+            grid_mode=False,
         )
+        # A spline of order 2 or more overshoots: stay in the input's range.
+        finite = arr2d[~np.isnan(arr2d)]
+        if finite.size == 0:
+            return out2d
+        return np.clip(out2d, finite.min(), finite.max())
 
     out = xr.apply_ufunc(
         _resize_slice,
@@ -269,16 +297,6 @@ def refine_2d(
         },
     )
     return out.assign_coords({lat: new_lat, lon: new_lon})
-
-
-def _get_skimage_resize() -> Callable[..., np.ndarray]:
-    transform = _require_optional(
-        "skimage.transform",
-        extra="image",
-        feature="refine_2d",
-        package="scikit-image",
-    )
-    return transform.resize
 
 
 def _interp_coord(
@@ -497,7 +515,7 @@ def _lon_overlap_weights(src: np.ndarray, tgt: np.ndarray) -> sparse.csr_matrix:
     """
     for name, intervals in (("source", src), ("target", tgt)):
         span = intervals.max() - intervals.min()
-        if span > _LON_WRAP * (1.0 + 1e-9):
+        if span > _LON_WRAP * (1.0 + _LON_WRAP_RTOL):
             raise ValueError(
                 f"{name} longitude bounds span {span:g} degrees, more than one "
                 f"period of {_LON_WRAP:g}"

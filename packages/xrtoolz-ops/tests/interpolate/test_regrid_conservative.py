@@ -235,6 +235,16 @@ def test_longitude_wrap_conserves_integral_and_matches_rolled_grid() -> None:
     assert np.isnan(planar.isel(lon=0)).all() and np.isfinite(planar.isel(lon=-1)).all()
 
 
+def test_float32_global_longitudes_are_one_period() -> None:
+    """Rounding to float32 must not make a 0.1° global grid look over 360° wide."""
+    lat = _centres(-10.0, 10.0, 4)
+    lon = np.linspace(0.05, 359.95, 3600, dtype=np.float32)
+    out = regrid_conservative(
+        _field(lat, lon) * 0.0 + 1.0, {"lat": lat, "lon": _centres(0.0, 360.0, 36)}
+    )
+    np.testing.assert_allclose(out, 1.0, rtol=1e-6)
+
+
 def test_longitude_span_over_one_period_raises() -> None:
     lat = _centres(0.0, 10.0, 2)
     da = _field(lat, _centres(0.0, 400.0, 4))
