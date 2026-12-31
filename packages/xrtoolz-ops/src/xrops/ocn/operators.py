@@ -10,7 +10,7 @@ diagnostic. See :mod:`xrops.ocn._src.kinematics` and
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 import xarray as xr
 from geocontracts import SSH, UO, VO, BBox, Variable, apply_cf_attrs
@@ -394,6 +394,62 @@ class GeostrophicVelocities(Operator):
             "geometry": self.geometry,
             "f": self.f,
         }
+
+
+class CyclogeostrophicVelocities(Operator):
+    """Velocities from a height field that also balance their own turning.
+
+    As :class:`GeostrophicVelocities`, with a cyclone slower and an anticyclone
+    faster: ``V + κ V² / f = V_g`` along the geostrophic streamlines, of curvature
+    κ. See :func:`xrops.ocn.cyclogeostrophic_velocities` for its limits.
+
+    Args:
+        variable: Name of the sea-surface-height (η) variable, absolute.
+        dims: ``(x_dim, y_dim)`` horizontal dims. Default ``("lon", "lat")``.
+        geometry: ``"spherical"`` (default), ``"cartesian"`` or
+            ``"rectilinear"``.
+        f: Coriolis parameter, as in :class:`GeostrophicVelocities`.
+        method: ``"gradient_wind"`` (default), or ``"variational"`` with the
+            ``[cyclogeostrophy]`` extra.
+        no_solution: What a cell without a balance gets, ``"geostrophic"``
+            (default) or ``"nan"``.
+
+    Returns:
+        A dataset with ``u`` and ``v`` (m s⁻¹), and ``balanced``.
+    """
+
+    def __init__(
+        self,
+        variable: str = "ssh",
+        *,
+        dims: tuple[str, str] = ("lon", "lat"),
+        geometry: Geometry = "spherical",
+        f: Coriolis = None,
+        method: Literal["gradient_wind", "variational"] = "gradient_wind",
+        no_solution: Literal["geostrophic", "nan"] = "geostrophic",
+    ):
+        self.variable = variable
+        self.dims = dims
+        self.geometry = geometry
+        self.f = f
+        self.method = method
+        self.no_solution = no_solution
+
+    def _apply(self, ds):
+        return _kinematics.cyclogeostrophic_velocities(ds, **self._arguments())
+
+    def _arguments(self) -> dict[str, Any]:
+        return {
+            "variable": self.variable,
+            "dims": self.dims,
+            "geometry": self.geometry,
+            "f": self.f,
+            "method": self.method,
+            "no_solution": self.no_solution,
+        }
+
+    def get_config(self) -> dict[str, Any]:
+        return self._arguments()
 
 
 class _UVOperator(Operator):

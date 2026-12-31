@@ -46,6 +46,8 @@ calling these diagnostics.
 
 ::: xrops.ocn.operators.GeostrophicVelocities
 
+::: xrops.ocn.operators.CyclogeostrophicVelocities
+
 ::: xrops.ocn.operators.AgeostrophicVelocities
 
 ## Vorticity & strain
@@ -121,6 +123,8 @@ These pure functions back the operators above; each takes `xr.DataArray`/`xr.Dat
 ::: xrops.ocn.streamfunction
 
 ::: xrops.ocn.geostrophic_velocities
+
+::: xrops.ocn.cyclogeostrophic_velocities
 
 ::: xrops.ocn.ageostrophic_velocities
 

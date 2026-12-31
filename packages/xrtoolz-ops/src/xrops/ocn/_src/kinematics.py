@@ -16,8 +16,8 @@ functions that need one — a scalar ``f₀``, a ``(f₀, β)`` or
 
 Provided quantities:
 
-- Coriolis parameter, stream function, geostrophic + ageostrophic
-  velocities.
+- Coriolis parameter, stream function, geostrophic, cyclogeostrophic
+  and ageostrophic velocities.
 - Vorticity (relative, absolute, shear, curvature), divergence,
   enstrophy, kinetic energy, eddy kinetic energy, velocity magnitudes.
 - Deformation (shear, stretching, total) and Okubo–Weiss parameter.
@@ -35,7 +35,7 @@ Conventions:
 
 from __future__ import annotations
 
-from typing import cast
+from typing import Literal, cast
 
 import gridax
 import numpy as np
@@ -48,6 +48,7 @@ from geophysix.seawater import LINEAR_EOS
 from xrops import grad
 from xrops._src.collocated import Geometry, on_grid
 from xrops._src.columns import levels_of, on_columns
+from xrops.utils._src.optional_imports import _require_optional
 
 
 type Coriolis = (
@@ -251,6 +252,133 @@ def geostrophic_velocities(
     u.attrs.update(long_name="Zonal Velocity", standard_name="zonal_velocity")
     v.attrs.update(long_name="Meridional Velocity", standard_name="meridional_velocity")
     return xr.Dataset({"u": u, "v": v})
+
+
+def cyclogeostrophic_velocities(
+    ds: xr.Dataset,
+    variable: str = "ssh",
+    *,
+    dims: tuple[str, str] = ("lon", "lat"),
+    geometry: Geometry = "spherical",
+    f: Coriolis = None,
+    method: Literal["gradient_wind", "variational"] = "gradient_wind",
+    no_solution: Literal["geostrophic", "nan"] = "geostrophic",
+) -> xr.Dataset:
+    """Currents from a height field (SSH) that also balance their own turning.
+
+    On a curved path part of the pressure gradient turns the water, so a cyclone
+    is slower than geostrophic and an anticyclone faster::
+
+        f k × (u − u_g) = −(u · ∇) u
+
+    ``"gradient_wind"`` assumes that the water follows the geostrophic
+    streamlines, of curvature κ (left turns positive). With V_g the geostrophic
+    speed and ζ_c = κ V_g its :func:`curvature_vorticity`::
+
+        V + κ V² / f = V_g   ⇒   V / V_g = 2 / (1 + √(1 + 4 ζ_c / f))
+
+    ``"variational"`` minimises the misfit of the first equation instead, with
+    `jaxparrow <https://github.com/meom-group/jaxparrow>`_.
+
+    **There is no balance where 1 + 4 ζ_c / f < 0**, an anticyclone that turns too
+    tightly for its slope. ``balanced`` is False there.
+
+    **The correction is only as good as the curvature of the map.** Against
+    drifters it has helped with some products and hurt with smoother ones, so
+    test it on yours (doi:10.5194/os-22-241-2026).
+
+    Args:
+        ds: Dataset containing the height ``variable``. Give the absolute sea
+            level, not the anomaly: the curvature is that of the whole current.
+        variable: Name of the SSH (height) variable, in metres.
+        dims: ``(x_dim, y_dim)`` horizontal dims. Default ``("lon", "lat")``.
+        geometry: As in :func:`geostrophic_velocities`. ``"variational"`` takes
+            only ``"spherical"``.
+        f: As in :func:`geostrophic_velocities`. ``"variational"`` takes only
+            ``None``.
+        method: ``"gradient_wind"`` (default) or ``"variational"``, which needs
+            the ``[cyclogeostrophy]`` extra and is not lazy.
+        no_solution: What a cell without a balance gets: its
+            ``"geostrophic"`` velocity (default) or ``"nan"``.
+
+    Returns:
+        Dataset with ``u`` and ``v`` (m/s), and ``balanced``, True where the
+        balance has a solution.
+
+    Raises:
+        ImportError: If ``"variational"`` is asked for without its extra.
+        ValueError: If ``method`` or ``no_solution`` is unknown, or
+            ``"variational"`` gets a plane or its own ``f``.
+
+    Example:
+        ```python
+        cyclo = cyclogeostrophic_velocities(maps, "ssh")
+        correction = cyclo[["u", "v"]] - geostrophic_velocities(maps, "ssh")
+        ```
+    """
+    if method not in ("gradient_wind", "variational"):
+        raise ValueError(f"unknown method {method!r}.")
+    if no_solution not in ("geostrophic", "nan"):
+        raise ValueError(f"unknown no_solution {no_solution!r}.")
+    if method == "variational" and (geometry != "spherical" or f is not None):
+        raise ValueError(
+            "method='variational' is for the sphere with its own Coriolis parameter."
+        )
+    geostrophic = geostrophic_velocities(
+        ds, variable, dims=dims, geometry=geometry, f=f
+    )
+    turning = curvature_vorticity(geostrophic, dims=dims, geometry=geometry)[
+        "vort_curv"
+    ]
+    under_root = 1 + 4 * turning / _coriolis_on(ds[variable], dims, geometry, f)
+    balanced = under_root >= 0
+    if method == "gradient_wind":
+        # V / V_g, 1 where there is no solution
+        ratio = 2 / (1 + np.sqrt(under_root.where(balanced, 1.0)))
+        out = geostrophic * ratio
+    else:
+        out = _least_imbalance(geostrophic, dims).where(balanced, geostrophic)
+    if no_solution == "nan":
+        out = out.where(balanced)
+    # a cell without a velocity has no balance to speak of
+    known = geostrophic["u"].notnull() & geostrophic["v"].notnull()
+    out = out.where(known)
+    for name in ("u", "v"):
+        out[name].attrs.update(geostrophic[name].attrs)
+    out["balanced"] = balanced & known
+    out["balanced"].attrs.update(long_name="Cyclogeostrophic balance has a solution")
+    return out
+
+
+def _least_imbalance(geostrophic: xr.Dataset, dims: tuple[str, str]) -> xr.Dataset:
+    """jaxparrow's current of least cyclogeostrophic imbalance, map by map."""
+    parrow = _require_optional(
+        "jaxparrow",
+        extra="cyclogeostrophy",
+        feature="cyclogeostrophic_velocities(method='variational')",
+    )
+    optax = _require_optional("optax", extra="cyclogeostrophy")
+    # jaxparrow's default, made once: it compiles again for every new optimizer
+    descent = optax.chain(optax.clip(1.0), optax.sgd(learning_rate=0.005))
+    xdim, ydim = dims
+    lat, lon = np.meshgrid(geostrophic[ydim], geostrophic[xdim], indexing="ij")
+
+    def one(u: np.ndarray, v: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        found = parrow.minimization_based(
+            lat, lon, ug_t=u, vg_t=v, is_grid_rectilinear=True, optim=descent
+        )
+        return np.asarray(found.ucg), np.asarray(found.vcg)
+
+    u, v = xr.apply_ufunc(
+        one,
+        geostrophic["u"],
+        geostrophic["v"],
+        input_core_dims=[[ydim, xdim]] * 2,
+        output_core_dims=[[ydim, xdim]] * 2,
+        vectorize=True,
+    )
+    order = geostrophic["u"].dims
+    return xr.Dataset({"u": u.transpose(*order), "v": v.transpose(*order)})
 
 
 def kinetic_energy(

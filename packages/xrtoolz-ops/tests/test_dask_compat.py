@@ -46,6 +46,7 @@ from xrops.learn import XarrayEstimator
 from xrops.mask.operators import AddLandMask, AddOceanMask
 from xrops.metrics.operators import MAE, RMSE, Bias, Correlation
 from xrops.ocn.operators import (
+    CyclogeostrophicVelocities,
     Divergence,
     GeostrophicVelocities,
     KineticEnergy,
@@ -150,6 +151,7 @@ CASES: list[Case] = [
     Case("ocn.RelativeVorticity", RelativeVorticity(), lazy=True),
     Case("ocn.Divergence", Divergence(), lazy=True),
     Case("ocn.GeostrophicVelocities", GeostrophicVelocities(), lazy=True),
+    Case("ocn.CyclogeostrophicVelocities", CyclogeostrophicVelocities(), lazy=True),
     Case("ocn.OkuboWeiss", OkuboWeiss(), lazy=True),
     # -- transforms: lazy -------------------------------------------------------
     Case("transforms.PowerSpectrum", PowerSpectrum("ssh", ("lat", "lon")), lazy=True),

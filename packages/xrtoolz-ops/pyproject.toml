@@ -105,6 +105,13 @@ lagrangian = [
     "tracerax>=0.2.3",
 ]
 
+# ``pip install xrtoolz-ops[cyclogeostrophy]`` — jaxparrow, the minimisation behind
+# ``xrops.ocn.cyclogeostrophic_velocities(method="variational")``. It runs on JAX,
+# so it is imported when used; the default method needs no extra.
+cyclogeostrophy = [
+    "jaxparrow>=1.1.1",
+]
+
 # ``pip install xrtoolz-ops[maps]`` — cartopy for projected map panels
 # (``SpatialMapPanel(projection=...)``, ``make_axes(projection=...)``,
 # coastlines in ``EventVerificationPanel``). Imported lazily so
@@ -151,6 +158,8 @@ dev = [
     "scikit-learn>=1.4",
     # For the tests of the [lagrangian] extra (particle advection).
     "tracerax>=0.2.3",
+    # For the tests of the [cyclogeostrophy] extra.
+    "jaxparrow>=1.1.1",
 ]
 lint = [
     "ruff>=0.15.10",

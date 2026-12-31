@@ -3581,6 +3581,21 @@ wheels = [
 ]
 
 [[package]]
+name = "jaxparrow"
+version = "1.1.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "jax" },
+    { name = "jaxlib" },
+    { name = "jaxtyping" },
+    { name = "optax" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/a9/0f/27a1d40c11836381815c3a9ab152c316d4e921841445fb38b80b49e80d38/jaxparrow-1.1.1.tar.gz", hash = "sha256:ff884cf60b678a81e66dde0336ccb31cfbc3de915b4de4890cc644660a88ff43", size = 30933, upload-time = "2026-04-02T13:31:35.791Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c8/5b/4303bb78bd002b0998074be8324bed58870994c261d796ac6f746010d309/jaxparrow-1.1.1-py3-none-any.whl", hash = "sha256:ac16ea3124f9433aa55cc2b35ba4443ee04ee655bd2995f5e36e67f117c506f5", size = 38981, upload-time = "2026-04-02T13:31:34.694Z" },
+]
+
+[[package]]
 name = "jaxtyping"
 version = "0.3.11"
 source = { registry = "https://pypi.org/simple" }
@@ -7813,6 +7828,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+cyclogeostrophy = [
+    { name = "jaxparrow" },
+]
 image = [
     { name = "scikit-image" },
 ]
@@ -7840,6 +7858,7 @@ dev = [
     { name = "geopandas" },
     { name = "georeader-spaceml" },
     { name = "httpx" },
+    { name = "jaxparrow" },
     { name = "loguru" },
     { name = "pre-commit" },
     { name = "pyarrow" },
@@ -7876,6 +7895,7 @@ requires-dist = [
     { name = "geotoolz-contracts", extras = ["xarray"], editable = "packages/geotoolz-contracts" },
     { name = "geotoolz-ops", editable = "packages/geotoolz-ops" },
     { name = "gridax", git = "https://github.com/jejjohnson/gridax?subdirectory=packages%2Fgridax&tag=gridax-v0.4.11" },
+    { name = "jaxparrow", marker = "extra == 'cyclogeostrophy'", specifier = ">=1.1.1" },
     { name = "jaxtyping", specifier = ">=0.2.34" },
     { name = "matplotlib", specifier = ">=3.8" },
     { name = "netcdf4", specifier = ">=1.6" },
@@ -7897,13 +7917,14 @@ requires-dist = [
     { name = "tracerax", marker = "extra == 'lagrangian'", git = "https://github.com/jejjohnson/tracerax?tag=v0.2.3" },
     { name = "xarray", specifier = ">=2024.10" },
 ]
-provides-extras = ["wavelets", "image", "lagrangian", "maps", "vector", "sklearn"]
+provides-extras = ["wavelets", "image", "lagrangian", "cyclogeostrophy", "maps", "vector", "sklearn"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "geopandas", specifier = ">=1.1.3" },
     { name = "georeader-spaceml", specifier = ">=2.3" },
     { name = "httpx", specifier = ">=0.28.1" },
+    { name = "jaxparrow", specifier = ">=1.1.1" },
     { name = "loguru", specifier = ">=0.7.3" },
     { name = "pre-commit", specifier = ">=4.5.1" },
     { name = "pyarrow", specifier = ">=24.0.0" },
