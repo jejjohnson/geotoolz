@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.12.0](https://github.com/jejjohnson/geotoolz/compare/xrtoolz-ops-v0.11.1...xrtoolz-ops-v0.12.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* **xrops:** the segmented spectra hold csd_real and csd_imag in place of coherence; energy_distance returns E(a, b), the square of what it returned.
+
+### Features
+
+* **xrops:** add cyclogeostrophic velocities from sea level ([#1059](https://github.com/jejjohnson/geotoolz/issues/1059)) ([0624f09](https://github.com/jejjohnson/geotoolz/commit/0624f099fccdc0d16c0281b84256ade474d6c0a5)), refs [#1058](https://github.com/jejjohnson/geotoolz/issues/1058)
+
+
+### Bug Fixes
+
+* **interpolate:** place refine_2d values at their own coordinates ([#1055](https://github.com/jejjohnson/geotoolz/issues/1055)) ([67f882d](https://github.com/jejjohnson/geotoolz/commit/67f882d45cc31ca297873a2eec9e0aae6d5d332b))
+* **xrops:** correct regional coherence, sample pairing and energy distance ([#1057](https://github.com/jejjohnson/geotoolz/issues/1057)) ([172ad9b](https://github.com/jejjohnson/geotoolz/commit/172ad9b5916f1a527b50cccebc53a04e53592612))
+
 ## [0.11.1](https://github.com/jejjohnson/geotoolz/compare/xrtoolz-ops-v0.11.0...xrtoolz-ops-v0.11.1) (2026-12-26)
 
 
