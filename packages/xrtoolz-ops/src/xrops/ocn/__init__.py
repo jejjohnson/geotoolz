@@ -6,7 +6,7 @@ re-exported here.
 Content:
 
 - Kinematic and geostrophic quantities: Coriolis parameter, stream
-  function, geostrophic / ageostrophic velocities, (eddy) kinetic
+  function, geostrophic / cyclogeostrophic / ageostrophic velocities, (eddy) kinetic
   energy, velocity magnitudes, relative / absolute / shear /
   curvature vorticity, divergence, enstrophy, strain components,
   Okubo–Weiss parameter, tracer advection, frontogenesis,
@@ -43,6 +43,7 @@ from xrops.ocn._src.kinematics import (
     coriolis_normalized,
     coriolis_parameter,
     curvature_vorticity,
+    cyclogeostrophic_velocities,
     density_from_ts,
     divergence,
     eddy_kinetic_energy,
@@ -79,6 +80,7 @@ from xrops.ocn.operators import (
     ComputeWeightMap,
     CoriolisNormalized,
     CurvatureVorticity,
+    CyclogeostrophicVelocities,
     Divergence,
     EddyKineticEnergy,
     Enstrophy,
@@ -114,6 +116,7 @@ __all__ = [
     "ComputeWeightMap",
     "CoriolisNormalized",
     "CurvatureVorticity",
+    "CyclogeostrophicVelocities",
     "Divergence",
     "EddyKineticEnergy",
     "Enstrophy",
@@ -146,6 +149,7 @@ __all__ = [
     "coriolis_normalized",
     "coriolis_parameter",
     "curvature_vorticity",
+    "cyclogeostrophic_velocities",
     "density_from_ts",
     "divergence",
     "eddy_kinetic_energy",
